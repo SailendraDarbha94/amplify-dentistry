@@ -319,6 +319,13 @@ is cleared, the member's live code is retired, the old account stops seeing the 
 nothing that account recorded is touched, and *Invite to sign in* works for that member again. The owner's
 own row cannot be unlinked.
 
+A replacement phone gets the clinic by signing in and adopting it: phone backups and phone-to-phone
+transfer copy no clinic data (apps/app_mobile/README.md, "Phone backups"), and an iPhone restored from a
+backup made after this build ran opens signed out. (A backup made before still holds the old phone's
+database; the README says how to handle one.) What never synced stays on the old phone: clinical photos,
+consent signature images, licence scans, its audit log and any change still waiting to push. Before
+retiring a working phone, let it sync until nothing is waiting or needs attention.
+
 Role matters: only `ownerDentist` may mint invites or save WhatsApp settings; billing tables are readable
 by owner, receptionist and accountant only (RLS in `0002`).
 
@@ -373,7 +380,9 @@ attention**, which lists each held row (entity, label, status code, error class,
 with *Retry* (re-queues the row and its chain, then syncs) and *Discard my change* (confirmed: the local
 change is never sent; where the server holds the row its copy replaces the phone's, otherwise the record
 stays on the phone marked as rejected in the audit log). `sync_outbox.status`, `server_status_code` and
-`blocked_by` carry the same state for `sqlite3` on a device backup.
+`blocked_by` carry the same state for `sqlite3` on the database file. Phone backups do not include it, so
+copy it from a debug build:
+`adb exec-out run-as com.amplifydentistry.ampdent_mobile cat files/ampdent/ampdent.db.sqlite > ampdent.db.sqlite`.
 
 Reachability: every 60 s in the foreground and on every resume the app asks the scheduler to probe
 `<SUPABASE_URL>/auth/v1/health` (one short request, no connectivity plugin); a phone that just got its
@@ -427,3 +436,15 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   Meta's per-message cost is kept raw in `provider_payload`, not totalled.
 - Phone OTP needs an SMS provider on the project (step 7.2); WhatsApp OTP for staff login is a later step.
 - Image bytes are not synced (metadata only); Supabase Storage upload is a later step.
+- Phone backups copy no clinic data, on purpose (apps/app_mobile/README.md, "Phone backups"), and the
+  app has no backup or restore of its own yet. An offline-only clinic's phone therefore holds its only
+  copy, and a phone change keeps only what syncs: the records, not the photos, signature images, licence
+  scans or the old phone's audit log.
+- On iOS the Supabase session sits in NSUserDefaults, which iCloud and computer backups carry. A launch
+  that finds no database deletes it before signing in, but the copy in the backup remains; moving the
+  session to the Keychain (this device only) is a later step.
+- A phone that adopts the clinic after the first one restarts patient numbers at `P-00001`.
+  `device.primary` and the numbering counters are seeded on the first phone without an outbox entry, so
+  the server never has them; the adopting phone claims the primary role, and its first new patients
+  collide with existing numbers and are held under *changes need attention*. Until that is fixed, add
+  new patients from the first phone.

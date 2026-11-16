@@ -133,6 +133,15 @@ callback, key in the platform keystore); the sync engine works on Drift rows
 and is unaffected by the storage layer. The `TODO(security)` sits on
 `AppDatabase.open`.
 
+The key must never leave the phone: an Android Keystore key, or an iOS
+Keychain item with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (sync
+runs in the background; `WhenPasscodeSetThisDeviceOnly` items are deleted
+when the passcode is removed). That matches the phone-backup rule
+(apps/app_mobile/README.md, "Phone backups"): any copy of the file that
+escapes the store folder cannot be opened elsewhere. Treat "database present,
+key missing" as a copied install and "key present, database missing" as a
+fresh one.
+
 ## Seeding
 
 `beforeOpen` seeds the global procedure catalogue (`indianProcedureCatalogue`,

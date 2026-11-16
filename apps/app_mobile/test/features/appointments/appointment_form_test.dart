@@ -236,7 +236,10 @@ void main() {
     });
 
     testWidgets('schedule day view shows the booked block', (tester) async {
-      final start = DateTime(2026, 11, 2, 10);
+      // The schedule opens on the real today and its week strip only moves
+      // forward, so book a day next week rather than a fixed date.
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day + 7, 10);
       final a = await env.repos.appointments.upsert(
         testCtx,
         Appointment(
@@ -256,10 +259,11 @@ void main() {
       await env.go(tester, '/schedule');
       // Jump to the booked day through the week strip.
       final target = ValueKey('schedule-day-${dayKey(start)}');
-      while (find.byKey(target).evaluate().isEmpty) {
+      for (var i = 0; i < 3 && find.byKey(target).evaluate().isEmpty; i++) {
         await tester.tap(find.byKey(const ValueKey('schedule-next-week')));
         await settle(tester, frames: 2);
       }
+      expect(find.byKey(target), findsOneWidget);
       await tester.tap(find.byKey(target));
       await settle(tester, frames: 8);
       expect(find.byKey(ValueKey('schedule-block-${a.id}')), findsOneWidget);

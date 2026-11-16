@@ -130,22 +130,115 @@ The schema version is 1 with no migrations yet; a table change also needs a
 
 ## Where data lives
 
+Every clinic file lives in one **store folder**, `<application support>/ampdent`
+(`Library/Application Support/ampdent` on iOS, `files/ampdent` on Android; `lib/core/app_store.dart`).
+Builds before it kept the same files directly in the documents directory; `openAppStore` moves them in
+on the first launch and never overwrites. A database with a journal left by a crash is opened where it
+is for one launch (SQLite rolls the journal back) and moved on the next; a second database found there
+(an older build installed over this one) stays put with its folders. Until they move, iOS flags those
+items where they are. Phone backups copy none of it (see [Phone backups](#phone-backups)).
+
 | What | Where | Notes |
 |---|---|---|
-| Clinic, patients, clinical rows, invoices, audit log, sync outbox | `ampdent.db.sqlite` in the app documents directory (`path_provider`'s `getApplicationDocumentsDirectory`) via `drift_flutter` | opened by `AppDatabase.open('ampdent.db')` in `main.dart`; clinical rows are append-only (status transitions, never row deletes) |
+| Clinic, patients, clinical rows, invoices, audit log, sync outbox | `ampdent.db.sqlite` in the store folder, via `drift_flutter` | opened by `AppDatabase.open(databaseName, directory: appStoreDirectory)` in `main.dart`; SQLite's default rollback journal, so the only other file is a short-lived `ampdent.db.sqlite-journal`; clinical rows are append-only (status transitions, never row deletes) |
 | Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, `sync_state` does not |
 | Active member | `settings` table of the clinic (`session.activeMemberId`) | resolved by `bootstrapSession` on launch |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
-| Supabase session | `supabase_flutter`'s own store (shared preferences) | only when `env.json` is present; sign-out clears it and keeps every local row |
+| Supabase session | `supabase_flutter`'s own store: shared preferences, key `flutter.sb-<project ref>-auth-token` (`shared_prefs/FlutterSharedPreferences.xml` on Android, NSUserDefaults on iOS) | only when `env.json` is present; sign-out clears it and keeps every local row; a launch that finds no database deletes it before Supabase starts (`lib/core/orphaned_session.dart`), because iOS backups carry it without the clinic data |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
-| Clinical photos | files under the app documents directory, compressed JPEG with EXIF kept | paths stored on `ClinicalImage` rows |
-| Consent signatures and PDFs | files under the app documents directory | hashes stored on `ConsentRecord` |
-| Licence documents | `licences/` under the app documents directory | referenced from `Licence` rows |
-| Exports (patient record bundle, clinic export, sterilisation log) | the temporary directory, then handed to the share sheet | nothing is kept after sharing |
+| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, compressed JPEG with EXIF kept | store-relative paths on `ImageRecord` rows; the bytes are not synced, only the rows |
+| Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
+| Licence documents | `licences/` in the store folder | referenced from `Licence` rows; not synced |
+| Exports (patient record bundle, clinic export, sterilisation log) | the temporary (cache) directory, then handed to the share sheet | the generated files stay there until the OS clears the cache; phone backups never include it |
 | Message log | `message_logs` table | every deep-link send and every Cloud API queue row, never clinical content in a body; the server writes delivery status back through sync |
 
 Tests use `AppDatabase.inMemory()`; nothing touches the file system unless a
 test injects a real directory (see `test/features/notes/photo_store_test.dart`).
+
+## Phone backups
+
+The phone's own backups copy no clinic data; on iOS they still carry the sign-in session
+(NSUserDefaults) until it moves to the Keychain. Clinic data leaves the phone only through the app's
+sync to the clinic's Supabase project in Mumbai (ap-south-1), through files the user exports and
+shares, and through the WhatsApp, SMS and UPI links the user opens, which hand the patient's or
+guardian's number and the message text (or the payment details) to that app.
+
+| Platform | What copies nothing | How |
+|---|---|---|
+| Android 12 and later | Google cloud backup; device-to-device transfer (Google's *Copy apps & data*, and phone-clone tools that use Android's transfer) | `android:dataExtractionRules="@xml/data_extraction_rules"`: `<cloud-backup>` and `<device-transfer>` each exclude all nine storage domains |
+| Android 7 to 11 | Google cloud backup, device-to-device transfer, `adb backup` | `android:allowBackup="false"`, with `android:fullBackupContent="@xml/backup_rules"` excluding all nine domains in case it is ever switched back on |
+| iOS | iCloud Backup and computer (Finder) backups | `BackupExclusion` in `ios/Runner/AppDelegate.swift` marks the store folder excluded from backup on every launch, before the Flutter engine starts |
+
+Why:
+
+- A phone backup goes to the personal Google or Apple account on the phone. That copy sits outside
+  the clinic's Supabase project and the audit log, and the clinic cannot have it erased. Standard
+  iCloud backups are encrypted with keys Apple holds, and an unencrypted Finder backup keeps app files
+  readable.
+- Android's cloud backup stops silently once an app passes 25 MB, which a clinic with photos reaches
+  quickly, and keeps the last good snapshot. It would look like a safety net without being one.
+- A restored or transferred database is a clone. The device id, outbox, numbering counters and audit
+  attribution are rows inside it, so two phones running one copy mint the same patient numbers and a
+  stale outbox can overwrite newer edits. The planned SQLCipher key will be bound to the phone, so a
+  copied database will not open elsewhere anyway.
+- App Review Guideline 5.1.3(ii) says apps may not store personal health information in iCloud;
+  leaving the data out of iCloud Backup meets the cautious reading of it.
+
+What it means for a clinic:
+
+- **Changing phones with sync on**: let the old phone finish syncing (nothing waiting, nothing needing
+  attention), sign in on the new phone, wait for the download, and check the patient list before
+  resetting the old phone. The records come down from Supabase. Clinical photos, consent signature
+  images, licence scans and the old phone's audit log do not: their bytes are not synced yet, so they
+  stay on the old phone (docs/SETUP-CLOUD.md, section 13).
+- **Offline-only**: the phone holds the only copy. A lost, broken or reset phone loses every record,
+  and a phone change moves nothing. The exports are copies for reading and for patients' record
+  requests, not backups: nothing imports them, and the clinic JSON carries no photos, signatures or
+  licence scans. The DCI code requires keeping records for at least three years from the start of
+  treatment, so no real clinic should run offline-only until the app has its own backup and restore.
+- **An iPhone restored from a backup made after this build ran** opens the app empty and signed out:
+  the stored session is dropped because the database did not come back with it.
+
+Limits:
+
+- Exclusion is a request to the operating system, not a guarantee. Apple calls the iOS flag guidance,
+  and the phone-clone tools of Samsung, Xiaomi, vivo and OPPO/realme/OnePlus do not document whether
+  they honour Android's rules. Encrypting the database with a key that never leaves the phone
+  (packages/data/README.md, "Encryption at rest") is what will make an escaped copy useless.
+- On iOS the sign-in session still sits in NSUserDefaults, which backups carry; moving it to the
+  Keychain (this device only) is a later step.
+- Backups made by earlier builds are not deleted. A phone that ran a build before this change with
+  Google backup on may hold a copy in Drive until it ages out;
+  `adb shell bmgr wipe com.google.android.gms/.backup.BackupTransportService com.amplifydentistry.ampdent_mobile`
+  removes it from a connected phone. On iOS, an iCloud or computer backup made before this build first
+  ran still holds the database, the files and the session in Documents and NSUserDefaults. Restoring
+  it brings the old phone's database back as live data (same device id, outbox and counters), signed
+  in while that session can still refresh. If the old phone still runs the app, delete the app on the
+  restored phone before opening it, then sign in and adopt the clinic.
+
+Checks: `test/platform/backup_policy_test.dart` (the manifest attributes, with no other source set
+overriding or `tools:remove`-ing them; both rule files, only in `main/res/xml`, with their exact section
+names, nine excludes and no `<include>`; and, ignoring comments, that `AppDelegate.swift` runs the
+exclusion before the engine starts on the same folder and older-build items as `app_store.dart`) and
+`test/platform/app_store_test.dart` (the move) run with the other tests; `ios/RunnerTests` checks that
+launch ran the exclusion in this process and what it marks
+(`xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination 'platform=iOS Simulator,name=iPhone 17'`);
+`lint { fatal += "DataExtractionRules" }` fails a release build that drops `android:dataExtractionRules`
+or `android:fullBackupContent`; lint never checks `android:allowBackup`, so only the policy test catches
+it being removed or flipped. On a device,
+`adb shell dumpsys package com.amplifydentistry.ampdent_mobile | grep ALLOW_BACKUP` must print nothing.
+`adb shell bmgr backupnow com.amplifydentistry.ampdent_mobile`
+proves something only when `adb shell bmgr enabled` prints `Backup Manager currently enabled` and the
+app has been opened since it was installed or force-stopped; then it must print
+`Package com.amplifydentistry.ampdent_mobile with result: Backup is not allowed` (a bare
+`Backup finished with result: Backup is not allowed` means backup is off on the phone). On the iOS
+Simulator, `xattr -l` on the store folder shows `com.apple.metadata:com_apple_backup_excludeItem`.
+None of these replaces a real backup and restore on hardware.
+
+Rules for changes: keep every clinic file under `appStoreDirectory()`; never add an `<include>`, an
+empty or misspelt section, or a `<cross-platform-transfer>` section to the rule files; never put
+patient data or tokens in shared preferences (supabase_flutter's session is the one exception today,
+until it moves to the Keychain).
 
 ## Layout
 

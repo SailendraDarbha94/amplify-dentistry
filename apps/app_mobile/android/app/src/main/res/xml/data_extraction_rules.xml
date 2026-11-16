@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 (API 31) and later: nothing the app stores is copied by Android's cloud backup or by
+    device-to-device transfer to a new phone. That covers the clinic database, clinical photos,
+    consent signatures, licence scans and the sign-in session. Clinic data leaves the phone only
+    through the app's own sync (database rows; photo, signature and scan bytes are not synced yet)
+    and through what the user shares. Why, and what that means when a clinic changes phones:
+    apps/app_mobile/README.md, "Phone backups". backup_rules.xml says the same for Android 11 and
+    earlier, and test/platform/backup_policy_test.dart keeps both files and the manifest in step.
+
+    Every domain is listed because excluding the root domain does not cover file, database or
+    sharedpref. android:allowBackup="false" cannot be relied on here: Android 12+ ignores it for
+    device-to-device transfer of apps targeting API 31+, though some transfer tools still honour it.
+    Lint does not check these section names: a misspelt or empty section copies everything. Never add
+    an <include> (it turns a section into an allow-list) or a <cross-platform-transfer> section
+    (Android 16 QPR2 opt-in to iPhone transfer).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

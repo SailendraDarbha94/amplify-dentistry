@@ -8,6 +8,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:drift/drift.dart';
@@ -69,8 +70,11 @@ part 'app_database.g.dart';
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  /// Opens (creating if needed) the on-device database file [name] through
-  /// `drift_flutter`, which picks the platform's application-support folder.
+  /// Opens (creating if needed) the on-device database file [fileName] of
+  /// [name] through `drift_flutter`, in the folder [directory] returns. When
+  /// [directory] is null `drift_flutter` falls back to the platform documents
+  /// directory; the app passes its store folder, which the phone's own
+  /// backups leave out (apps/app_mobile/README.md, "Phone backups").
   ///
   /// TODO(security): the file is written unencrypted and relies on the OS
   /// sandbox and device lock alone. Chosen approach: SQLCipher through
@@ -78,8 +82,26 @@ class AppDatabase extends _$AppDatabase {
   /// `PRAGMA key` in `setup`, key held in the platform keystore), switched
   /// on once PowerSync confirms it can attach to a SQLCipher database.
   /// Tracked in packages/data/README.md ("Encryption at rest").
-  AppDatabase.open(String name, {bool seedOnOpen = true})
-    : this.fromExecutor(driftDatabase(name: name), seedOnOpen: seedOnOpen);
+  AppDatabase.open(
+    String name, {
+    Future<Directory> Function()? directory,
+    bool seedOnOpen = true,
+  }) : this.fromExecutor(
+         driftDatabase(
+           name: name,
+           native: directory == null
+               ? null
+               : DriftNativeOptions(databaseDirectory: directory),
+         ),
+         seedOnOpen: seedOnOpen,
+       );
+
+  /// The file `drift_flutter` keeps the database [name] in, inside the
+  /// directory passed to [AppDatabase.open]. SQLite runs in its default
+  /// rollback-journal mode, so the only other file is a short-lived
+  /// `<fileName>-journal` during a write (or a hot journal after a crash,
+  /// which must stay next to the file).
+  static String fileName(String name) => '$name.sqlite';
 
   /// An in-memory database for tests. Seeds the global catalogue and drug
   /// master on open unless [seedOnOpen] is false.

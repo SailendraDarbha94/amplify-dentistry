@@ -1,8 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Release builds need this for Supabase sync and the reachability probe. The debug and profile
+         manifests declare it only for the Dart VM service, so debug builds never showed it missing. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="ampdent_mobile"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+        <!-- Android backup and device-to-device transfer copy nothing (res/xml/data_extraction_rules.xml
+             for Android 12+, res/xml/backup_rules.xml before that); see README.md, "Phone backups". -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
