@@ -287,7 +287,6 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
       await ref
           .read(appSessionProvider.notifier)
           .activate(
-            clinics: _clinics,
             clinicId: membership.clinicId,
             memberId: membership.memberId,
           );

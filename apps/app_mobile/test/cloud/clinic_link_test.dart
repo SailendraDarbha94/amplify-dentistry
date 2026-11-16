@@ -1,3 +1,4 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/providers.dart';
@@ -6,6 +7,36 @@ import 'package:ampdent_mobile/core/session.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'cloud_test_support.dart';
+
+/// Mints a patient number on this phone and saves a patient with it, as
+/// the patient form does; returns the number.
+Future<String> addPatient(AppTestEnv env, ActorContext actor) async {
+  final number = await env.repos.clinics.nextPatientNumber(actor);
+  await env.repos.patients.upsert(
+    actor,
+    testPatient(id: newId(), patientNumber: number, phone: '+919811111111'),
+  );
+  return number;
+}
+
+/// The creating phone of the remote clinic in the adopt tests: a device
+/// code (A1B2) unlike this phone's (DEVI).
+const String creatorDeviceId = 'a1b2c3d4-0000-4000-8000-000000000001';
+
+/// Drops what a phone never pushes from [fake] (seedRemoteClinic copies a
+/// whole scratch database): audit events and numbering counters.
+void keepOnlyPushedRows(FakeSupabase fake) {
+  fake.tables['audit_events']?.clear();
+  fake.tables['settings']?.removeWhere(
+    (r) => '${r['setting_key']}'.startsWith('counter.'),
+  );
+}
+
+/// Outbox rows queuing this phone's own `device.primary` write.
+Future<List<OutboxEntry>> queuedPrimary(AppTestEnv env) async => [
+  for (final o in await env.repos.outbox.pending(testClinicId))
+    if (o.rowId == '$testClinicId:${SettingKeys.primaryDeviceId}') o,
+];
 
 /// The linker rules as the app applies them after sign-in.
 void main() {
@@ -49,7 +80,10 @@ void main() {
         fake,
         clinic: remoteClinic(testClinicId, name: 'Smile Dental'),
         owner: remoteOwner(testDentistId, testClinicId),
+        patients: 2,
+        deviceId: creatorDeviceId,
       );
+      keepOnlyPushedRows(fake);
       final env = await openCloudEnv(fake, withClinic: false);
       addTearDown(env.close);
       expect(env.container.read(appSessionProvider).hasClinic, isFalse);
@@ -68,8 +102,43 @@ void main() {
       // Another device created the clinic, so this one is not primary.
       expect(fake.row('devices', testDeviceId)!['is_primary'], isFalse);
       expect(state.pulledRows, greaterThan(0));
+
+      // Its first patient gets a device-coded number next to the pulled
+      // P-00001 and P-00002, and the creator stays primary.
+      expect(await addPatient(env, session.actor), 'P-DEVI-00001');
+      expect(
+        await env.repos.clinics.primaryDeviceId(testClinicId),
+        creatorDeviceId,
+      );
+      expect(await queuedPrimary(env), isEmpty);
     },
   );
+
+  test('adopting a clinic whose primary setting never reached the server: '
+      'the phone never takes the role', () async {
+    await seedRemoteClinic(
+      fake,
+      clinic: remoteClinic(testClinicId, name: 'Smile Dental'),
+      owner: remoteOwner(testDentistId, testClinicId),
+      patients: 2,
+      deviceId: creatorDeviceId,
+    );
+    keepOnlyPushedRows(fake);
+    // An older build on the creating phone only seeded the defaults.
+    fake.tables['settings']!.clear();
+    final env = await openCloudEnv(fake, withClinic: false);
+    addTearDown(env.close);
+    await signIn(env.container, fake);
+    final state = await runLink(env.container);
+    expect(state.phase, LinkPhase.linked, reason: state.error);
+
+    final actor = env.container.read(appSessionProvider).actor;
+    expect(await addPatient(env, actor), 'P-DEVI-00001');
+    expect(await addPatient(env, actor), 'P-DEVI-00002');
+    expect(await env.repos.clinics.primaryDeviceId(testClinicId), isNull);
+    expect(await queuedPrimary(env), isEmpty);
+    expect(fake.row('devices', testDeviceId)!['is_primary'], isFalse);
+  });
 
   test('membership in another clinic than the local one: asks', () async {
     await seedRemoteClinic(
@@ -166,11 +235,7 @@ void main() {
       await env.repos.clinics.upsertMember(testCtx, testDentist());
       await env.container
           .read(appSessionProvider.notifier)
-          .activate(
-            clinics: env.repos.clinics,
-            clinicId: testClinicId,
-            memberId: testDentistId,
-          );
+          .activate(clinicId: testClinicId, memberId: testDentistId);
       await env.container.read(clinicLinkProvider.notifier).afterOnboarding();
       final state = await waitForLink(env.container);
       expect(state.phase, LinkPhase.linked, reason: state.error);

@@ -5,10 +5,11 @@ import '../../db/app_database.dart';
 import '../actor_context.dart';
 import '../patient_repository.dart';
 import 'audited_writer.dart';
+import 'settings_access.dart';
 
 /// Drift implementation of [PatientRepository].
 class DriftPatientRepository extends DatabaseAccessor<AppDatabase>
-    with AuditedWriter
+    with AuditedWriter, SettingsAccess
     implements PatientRepository {
   /// Creates the repository over [db].
   DriftPatientRepository(super.db);
@@ -70,18 +71,24 @@ class DriftPatientRepository extends DatabaseAccessor<AppDatabase>
   @override
   Future<Patient> upsert(ActorContext ctx, Patient patient) {
     checkTenant(ctx, patient.clinicId, 'patient.clinicId');
-    return writeTransaction(
-      () async => audited(
+    return writeTransaction(() async {
+      final before = await getById(patient.id);
+      // A patient saved without a number (the appointment form's quick add)
+      // gets one here, in the same transaction, under the numbering rules.
+      final after = patient.patientNumber.isEmpty
+          ? patient.copyWith(patientNumber: await mintPatientNumber(ctx))
+          : patient;
+      return audited(
         ctx: ctx,
         table: _t,
         entityType: 'Patient',
-        entityId: patient.id,
-        before: await getById(patient.id),
-        after: patient,
-        insertable: patient.toInsertable(),
+        entityId: after.id,
+        before: before,
+        after: after,
+        insertable: after.toInsertable(),
         toJson: (p) => p.toJson(),
-      ),
-    );
+      );
+    });
   }
 
   @override

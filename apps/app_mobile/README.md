@@ -141,8 +141,8 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | What | Where | Notes |
 |---|---|---|
 | Clinic, patients, clinical rows, invoices, audit log, sync outbox | `ampdent.db.sqlite` in the store folder, via `drift_flutter` | opened by `AppDatabase.open(databaseName, directory: appStoreDirectory)` in `main.dart`; SQLite's default rollback journal, so the only other file is a short-lived `ampdent.db.sqlite-journal`; clinical rows are append-only (status transitions, never row deletes) |
-| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, `sync_state` does not |
-| Active member | `settings` table of the clinic (`session.activeMemberId`) | resolved by `bootstrapSession` on launch |
+| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, so it is read only on an install that predates `sync_state` and never written |
+| Active member | `sync_state` table (`app.active_member_id`) | written on activation and by Settings > Members > *Act as this member* (each records a `login` audit event); `bootstrapSession` falls back to the member the clinic link was made for, then the owner. Older builds kept it in the clinic setting `session.activeMemberId`, which syncs between phones: a phone carries over its own last choice from its audit log, never the setting's value, and never writes the setting |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | `supabase_flutter`'s own store: shared preferences, key `flutter.sb-<project ref>-auth-token` (`shared_prefs/FlutterSharedPreferences.xml` on Android, NSUserDefaults on iOS) | only when `env.json` is present; sign-out clears it and keeps every local row; a launch that finds no database deletes it before Supabase starts (`lib/core/orphaned_session.dart`), because iOS backups carry it without the clinic data |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
@@ -190,7 +190,8 @@ What it means for a clinic:
   attention), sign in on the new phone, wait for the download, and check the patient list before
   resetting the old phone. The records come down from Supabase. Clinical photos, consent signature
   images, licence scans and the old phone's audit log do not: their bytes are not synced yet, so they
-  stay on the old phone (docs/SETUP-CLOUD.md, section 13).
+  stay on the old phone (docs/SETUP-CLOUD.md, section 13). If the old phone created the clinic, the new
+  one numbers new patients `P-<code>-...`, not `P-00001` (packages/data/README.md, "Numbering").
 - **Offline-only**: the phone holds the only copy. A lost, broken or reset phone loses every record,
   and a phone change moves nothing. The exports are copies for reading and for patients' record
   requests, not backups: nothing imports them, and the clinic JSON carries no photos, signatures or

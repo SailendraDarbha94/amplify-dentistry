@@ -63,11 +63,7 @@ void main() {
       await env.repos.clinics.upsertMember(testCtx, testDentist());
       await env.container
           .read(appSessionProvider.notifier)
-          .activate(
-            clinics: env.repos.clinics,
-            clinicId: testClinicId,
-            memberId: testDentistId,
-          );
+          .activate(clinicId: testClinicId, memberId: testDentistId);
       await env.pumpApp(tester);
       await env.go(tester, '/settings/account');
       expect(find.byKey(const ValueKey('account-not-configured')), findsOne);

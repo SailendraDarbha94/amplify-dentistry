@@ -324,7 +324,9 @@ transfer copy no clinic data (apps/app_mobile/README.md, "Phone backups"), and a
 backup made after this build ran opens signed out. (A backup made before still holds the old phone's
 database; the README says how to handle one.) What never synced stays on the old phone: clinical photos,
 consent signature images, licence scans, its audit log and any change still waiting to push. Before
-retiring a working phone, let it sync until nothing is waiting or needs attention.
+retiring a working phone, let it sync until nothing is waiting or needs attention. A replacement for the
+clinic's first phone numbers new patients `P-<code>-...` (section 11): only the phone that created the
+clinic numbers `P-00001`.
 
 Role matters: only `ownerDentist` may mint invites or save WhatsApp settings; billing tables are readable
 by owner, receptionist and accountant only (RLS in `0002`).
@@ -408,6 +410,15 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   `perio_site_readings` index for every pulled exam).
 - Invoice numbers are minted by the server on first push and replace the phone's `DRAFT-` number on the
   next pull. WhatsApp delivery state is server-owned; a phone can only cancel a still-queued row.
+- Patient and sterilisation load numbers: the phone that created the clinic is its primary device (the
+  synced `device.primary` setting) and numbers `P-00001` and `SC-00001`; every other phone numbers
+  `P-<code>-00001` and `SC-<code>-00001`, where the code is the first four characters of its device id,
+  so numbers minted offline on different phones do not collide. A phone that adopts the clinic never
+  takes the primary role, and every phone numbers above the highest number it has pulled. If two phones
+  still pick the same patient number (they share a device code and both were offline), the server keeps
+  the first; the other phone renumbers its patient at its next sync and records why in its audit log.
+- Who a phone acts as (Settings > Members > a member's menu > *Act as this member*) is kept on that
+  phone: switching on one phone never changes another phone's member.
 - Each phone pulls only its clinic (RLS and the `clinic_id` filter agree) and pages by
   `(updated_at, id)`; images sync as metadata only.
 
@@ -443,8 +454,9 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - On iOS the Supabase session sits in NSUserDefaults, which iCloud and computer backups carry. A launch
   that finds no database deletes it before signing in, but the copy in the backup remains; moving the
   session to the Keychain (this device only) is a later step.
-- A phone that adopts the clinic after the first one restarts patient numbers at `P-00001`.
-  `device.primary` and the numbering counters are seeded on the first phone without an outbox entry, so
-  the server never has them; the adopting phone claims the primary role, and its first new patients
-  collide with existing numbers and are held under *changes need attention*. Until that is fixed, add
-  new patients from the first phone.
+- Update every phone of a clinic, and open the creating phone online once, before adding a phone. A phone
+  still on an older build takes the primary role at its first new patient when none is recorded and
+  shares its *Act as this member* choice with the other phones. A clinic whose second phone already took
+  the role under an older build keeps that phone as primary.
+- There is no screen to move the primary role: after the creating phone is replaced, the new phone numbers
+  patients `P-<code>-...` and loads `SC-<code>-...`.

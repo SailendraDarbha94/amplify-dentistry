@@ -57,6 +57,12 @@ class FakePostgrest {
   /// Tables whose upserts are rejected outright with the given status.
   final Map<String, int> rejectTables = {};
 
+  /// Unique indexes to enforce, per table, each a list of columns (for
+  /// example `patients`: `[['clinic_id', 'patient_number']]`, as
+  /// `patients_clinic_patient_number_uniq`). An upsert that would give two
+  /// rows the same values fails whole with 409 / 23505, as Postgres does.
+  final Map<String, List<List<String>>> uniqueIndexes = {};
+
   /// Number of upsert requests answered per table (diagnostics).
   final Map<String, int> upserts = {};
 
@@ -200,6 +206,14 @@ class FakePostgrest {
       }
     }
     final store = tables[table] ??= [];
+    final duplicate = _uniqueViolation(table, keys, store, body);
+    if (duplicate != null) {
+      return _error(
+        409,
+        'duplicate key value violates unique constraint "$duplicate"',
+        pgCode: '23505',
+      );
+    }
     for (final raw in body) {
       final row = (raw as Map).cast<String, Object?>();
       final existing = store.cast<Map<String, Object?>?>().firstWhere(
@@ -227,6 +241,32 @@ class FakePostgrest {
       }
     }
     return http.Response('', 201);
+  }
+
+  /// Name of the first [uniqueIndexes] entry of [table] that [body] would
+  /// violate (against [store] or within the batch), or null.
+  String? _uniqueViolation(
+    String table,
+    List<String> keys,
+    List<Map<String, Object?>> store,
+    List body,
+  ) {
+    for (final columns in uniqueIndexes[table] ?? const <List<String>>[]) {
+      String identity(Map<String, Object?> r) =>
+          [for (final k in keys) '${r[k]}'].join('|');
+      String values(Map<String, Object?> r) =>
+          [for (final c in columns) '${r[c]}'].join('|');
+      final owner = {for (final r in store) values(r): identity(r)};
+      for (final raw in body) {
+        final row = (raw as Map).cast<String, Object?>();
+        final taken = owner[values(row)];
+        if (taken != null && taken != identity(row)) {
+          return '${table}_${columns.join('_')}_uniq';
+        }
+        owner[values(row)] = identity(row);
+      }
+    }
+    return null;
   }
 
   void _invoiceHook(String table, Map<String, Object?> row, Object? oldNumber) {

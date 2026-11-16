@@ -42,6 +42,18 @@ class TestEnv {
   Future<void> close() => db.close();
 }
 
+/// Rewrites [env]'s clinic as a Stage F-H build left it on the phone that
+/// created it: every default setting seeded with no audit event and no
+/// outbox row (only the clinic's own create event remains).
+Future<void> asStageFHClinic(TestEnv env) async {
+  await env.db.customStatement(
+    "DELETE FROM audit_events WHERE entity_type = 'Setting'",
+  );
+  await env.db.customStatement(
+    "DELETE FROM sync_outbox WHERE target_table = 'settings'",
+  );
+}
+
 Clinic clinic({String? gstin = '36ABCDE1234F1Z5'}) => Clinic(
   id: clinicId,
   name: 'Smile Dental',

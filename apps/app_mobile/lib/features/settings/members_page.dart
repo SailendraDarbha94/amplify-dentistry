@@ -196,10 +196,7 @@ class MembersPage extends ConsumerWidget {
     if (!ok) return;
     await ref
         .read(appSessionProvider.notifier)
-        .switchMember(
-          clinics: ref.read(clinicRepositoryProvider),
-          memberId: member.id,
-        );
+        .switchMember(memberId: member.id);
   }
 
   Future<void> _deactivate(

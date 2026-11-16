@@ -104,25 +104,69 @@ errors (`StateError`, `ArgumentError`) pass through unchanged.
 
 Identifiers minted offline must survive the server's unique indexes
 (`patients (clinic_id, patient_number)`, `invoices (clinic_id, number)`,
-`estimates (clinic_id, number)`) when several phones of one clinic sync.
+`estimates (clinic_id, number)`) when several phones of one clinic sync, and
+sterilisation load numbers must be unique for the register.
 
 * Every device has a four-character **device code**: the first four
   alphanumerics of its device id, upper-cased (`SettingsAccess.deviceCode`;
   device ids are UUID v4, so these are hex digits).
 * **Draft documents**: `DRAFT-INV-yyyyMM-<code>-0001`,
   `DRAFT-EST-yyyyMM-<code>-0001`, from the per-device counters
-  `counter.draftInvoice.<code>` / `counter.draftEstimate.<code>`
-  (`SettingsAccess.mintLocalDraftNumber`). The server replaces the whole
-  string when it mints the real number.
-* **Patient numbers**: the clinic has one **primary device**
-  (`SettingKeys.primaryDeviceId` = `device.primary`, seeded with the device
-  that created the clinic, movable with `ClinicRepository.setPrimaryDevice`).
-  Only the primary mints plain `P-00001` from `counter.patientNumber`; every
-  other device mints `P-<code>-00001` from `counter.patientNumber.<code>`.
-  A clinic with no recorded primary (created before the setting existed) is
-  claimed by the first device that mints a number.
-* Sterilisation cycle numbers (`SC-00001`) stay per clinic: they are not
-  unique server-side.
+  `counter.draftInvoice.<code>` / `counter.draftEstimate.<code>`, one
+  sequence across months (`SettingsAccess.mintLocalDraftNumber`). The
+  server replaces the whole string when it mints the real number.
+* **Patient and load numbers**: the clinic has one **primary device**
+  (`SettingKeys.primaryDeviceId` = `device.primary`), the phone that created
+  it. It mints plain `P-00001` and `SC-00001` from `counter.patientNumber` /
+  `counter.sterilisationCycle`; every other device mints `P-<code>-00001` and
+  `SC-<code>-00001` from `counter.patientNumber.<code>` /
+  `counter.sterilisationCycle.<code>` (`mintPatientNumber`, `mintCycleNumber`).
+  The device codes keep numbers minted offline on different phones apart.
+  A patient saved without a number (the appointment form's quick add) gets
+  the next one in `PatientRepository.upsert`.
+* **Who is primary**: `createClinic` writes `device.primary`, naming the
+  creating device, through the audited settings writer, so it reaches the
+  server and every phone that adopts the clinic. With none recorded, the
+  device that created the clinic (its own `Clinic` `create` audit event names
+  it; audit events are never pushed) acts as primary without recording it,
+  so an offline mint never writes the setting. A phone that adopted the
+  clinic is never primary unless the setting names it: it mints
+  device-coded numbers. `setPrimaryDevice` can move the role, but the app has
+  no screen for it yet, so after a phone change the new phone numbers
+  `P-<code>-...`.
+* **Older clinics**: builds before the setting was audited only seeded it on
+  the creating phone. After every completed pull, while the creating phone
+  has the role unrecorded or only seeded, the engine asks the server
+  (`SupabaseSyncEngine._publishPrimaryDevice`): with no `device.primary` there
+  it records its own (`publishPrimaryDevice`, queued for the server); with
+  one there, that one wins (`acceptPrimaryDevice`), even over a seeded row
+  the pull kept because this phone's clock ran ahead. A clinic whose second
+  phone already took the role under an older build keeps that phone as
+  primary.
+* **Counters are device bookkeeping**: seeded at zero on the creating phone
+  and advanced without an audit event or an outbox row, so they never sync.
+  Every mint therefore also starts above the highest number of its own form
+  already in the clinic's local rows (`highestNumber` in
+  `repositories/drift/number_floor.dart`): `P-<digits>`, `P-<code>-<digits>`,
+  `DRAFT-<INV|EST>-<yyyyMM>-<code>-<digits>`, `SC-<digits>` and
+  `SC-<code>-<digits>`, over rows of every status, one to nine digits compared
+  as integers. A phone that adopted the clinic or discarded its local data
+  (keeping its device id) continues above every number it has pulled.
+* **When two phones still collide** (they share a device code, one chance in
+  65,536 per pair, and both mint while offline; or a phone still runs an older
+  build), the server refuses the second push of the patient. On that phone's
+  next pull the patient that owns the number arrives, and `PatientNumberRepair`
+  (called by `TablePuller` before writing a pulled patient) gives the local
+  patient a fresh number under this phone's rules, above the whole pulled
+  page, with the old and new numbers in the audit reason. A local patient
+  whose change the server has not accepted is renumbered through the audited
+  writer and re-queued with what was held back with it; one without (a change
+  the user discarded) is renumbered on this phone only, so it never reaches
+  the server. Without the repair the pulled row would break the local unique
+  index and stop every later pull. Draft numbers have no such repair (they
+  collide only with a shared code, both offline, in the same month): the
+  refused draft shows under *changes need attention*. Two phones sharing one
+  device id (a cloned install) are not protected by any of this.
 
 ## Encryption at rest
 
@@ -147,8 +191,10 @@ fresh one.
 `beforeOpen` seeds the global procedure catalogue (`indianProcedureCatalogue`,
 `clinic_id` NULL) and the drug master (`dentalDrugMaster`) when empty, with
 deterministic UUID v5 ids so every device agrees. `ClinicRepository
-.createClinic` seeds the clinic's GST rate history, display notation and
-numbering counters into `settings`. No demo data.
+.createClinic` writes the clinic's GST rate history, display notation and
+primary device through the audited settings writer (queued for the server
+like any settings change) and zeroed numbering counters locally only
+("Numbering"). No demo data.
 
 ## Sync
 
@@ -356,8 +402,12 @@ confirmed from a WhatsApp reply.
 
 Server-minted values flow back through the LWW path: an invoice pushed with
 a `DRAFT-` number and a non-draft status comes back with its `INV/2026-27/0001`
-number (the server keeps that number on every later replay), and a patient
-number the server renumbers replaces the local one.
+number (the server keeps that number on every later replay). The server never
+renumbers a patient: a patient number that collides is rejected by the unique
+index and quarantined, which is why the phones mint as "Numbering" describes;
+the losing phone renumbers its own patient when the owner of the number
+arrives in its pull (`PatientNumberRepair`). After the pull completes, the
+engine runs `publishPrimaryDevice` ("Numbering").
 
 ### Concurrency and idempotence
 
@@ -388,7 +438,10 @@ names its `clinicId`.
    clinic and member ids. The app builds its `ActorContext(clinicId:
    membership.clinicId, actorId: membership.memberId, deviceId: ...)` and
    runs `pullSince(null)` for the full first pull. Adopting with local data
-   present throws `StateError`.
+   present throws `StateError`. The adopting phone learns the clinic's
+   primary device from the pull (and never claims the role when it is
+   missing), so it numbers patients `P-<code>-...` above the pulled numbers
+   ("Numbering").
 4. **Mismatch** (the user belongs to another clinic than the device holds):
    `pushLocalClinic` throws `StateError`; the app must ask the user to keep
    the local clinic and sign in with its account, or wipe and adopt.

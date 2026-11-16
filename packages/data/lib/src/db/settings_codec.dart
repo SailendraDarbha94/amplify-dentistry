@@ -26,11 +26,15 @@ abstract final class SettingKeys {
   static const String draftEstimateCounter = 'counter.draftEstimate';
 
   /// Device id (JSON string) of the clinic's primary device: the only one
-  /// that mints plain `P-00001` patient numbers. Seeded with the device that
-  /// created the clinic; claimed by the first minting device when unset.
+  /// that mints plain `P-00001` patient and `SC-00001` cycle numbers.
+  /// Written by `createClinic` with the creating device (audited, so it
+  /// reaches every phone); when unset, the creating device acts as primary
+  /// and records the role after a pull if the server holds none.
   static const String primaryDeviceId = 'device.primary';
 
-  /// Counter behind `SC-00001` sterilisation cycle numbers.
+  /// Counter behind `SC-00001` sterilisation cycle numbers on the primary
+  /// device. Other devices mint `SC-<code>-00001` from
+  /// `counter.sterilisationCycle.<code>`.
   static const String sterilisationCycleCounter = 'counter.sterilisationCycle';
 }
 

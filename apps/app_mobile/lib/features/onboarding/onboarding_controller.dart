@@ -125,11 +125,7 @@ class OnboardingController extends Notifier<OnboardingDraft> {
     final result = await service.submit(state);
     await ref
         .read(appSessionProvider.notifier)
-        .activate(
-          clinics: repositories.clinics,
-          clinicId: result.clinicId,
-          memberId: result.memberId,
-        );
+        .activate(clinicId: result.clinicId, memberId: result.memberId);
     return result;
   }
 }

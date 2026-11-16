@@ -58,7 +58,14 @@ void main() {
           pending.every((o) => o.operation == OutboxOperation.insert),
           isTrue,
         );
-        expect(pending.every((o) => o.payload.containsKey('id')), isTrue);
+        // Settings rows are keyed by (clinic, key); clinic creation queues
+        // the clinic-wide defaults among them.
+        expect(
+          pending
+              .where((o) => o.targetTable != 'settings')
+              .every((o) => o.payload.containsKey('id')),
+          isTrue,
+        );
         expect(
           pending.map((o) => o.targetTable).toSet(),
           containsAll([

@@ -88,8 +88,9 @@ ClinicMember remoteOwner(String id, String clinicId) {
   );
 }
 
-/// Builds a scratch database holding [clinic], [owner] and [staff] (written
-/// by the device [deviceId]) and copies it to [fake] with [owner] bound to
+/// Builds a scratch database holding [clinic], [owner], [staff] and
+/// [patients] patients numbered there (written by the device [deviceId],
+/// the clinic's primary) and copies it to [fake] with [owner] bound to
 /// [ownerUserId] (default [fake.userId]); staff rows stay unbound, as rows
 /// created on the owner's phone are.
 Future<void> seedRemoteClinic(
@@ -97,6 +98,7 @@ Future<void> seedRemoteClinic(
   required Clinic clinic,
   required ClinicMember owner,
   List<ClinicMember> staff = const [],
+  int patients = 0,
   String? ownerUserId,
   String deviceId = 'device-other',
 }) async {
@@ -112,6 +114,17 @@ Future<void> seedRemoteClinic(
     await repos.clinics.upsertMember(ctx, owner);
     for (final m in staff) {
       await repos.clinics.upsertMember(ctx, m);
+    }
+    for (var i = 1; i <= patients; i++) {
+      final patient = testPatient(
+        id: 'remote-patient-$i',
+        patientNumber: await repos.clinics.nextPatientNumber(ctx),
+        phone: '+91900000${i.toString().padLeft(4, '0')}',
+      );
+      await repos.patients.upsert(
+        ctx,
+        Patient.fromJson({...patient.toJson(), 'clinicId': clinic.id}),
+      );
     }
     await fake.seedFromDatabase(
       scratch,

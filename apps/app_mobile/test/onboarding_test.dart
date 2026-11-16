@@ -192,13 +192,23 @@ void main() {
       final session = env.container.read(appSessionProvider);
       expect(session.clinicId, clinics.first.id);
       expect(env.location, '/today');
-      final deviceId = decodeStringSetting(
-        await env.repos.clinics.getSetting(
-          clinics.first.id,
-          AppSettingKeys.deviceId,
-        ),
+      // The device id and the acting member stay on this device: nothing
+      // device-specific goes into the clinic's synced settings.
+      final syncState = DriftSyncStateRepository(env.db);
+      expect(await syncState.read(SyncStateKeys.deviceId), testDeviceId);
+      expect(
+        await syncState.read(AppStateKeys.activeMemberId),
+        session.memberId,
       );
-      expect(deviceId, testDeviceId);
+      for (final key in [
+        AppSettingKeys.deviceId,
+        AppSettingKeys.activeMemberId,
+      ]) {
+        expect(
+          await env.repos.clinics.getSetting(clinics.first.id, key),
+          isNull,
+        );
+      }
     });
   });
 }

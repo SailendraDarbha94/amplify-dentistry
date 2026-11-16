@@ -227,4 +227,30 @@ void main() {
     expect(text, contains('Spore tests: 1'));
     expect(sterilisationLogFileName(2026, 3), 'sterilisation-log-2026-03.txt');
   });
+
+  test('sterilisationLogText keeps a coded load number whole', () {
+    final clinic = Clinic(
+      id: 'c',
+      name: 'Smile Dental',
+      city: 'Hyderabad',
+      stateCode: '36',
+      pincode: '500034',
+      phone: '+919000000001',
+      createdAt: t,
+      updatedAt: t,
+    );
+    final text = sterilisationLogText(
+      clinic: clinic,
+      year: 2026,
+      month: 10,
+      cycles: [
+        cycle('7F3A-00012', DateTime(2026, 10, 2, 9)),
+        cycle('00013', DateTime(2026, 10, 3, 9)),
+      ],
+      generatedAt: now,
+    );
+    // Each number is followed by at least one space before the date.
+    expect(text, contains('SC-7F3A-00012 '));
+    expect(text, contains('SC-00013 '));
+  });
 }
