@@ -212,12 +212,22 @@ void main() {
       await reveal(find.byKey(const ValueKey('photo-preop')));
       await tester.tap(find.byKey(const ValueKey('photo-preop')));
       await settle(tester, frames: 2);
-      // File copy and hashing are real I/O, so run them outside FakeAsync.
+      // File copy and hashing are real I/O, so the save starts outside
+      // FakeAsync; its database writes complete when the test pumps. Give
+      // it real time in short slices and check for the record after each,
+      // rather than one fixed delay that a busy machine can outlast.
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('photo-save')));
         await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 500));
       });
+      for (var i = 0; i < 200; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        final saved = await env.repos.clinical.imagesForPatient(testPatientId);
+        if (saved.isNotEmpty) break;
+      }
       await settle(tester, frames: 6);
 
       final images = await env.repos.clinical.imagesForPatient(testPatientId);
