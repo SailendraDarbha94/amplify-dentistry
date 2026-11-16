@@ -320,11 +320,11 @@ nothing that account recorded is touched, and *Invite to sign in* works for that
 own row cannot be unlinked.
 
 A replacement phone gets the clinic by signing in and adopting it: phone backups and phone-to-phone
-transfer copy no clinic data (apps/app_mobile/README.md, "Phone backups"), and an iPhone restored from a
-backup made after this build ran opens signed out. (A backup made before still holds the old phone's
-database; the README says how to handle one.) What never synced stays on the old phone: clinical photos,
-consent signature images, licence scans, its audit log and any change still waiting to push. Before
-retiring a working phone, let it sync until nothing is waiting or needs attention.
+transfer copy no clinic data and no sign-in session (apps/app_mobile/README.md, "Phone backups"), and an
+iPhone restored from a backup made after the backup rules shipped opens signed out. (A backup made before
+still holds the old phone's database; the README says how to handle one.) What never synced stays on the
+old phone: clinical photos, consent signature images, licence scans, its audit log and any change still
+waiting to push. Before retiring a working phone, let it sync until nothing is waiting or needs attention.
 
 Role matters: only `ownerDentist` may mint invites or save WhatsApp settings; billing tables are readable
 by owner, receptionist and accountant only (RLS in `0002`).
@@ -440,9 +440,21 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   app has no backup or restore of its own yet. An offline-only clinic's phone therefore holds its only
   copy, and a phone change keeps only what syncs: the records, not the photos, signature images, licence
   scans or the old phone's audit log.
-- On iOS the Supabase session sits in NSUserDefaults, which iCloud and computer backups carry. A launch
-  that finds no database deletes it before signing in, but the copy in the backup remains; moving the
-  session to the Keychain (this device only) is a later step.
+- The Supabase session lives in the device vault: an iOS Keychain item for this device only
+  (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable) or an Android file in the
+  no-backup folder sealed by a Keystore key (apps/app_mobile/README.md, "Where data lives"). The first
+  launch of this build moves a session out of shared preferences and deletes the old keys. iCloud and
+  computer backups made before that still hold the old session in NSUserDefaults until they are
+  deleted or age out; a launch that restores one without its database deletes it, but the copy in the
+  backup remains, and its refresh token stays usable until that session ends.
+- The copied-install check (an install nonce in `sync_state` and in the vault) only knows databases
+  stamped by this build. A phone whose vault loses its items (an Android Keystore that drops the key,
+  an iOS Keychain reset) is taken for a copy: it gets a new device id, loses the primary-device role
+  (its new patients take the `P-<code>-00001` form) and must sign in again; `public.devices` then lists
+  it twice. A phone cloned by a tool that ignored the backup rules also gets a new id and is signed
+  out, but its outbox still holds what the old phone had not sent, so reset it instead of signing in.
+- A launch that cannot reach the vault (an iPhone not unlocked since it started, an Android Keystore
+  failure) keeps sync off for that launch and tries again on the next.
 - A phone that adopts the clinic after the first one restarts patient numbers at `P-00001`.
   `device.primary` and the numbering counters are seeded on the first phone without an outbox entry, so
   the server never has them; the adopting phone claims the primary role, and its first new patients

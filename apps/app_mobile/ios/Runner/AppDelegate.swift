@@ -16,6 +16,8 @@ import os
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // The Keychain store behind the Supabase session and the install nonce (DeviceVault.swift).
+    DeviceVault.register(with: engineBridge.applicationRegistrar.messenger())
   }
 }
 

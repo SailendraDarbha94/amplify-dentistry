@@ -141,10 +141,11 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | What | Where | Notes |
 |---|---|---|
 | Clinic, patients, clinical rows, invoices, audit log, sync outbox | `ampdent.db.sqlite` in the store folder, via `drift_flutter` | opened by `AppDatabase.open(databaseName, directory: appStoreDirectory)` in `main.dart`; SQLite's default rollback journal, so the only other file is a short-lived `ampdent.db.sqlite-journal`; clinical rows are append-only (status transitions, never row deletes) |
-| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, `sync_state` does not |
+| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, `sync_state` does not; a launch that finds a copied database mints a new one first (install check, below) |
+| Install nonce | `sync_state` table (`install_nonce`) and the device vault (`install-nonce`) | a UUID written to both on a new, upgraded or copied database (`stampInstall`, `lib/core/install_check.dart`); a database whose nonce the vault does not hold is a copy from another phone or install |
 | Active member | `settings` table of the clinic (`session.activeMemberId`) | resolved by `bootstrapSession` on launch |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
-| Supabase session | `supabase_flutter`'s own store: shared preferences, key `flutter.sb-<project ref>-auth-token` (`shared_prefs/FlutterSharedPreferences.xml` on Android, NSUserDefaults on iOS) | only when `env.json` is present; sign-out clears it and keeps every local row; a launch that finds no database deletes it before Supabase starts (`lib/core/orphaned_session.dart`), because iOS backups carry it without the clinic data |
+| Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
 | Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, compressed JPEG with EXIF kept | store-relative paths on `ImageRecord` rows; the bytes are not synced, only the rows |
 | Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
@@ -157,17 +158,18 @@ test injects a real directory (see `test/features/notes/photo_store_test.dart`).
 
 ## Phone backups
 
-The phone's own backups copy no clinic data; on iOS they still carry the sign-in session
-(NSUserDefaults) until it moves to the Keychain. Clinic data leaves the phone only through the app's
-sync to the clinic's Supabase project in Mumbai (ap-south-1), through files the user exports and
-shares, and through the WhatsApp, SMS and UPI links the user opens, which hand the patient's or
-guardian's number and the message text (or the payment details) to that app.
+The phone's own backups copy no clinic data, and no backup or transfer brings the sign-in session to
+another phone. Clinic data leaves the phone only through the app's sync to the clinic's Supabase
+project in Mumbai (ap-south-1), through files the user exports and shares, and through the WhatsApp,
+SMS and UPI links the user opens, which hand the patient's or guardian's number and the message text
+(or the payment details) to that app.
 
 | Platform | What copies nothing | How |
 |---|---|---|
 | Android 12 and later | Google cloud backup; device-to-device transfer (Google's *Copy apps & data*, and phone-clone tools that use Android's transfer) | `android:dataExtractionRules="@xml/data_extraction_rules"`: `<cloud-backup>` and `<device-transfer>` each exclude all nine storage domains |
 | Android 7 to 11 | Google cloud backup, device-to-device transfer, `adb backup` | `android:allowBackup="false"`, with `android:fullBackupContent="@xml/backup_rules"` excluding all nine domains in case it is ever switched back on |
 | iOS | iCloud Backup and computer (Finder) backups | `BackupExclusion` in `ios/Runner/AppDelegate.swift` marks the store folder excluded from backup on every launch, before the Flutter engine starts |
+| Both: the sign-in session and the install nonce | iCloud Keychain, a backup restored onto another iPhone, Android backup and transfer, a copied file | the device vault. iOS: Keychain items `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable, which a backup restores only onto the same iPhone and which background sync can read once the phone has been unlocked after it started (`WhenPasscodeSetThisDeviceOnly` would vanish when the passcode is turned off). Android: files in the no-backup folder, which backup and transfer never include, sealed by a Keystore key that never leaves the phone, so a copied file reads as absent elsewhere |
 
 Why:
 
@@ -183,6 +185,16 @@ Why:
   copied database will not open elsewhere anyway.
 - App Review Guideline 5.1.3(ii) says apps may not store personal health information in iCloud;
   leaving the data out of iCloud Backup meets the cautious reading of it.
+- The session is a credential: a refresh token in a backup signs in as the dentist on any phone.
+  Apple's guidance is to keep such data in the Keychain, not in user defaults. The vault is a small
+  platform channel of the app's own (about 360 lines of Swift and Kotlin code) rather than
+  `flutter_secure_storage`: it adds no dependency, it pins the one protection class and the no-backup
+  folder that the tests check, it tells "absent" from "cannot be read right now" (so a locked phone is
+  never taken for a copy, where `flutter_secure_storage`'s Android `resetOnError` deletes everything),
+  and its storage format changes only when this repo changes it. `flutter_secure_storage` changed its
+  Android ciphers in 10.0.0 (December 2025), and its 11.0.0 changelog (August 2026) says data saved
+  with the older ones is unusable after upgrading unless 10 ran first; here a lost item means a new
+  device id.
 
 What it means for a clinic:
 
@@ -196,8 +208,15 @@ What it means for a clinic:
   requests, not backups: nothing imports them, and the clinic JSON carries no photos, signatures or
   licence scans. The DCI code requires keeping records for at least three years from the start of
   treatment, so no real clinic should run offline-only until the app has its own backup and restore.
-- **An iPhone restored from a backup made after this build ran** opens the app empty and signed out:
-  the stored session is dropped because the database did not come back with it.
+- **An iPhone restored from a backup made after the backup rules shipped** opens the app empty and
+  signed out. Restored onto another iPhone, the vault's Keychain items never arrive; restored onto the
+  same iPhone, or after deleting and reinstalling the app, they are still there but are deleted at
+  launch because the database is not (`lib/core/orphaned_session.dart`).
+- **A phone cloned by a tool that ignored the rules** (a database from this build copied onto another
+  phone) opens with a new device id and signed out: the copy's install nonce is not in the new phone's
+  vault (`lib/core/install_check.dart`). Its outbox still holds whatever the old phone had not sent at
+  the moment of the copy, and sync is last-writer-wins, so do not sign in on a clone while the old
+  phone is in use; reset it, sign in and adopt the clinic instead.
 
 Limits:
 
@@ -205,8 +224,32 @@ Limits:
   and the phone-clone tools of Samsung, Xiaomi, vivo and OPPO/realme/OnePlus do not document whether
   they honour Android's rules. Encrypting the database with a key that never leaves the phone
   (packages/data/README.md, "Encryption at rest") is what will make an escaped copy useless.
-- On iOS the sign-in session still sits in NSUserDefaults, which backups carry; moving it to the
-  Keychain (this device only) is a later step.
+- The vault holds the session and the nonce, not the clinic data: the database file itself is still
+  unencrypted (packages/data/README.md, "Encryption at rest").
+- Builds before the vault kept the session (access and refresh token, the user's email or phone) in
+  shared preferences. iCloud and computer backups made before this build first ran still hold it in
+  NSUserDefaults, readable in an unencrypted Finder backup, until the backup is deleted or ages out,
+  and the refresh token in it stays usable until that session ends. Restoring such a backup either
+  brings the database back as well (a backup from before the backup rules; see below) and the session
+  moves into the vault, or it does not and the session is deleted at launch.
+- The tripwire catches copies of a database this build has stamped. A database copied before it ran,
+  or restored from a backup made before the backup rules, has no nonce yet and is taken for an
+  upgrade of this phone's own install. It also cannot see an iPhone restored from its own backup if
+  iOS ignored the exclusion flag and restored the database: the Keychain item comes back with it, so
+  the nonces match.
+- A phone whose vault loses its items is treated as a copy: an Android Keystore that loses or
+  invalidates the vault key (rare, but reported on some devices after OS updates), or an iOS
+  Keychain reset. It gets a new device id and must sign in again. A new id costs the primary-device role, so
+  that phone's new patients take the `P-<code>-00001` form (packages/data/README.md, "Numbering"),
+  and `public.devices` shows it as a second device.
+- iOS Keychain items outlive the app. Deleting the app leaves the session and nonce on that iPhone
+  (never on another one) until the app is reinstalled and opened, which deletes the session, or the
+  phone is erased. Android deletes the vault folder and the Keystore key with the app and with
+  *Clear storage*, like the database.
+- An iPhone that has not been unlocked since it started, or an Android Keystore that cannot be
+  reached, makes the vault unavailable. Such a launch keeps cloud sync off (the app works offline and
+  loses nothing) and checks again on the next launch, so neither a copied session nor a copied device
+  id can reach the server unchecked.
 - Backups made by earlier builds are not deleted. A phone that ran a build before this change with
   Google backup on may hold a copy in Drive until it ages out;
   `adb shell bmgr wipe com.google.android.gms/.backup.BackupTransportService com.amplifydentistry.ampdent_mobile`
@@ -235,10 +278,34 @@ app has been opened since it was installed or force-stopped; then it must print
 Simulator, `xattr -l` on the store folder shows `com.apple.metadata:com_apple_backup_excludeItem`.
 None of these replaces a real backup and restore on hardware.
 
+Vault checks: `test/platform/session_storage_policy_test.dart` (ignoring comments: the one iOS
+protection class, never synchronizable, the no-backup folder and a Keystore key not bound to the lock
+screen, the channel name on all three sides, both native registrations and the Xcode target, Supabase
+started only with `deviceAuthOptions`, and no shared-preferences session store in `lib/`);
+`test/cloud/device_session_storage_test.dart` (the adapters, and the verifier key pinned to what
+gotrue writes), `legacy_session_test.dart` (the move, against the real shared-preferences plugin
+store), `install_check_test.dart` and `orphaned_session_test.dart` (fresh, upgraded, same and copied
+installs, interrupted launches, an unavailable vault) and `test/platform/device_vault_test.dart` (the
+channel) run with the other tests. `ios/RunnerTests/DeviceVaultTests.swift` runs the Keychain code
+on the Simulator (protection class, in-place update of an older item, the channel handler), and
+`android/app/src/test/kotlin/.../DeviceVaultTest.kt` runs the Android vault on the JVM with a software
+key in place of the Keystore (`flutter build apk --config-only` writes the Gradle wrapper, then
+`./gradlew :app:testDebugUnitTest` and `./gradlew --stop` in `android/`): the file format, copied,
+renamed and damaged files, an unreachable or invalidated key. The Keystore itself runs only on a phone: on a debug build,
+`adb shell run-as com.amplifydentistry.ampdent_mobile ls no_backup/ampdent-vault` lists one file per
+key and `shared_prefs/FlutterSharedPreferences.xml` has no `flutter.sb-` key. On the iOS Simulator,
+`plutil -p "$(xcrun simctl get_app_container booted com.amplifydentistry.ampdentMobile data)/Library/Preferences/com.amplifydentistry.ampdentMobile.plist"`
+shows no `flutter.sb-` key once a cloud build has launched.
+
 Rules for changes: keep every clinic file under `appStoreDirectory()`; never add an `<include>`, an
 empty or misspelt section, or a `<cross-platform-transfer>` section to the rule files; never put
-patient data or tokens in shared preferences (supabase_flutter's session is the one exception today,
-until it moves to the Keychain).
+patient data or tokens in shared preferences. Secrets go in the device vault
+(`lib/core/device_vault.dart`), and `Supabase.initialize` takes its stores from `deviceAuthOptions`.
+Never give a vault item another iOS protection class (`WhenPasscodeSetThisDeviceOnly` items vanish
+with the passcode; the classes without `ThisDeviceOnly` move to other phones), never make one
+synchronizable, never bind the Android key to the lock screen or user authentication (sync runs
+while the phone is locked), and never call `signOut` to drop a session that came with a backup or a
+copy (it revokes the session on the phone that still uses it).
 
 ## Layout
 
@@ -248,7 +315,9 @@ lib/core/                     providers (database, repositories, messaging, font
                               router, shell, session, AppStrings hook, formatting, logging,
                               cloud: config, auth, clinic link, member invites, sync/messaging
                               switch, sync repair providers, WhatsApp RPCs, sync banner,
-                              device info, reachability probe, lifecycle hooks
+                              device info, reachability probe, lifecycle hooks;
+                              store folder, device vault (session stores, install
+                              check, launch guard)
 lib/features/<feature>/       routes.dart + pages, providers, models and services per feature
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
                               member invite sheet; export: audit log with the server toggle)

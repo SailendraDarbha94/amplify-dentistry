@@ -140,7 +140,10 @@ when the passcode is removed). That matches the phone-backup rule
 (apps/app_mobile/README.md, "Phone backups"): any copy of the file that
 escapes the store folder cannot be opened elsewhere. Treat "database present,
 key missing" as a copied install and "key present, database missing" as a
-fresh one.
+fresh one. The app's device vault (apps/app_mobile/lib/core/device_vault.dart)
+already stores secrets that way, and its install check
+(`install_check.dart`, `SyncStateKeys.installNonce`) already applies that
+rule to a nonce, so the key can live in the vault and reuse both.
 
 ## Seeding
 
@@ -164,7 +167,7 @@ used. Everything lives in `lib/src/sync/`:
 | `sync_puller.dart` | `TablePuller`: keyset-paged pull per table, conflict policy |
 | `sync_tables.dart` | the ordered table list, per-table policy, push plan with fix-up steps |
 | `row_codec.dart` | `SyncRowCodec`: Drift row <-> server JSON from table metadata |
-| `sync_state_repository.dart` | `sync_state` table: watermarks, device id, clinic link, last sync |
+| `sync_state_repository.dart` | `sync_state` table: watermarks, device id, install nonce, clinic link, last sync |
 | `sync_scheduler.dart` | `SyncScheduler`: on demand, debounced after writes, interval, app hooks |
 | `remote_clinic_linker.dart` | `RemoteClinicLinker`: first-device push / second-device adopt |
 | `sync_errors.dart` | `SyncFailure`, `classifySyncError`, `inferHttpStatus`, `BackoffPolicy` |
