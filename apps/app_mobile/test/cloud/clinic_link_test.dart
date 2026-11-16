@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/providers.dart';
@@ -77,7 +79,22 @@ void main() {
       clinic: remoteClinic('clinic-remote'),
       owner: remoteOwner('member-remote', 'clinic-remote'),
     );
-    final env = await openCloudEnv(fake, withPatient: true);
+    final store = await Directory.systemTemp.createTemp('ampdent-store-');
+    addTearDown(() => store.delete(recursive: true));
+    File touch(String relative) =>
+        File('${store.path}/$relative')..createSync(recursive: true);
+    final photo = touch(
+      'clinics/$testClinicId/patients/$testPatientId/images/i1.jpg',
+    );
+    final database = touch('ampdent.db.sqlite');
+    final adopted = touch('clinics/clinic-remote/patients/p1/images/r.jpg');
+    final env = await openCloudEnv(
+      fake,
+      withPatient: true,
+      overrides: [
+        appStoreDirectoryProvider.overrideWithValue(() async => store),
+      ],
+    );
     addTearDown(env.close);
     await signIn(env.container, fake);
     final asked = await runLink(env.container);
@@ -100,6 +117,15 @@ void main() {
     expect(await listLocalClinics(env.db), hasLength(1));
     expect(await env.repos.clinics.getClinic(testClinicId), isNull);
     expect(await env.repos.patients.getById(testPatientId), isNull);
+    // The discarded clinic's files went with its rows; the store and the
+    // adopted clinic's folder did not.
+    expect(photo.existsSync(), isFalse);
+    expect(
+      Directory('${store.path}/clinics/$testClinicId').existsSync(),
+      isFalse,
+    );
+    expect(database.existsSync(), isTrue);
+    expect(adopted.existsSync(), isTrue);
     // The global catalogue is re-seeded after the wipe.
     expect(
       await env.repos.catalog.byCode('clinic-remote', 'SCALING-ADULT'),

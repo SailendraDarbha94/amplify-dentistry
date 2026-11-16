@@ -1,14 +1,13 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'compliance_labels.dart';
 import 'compliance_providers.dart';
@@ -42,19 +41,16 @@ class SterilisationLogView extends ConsumerWidget {
       generatedAt: now,
     );
     final fileName = sterilisationLogFileName(year, month);
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(
-            Uint8List.fromList(utf8.encode(text)),
-            mimeType: 'text/plain',
-            name: fileName,
-          ),
-        ],
-        fileNameOverrides: [fileName],
-        subject: 'Sterilisation register ${monthNames[month - 1]} $year',
-        text: 'Sterilisation register, ${clinic.name}',
-      ),
+    await shareGeneratedFiles(
+      [
+        GeneratedFile(
+          name: fileName,
+          bytes: utf8.encode(text),
+          mimeType: 'text/plain',
+        ),
+      ],
+      subject: 'Sterilisation register ${monthNames[month - 1]} $year',
+      text: 'Sterilisation register, ${clinic.name}',
     );
   }
 

@@ -150,14 +150,16 @@ void main() {
   group('Photo capture page', () {
     late AppTestEnv env;
     late ProviderContainer container;
+    late _RecordingPhotoSource source;
 
     setUp(() async {
       env = await AppTestEnv.open(withPatient: true);
+      source = _RecordingPhotoSource(fake);
       container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(env.db),
           initialSessionProvider.overrideWithValue(env.session),
-          photoSourceProvider.overrideWithValue(FixedPhotoSource(fake)),
+          photoSourceProvider.overrideWithValue(source),
           photoStoreProvider.overrideWithValue(store()),
         ],
       );
@@ -230,6 +232,57 @@ void main() {
       ]);
       final file = await store().resolve(images.single.filePath);
       expect(file.existsSync(), isTrue);
+      // The store has its own copy, so the picker's goes back to the source.
+      expect(source.discarded, [fake.path]);
+    });
+
+    testWidgets('a retaken or abandoned pick goes back to the source', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const AmpDentApp(),
+        ),
+      );
+      await settle(tester);
+      final router = container.read(routerProvider)
+        ..go('/patients/$testPatientId/notes/photos/new');
+      await settle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('photo-camera')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('photo-retake')));
+      await settle(tester);
+      expect(source.discarded, [fake.path]);
+
+      await tester.tap(find.byKey(const ValueKey('photo-gallery')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('photo-preview')), findsOneWidget);
+      router.go('/patients/$testPatientId/notes');
+      await settle(tester);
+      expect(source.discarded, [fake.path, fake.path]);
+      expect(await env.repos.clinical.imagesForPatient(testPatientId), isEmpty);
     });
   });
+}
+
+/// Returns [file] for every pick and records what the page hands back;
+/// deletes nothing, the test owns the file.
+class _RecordingPhotoSource implements PhotoSource {
+  _RecordingPhotoSource(this.file);
+
+  final File file;
+
+  final List<String> discarded = [];
+
+  @override
+  Future<File?> pick(PhotoOrigin origin) async => file;
+
+  @override
+  Future<void> discard(File picked) async => discarded.add(picked.path);
 }

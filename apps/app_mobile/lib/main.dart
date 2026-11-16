@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -16,6 +18,7 @@ import 'core/orphaned_session.dart';
 import 'core/providers.dart';
 import 'core/router.dart';
 import 'core/session.dart';
+import 'core/temp_sweep.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +28,9 @@ Future<void> main() async {
   // documents directory before anything opens them (README.md, "Phone
   // backups").
   final store = await resolveAppStore();
+  // Temporary copies a share, a pick or an earlier build left behind (README
+  // "Where data lives"); runs alongside the launch and never in the store.
+  unawaited(sweepTemporaryCopiesAtLaunch(store: store.directory));
   final db = AppDatabase.open(databaseName, directory: appStoreDirectory);
   final session = await bootstrapSession(db);
   const config = CloudConfig.fromEnvironment();

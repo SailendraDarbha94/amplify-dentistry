@@ -1,14 +1,13 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'audit_event_sheet.dart';
 import 'audit_filters.dart';
@@ -80,19 +79,16 @@ class _AuditPageState extends ConsumerState<AuditPage> {
     final name =
         'audit-${_filter.from.toIso8601String().substring(0, 10)}'
         '-${_filter.to.subtract(const Duration(days: 1)).toIso8601String().substring(0, 10)}.csv';
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(
-            Uint8List.fromList(utf8.encode(csv)),
-            mimeType: 'text/csv',
-            name: name,
-          ),
-        ],
-        fileNameOverrides: [name],
-        subject: 'Audit log export',
-        text: '${events.length} audit events',
-      ),
+    await shareGeneratedFiles(
+      [
+        GeneratedFile(
+          name: name,
+          bytes: utf8.encode(csv),
+          mimeType: 'text/csv',
+        ),
+      ],
+      subject: 'Audit log export',
+      text: '${events.length} audit events',
     );
   }
 

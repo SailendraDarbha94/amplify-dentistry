@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ampdent_mobile/core/temp_files.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Where a photo comes from.
@@ -10,13 +11,23 @@ enum PhotoOrigin { camera, gallery }
 abstract class PhotoSource {
   /// Returns the picked file, or null when the user cancelled.
   Future<File?> pick(PhotoOrigin origin);
+
+  /// Lets go of a file [pick] returned, once the app no longer needs it: the
+  /// photo is in the store, was retaken, or was abandoned.
+  Future<void> discard(File picked);
 }
 
 /// `image_picker` backed source. Full-resolution capture; compression is the
-/// store's job so EXIF survives.
+/// store's job so EXIF survives. image_picker hands back a copy in the
+/// temporary directory (`cache/` on Android, `tmp/` on iOS), which
+/// [discard] deletes.
 class ImagePickerPhotoSource implements PhotoSource {
-  /// Creates the source.
-  const ImagePickerPhotoSource();
+  /// Creates the source; [tempRoots] are where image_picker's copies may be
+  /// (the platform's temporary directories unless a test passes others).
+  const ImagePickerPhotoSource({this.tempRoots = temporaryRoots});
+
+  /// Temporary directories a picked copy may be deleted from.
+  final Future<List<Directory>> Function() tempRoots;
 
   @override
   Future<File?> pick(PhotoOrigin origin) async {
@@ -27,6 +38,11 @@ class ImagePickerPhotoSource implements PhotoSource {
       requestFullMetadata: true,
     );
     return picked == null ? null : File(picked.path);
+  }
+
+  @override
+  Future<void> discard(File picked) async {
+    await discardTemporaryCopy(picked.path, roots: tempRoots);
   }
 }
 
@@ -40,4 +56,8 @@ class FixedPhotoSource implements PhotoSource {
 
   @override
   Future<File?> pick(PhotoOrigin origin) async => file;
+
+  /// The file belongs to whoever made the source; it is kept.
+  @override
+  Future<void> discard(File picked) async {}
 }

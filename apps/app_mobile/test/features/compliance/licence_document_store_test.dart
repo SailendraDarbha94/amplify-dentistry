@@ -47,4 +47,69 @@ void main() {
       '${root.path}/licences/lic-9-1.jpg',
     );
   });
+
+  test("pickAndStore keeps the scan and deletes the picker's copy", () async {
+    final cache = Directory('${source.path}/cache');
+    final folder = Directory(
+      '${cache.path}/3f2c8a10-5b7e-4c1d-9a6f-0e4b2d8c7a91',
+    )..createSync(recursive: true);
+    final copy = File('${folder.path}/IMG_0001.JPG')
+      ..writeAsBytesSync(List<int>.generate(16, (i) => i));
+    final store = LicenceDocumentStore(
+      picker: _FakePicker(copy.path),
+      baseDirectory: () async => root,
+      tempRoots: () async => [cache],
+      clock: () => clock,
+    );
+
+    final path = await store.pickAndStore(
+      ImageSource.gallery,
+      licenceId: 'lic-2',
+    );
+
+    expect(path, 'licences/lic-2-${clock.millisecondsSinceEpoch}.jpg');
+    expect(
+      (await store.resolve(path!)).readAsBytesSync(),
+      List<int>.generate(16, (i) => i),
+    );
+    expect(copy.existsSync(), isFalse);
+    expect(folder.existsSync(), isFalse);
+  });
+
+  test('a pick outside the temporary directories is never deleted', () async {
+    final original = File('${source.path}/DCIM/IMG_0002.JPG')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([7, 7, 7]);
+    final store = LicenceDocumentStore(
+      picker: _FakePicker(original.path),
+      baseDirectory: () async => root,
+      tempRoots: () async => [Directory('${source.path}/cache')],
+      clock: () => clock,
+    );
+
+    final path = await store.pickAndStore(
+      ImageSource.gallery,
+      licenceId: 'lic-3',
+    );
+
+    expect((await store.resolve(path!)).existsSync(), isTrue);
+    expect(original.existsSync(), isTrue);
+  });
+}
+
+/// Hands back [path] as the pick (null: cancelled).
+class _FakePicker extends ImagePicker {
+  _FakePicker(this.path);
+
+  final String? path;
+
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async => path == null ? null : XFile(path!);
 }

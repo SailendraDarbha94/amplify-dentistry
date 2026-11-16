@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_store.dart';
 import 'package:ampdent_mobile/core/stored_file_path.dart';
+import 'package:ampdent_mobile/core/temp_files.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Captures or picks a photo of a licence document and copies it into the
@@ -10,18 +11,23 @@ import 'package:image_picker/image_picker.dart';
 /// store-relative path (`licences/<licenceId>-<timestamp>.<ext>`), resolved
 /// against that folder at read time so the scan survives an app-container
 /// move; absolute paths from earlier builds are re-rooted by [resolve].
+/// image_picker's own copy of the pick, in the temporary directory, is
+/// deleted once the scan is in the store.
 class LicenceDocumentStore {
-  /// Creates the store. [picker] and [baseDirectory] are injectable for
-  /// tests.
+  /// Creates the store. [picker], [baseDirectory] and [tempRoots] (where
+  /// image_picker's copies may be) are injectable for tests.
   LicenceDocumentStore({
     ImagePicker? picker,
     Future<Directory> Function()? baseDirectory,
+    Future<List<Directory>> Function()? tempRoots,
     this.clock = DateTime.now,
   }) : _picker = picker ?? ImagePicker(),
-       _baseDirectory = baseDirectory ?? appStoreDirectory;
+       _baseDirectory = baseDirectory ?? appStoreDirectory,
+       _tempRoots = tempRoots ?? temporaryRoots;
 
   final ImagePicker _picker;
   final Future<Directory> Function() _baseDirectory;
+  final Future<List<Directory>> Function() _tempRoots;
 
   /// Clock for file names.
   final DateTime Function() clock;
@@ -46,7 +52,14 @@ class LicenceDocumentStore {
       return null;
     }
     if (picked == null) return null;
-    return store(picked, licenceId: licenceId);
+    try {
+      return await store(picked, licenceId: licenceId);
+    } finally {
+      // Stored or failed, the picker's copy is not needed: a retry picks
+      // again. On Android a resized gallery pick also leaves the unscaled
+      // copy in a <uuid>/ folder that only the launch sweep can find.
+      await discardTemporaryCopy(picked.path, roots: _tempRoots);
+    }
   }
 
   /// Store-relative path for a licence document.
