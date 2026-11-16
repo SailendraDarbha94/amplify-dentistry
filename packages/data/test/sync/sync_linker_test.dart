@@ -133,7 +133,10 @@ void main() {
         client: withData.client,
         db: withData.db,
       );
-      await expectLater(linker.adoptRemoteClinic(membership), throwsStateError);
+      await expectLater(
+        linker.adoptRemoteClinic(membership, userId: 'user-3'),
+        throwsStateError,
+      );
       expect(await withData.state.linkedClinicId(), isNull);
 
       final empty = AppDatabase.inMemory();
@@ -142,12 +145,95 @@ void main() {
         client: withData.client,
         db: empty,
       );
-      final link = await emptyLinker.adoptRemoteClinic(membership);
+      final link = await emptyLinker.adoptRemoteClinic(
+        membership,
+        userId: 'user-3',
+      );
       expect(link.mode, ClinicLinkMode.adoptedRemote);
       expect(link.clinicId, 'remote-clinic');
       final stored = await DriftSyncStateRepository(empty).linkedClinicId();
       expect(stored, 'remote-clinic');
-      expect((await emptyLinker.currentLink())!.memberId, 'remote-member');
+      final current = (await emptyLinker.currentLink())!;
+      expect(current.memberId, 'remote-member');
+      expect(current.userId, 'user-3');
+    });
+
+    test('the link records the account it was made for', () async {
+      final s = await SyncTestEnv.open(link: false, withPatient: false);
+      addTearDown(s.close);
+      final linker = RemoteClinicLinker(client: s.client, db: s.db);
+      final pushed = await linker.pushLocalClinic(
+        localClinicId: clinicId,
+        ownerMemberId: dentistId,
+        userId: 'user-1',
+      );
+      expect(pushed.userId, 'user-1');
+      expect(await s.state.read(SyncStateKeys.linkedUserId), 'user-1');
+      // Linking again for an existing membership records the user too.
+      await s.state.write(SyncStateKeys.linkedUserId, null);
+      await linker.pushLocalClinic(
+        localClinicId: clinicId,
+        ownerMemberId: dentistId,
+        userId: 'user-1',
+      );
+      expect((await linker.currentLink())!.userId, 'user-1');
+    });
+
+    test('a link from an older build has no user; recordUser adds only the '
+        'user', () async {
+      final s = await SyncTestEnv.open(withPatient: false);
+      addTearDown(s.close);
+      await s.state.write(SyncStateKeys.linkedMemberId, dentistId);
+      await s.state.write(SyncStateKeys.linkMode, 'adoptedRemote');
+      await s.state.writeInstant(SyncStateKeys.linkedAt, t0);
+      final linker = RemoteClinicLinker(client: s.client, db: s.db);
+      final legacy = (await linker.currentLink())!;
+      expect(legacy.userId, isNull);
+      final recorded = await linker.recordUser(legacy, 'user-1');
+      expect(recorded.userId, 'user-1');
+      final again = (await linker.currentLink())!;
+      expect(again.userId, 'user-1');
+      expect(again.memberId, dentistId);
+      expect(again.mode, ClinicLinkMode.adoptedRemote);
+      expect(again.linkedAt, t0);
+      expect(s.fake.requests, isEmpty);
+    });
+
+    test('relink re-records the same clinic for another account', () async {
+      final s = await SyncTestEnv.open(link: false, withPatient: false);
+      addTearDown(s.close);
+      final linker = RemoteClinicLinker(client: s.client, db: s.db);
+      final first = await linker.pushLocalClinic(
+        localClinicId: clinicId,
+        ownerMemberId: dentistId,
+        userId: 'user-1',
+      );
+      s.fake.requests.clear();
+      const priya = RemoteMembership(
+        clinicId: clinicId,
+        memberId: 'member-priya',
+        role: 'receptionist',
+        displayName: 'Priya',
+      );
+      final relinked = await linker.relink(first, priya, 'user-2');
+      expect(relinked.clinicId, clinicId);
+      expect(relinked.mode, ClinicLinkMode.pushedLocal);
+      expect(relinked.memberId, 'member-priya');
+      expect(relinked.userId, 'user-2');
+      final stored = (await linker.currentLink())!;
+      expect(stored.memberId, 'member-priya');
+      expect(stored.userId, 'user-2');
+      expect(s.fake.requests, isEmpty);
+      const elsewhere = RemoteMembership(
+        clinicId: 'other',
+        memberId: 'm-9',
+        role: 'ownerDentist',
+        displayName: 'Dr. X',
+      );
+      expect(
+        () => linker.relink(first, elsewhere, 'user-9'),
+        throwsArgumentError,
+      );
     });
   });
 }

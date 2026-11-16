@@ -54,6 +54,56 @@ abstract final class MobileStrings {
   /// Path of the founder's setup guide in the repository.
   static const String setupGuidePath = 'docs/SETUP-CLOUD.md';
 
+  /// Conflict card title: the signed-in account is not a member of the
+  /// clinic this phone is linked to.
+  static String notAMemberTitle(String? clinic) => clinic == null
+      ? "This account is not a member of this phone's clinic"
+      : 'This account is not a member of $clinic';
+
+  /// Conflict card body under [notAMemberTitle].
+  static const String notAMemberBody =
+      "This phone's clinic stays as it is and does not sync until one of its "
+      'members signs in. Sign out and sign in with an account of this '
+      "clinic, or enter an invite code from the clinic's owner.";
+
+  /// Heading over the account's other clinics in the not-a-member card.
+  static const String accountBelongsTo = 'This account belongs to:';
+
+  /// Who is signed in, above the link choices.
+  static String signedInAs(String account) => 'Signed in as $account';
+
+  /// The account's place in a clinic: its role and member name.
+  static String memberAs(String role, String name) =>
+      name.isEmpty ? role : '$role, as $name';
+
+  /// The link check could not list the signed-in account's memberships.
+  static const String linkCheckFailed =
+      "Could not check this account against this phone's clinic. Retry "
+      'when the phone is online.';
+
+  /// Replacing a linked clinic is refused.
+  static const String linkedClinicNotReplaced =
+      "This phone's clinic is linked to the server, so it is never replaced "
+      'here. Sign in with an account of that clinic.';
+
+  /// Account page badge and action for the not-a-member state.
+  static const String notAMemberBadge = 'Not a member';
+  static const String notAMemberAction = 'Sign out or use an invite code';
+
+  /// Shown while sign-out first sends what is waiting.
+  static const String sendingBeforeSignOut =
+      'Sending waiting changes before signing out...';
+
+  /// Button that keeps this phone's clinic and signs out.
+  static const String keepClinicAndSignOut =
+      "Keep this phone's clinic and sign out";
+
+  /// Sign-out confirmation on the account page.
+  static const String signOutMessage =
+      'Patient records stay on this phone and keep working offline. Changes '
+      'still waiting are sent first while the phone is online; anything '
+      'left is sent when an account of this clinic next signs in here.';
+
   /// Banner and account-page copy for rejected sync rows.
   static String changesNeedAttention(int count) =>
       count == 1 ? '1 change needs attention' : '$count changes need attention';

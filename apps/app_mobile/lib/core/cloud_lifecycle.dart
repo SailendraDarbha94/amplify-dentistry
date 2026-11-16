@@ -1,8 +1,9 @@
 /// Ties the cloud to the app lifecycle: starts the `SyncScheduler` whenever
 /// a real engine appears, syncs and probes reachability on resume, probes
 /// every [reachabilityProbeInterval] while the app is in the foreground
-/// (with a throttled device heartbeat), and runs the clinic-link check once
-/// when the app starts already signed in. No connectivity plugin: the
+/// (with a throttled device heartbeat), runs the clinic-link check once
+/// when the app starts already signed in, and again on resume after it
+/// failed. No connectivity plugin: the
 /// engine reports `offline` on failure and the probe retries.
 library;
 
@@ -13,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'clinic_link.dart';
+import 'cloud_auth.dart' show cloudAuthProvider;
 import 'cloud_config.dart';
 import 'cloud_providers.dart';
 import 'reachability.dart';
@@ -90,6 +92,18 @@ class _CloudLifecycleState extends ConsumerState<CloudLifecycle> {
     ref.read(syncSchedulerProvider)?.onAppResumed();
     ref.invalidate(whatsappStatusProvider);
     _probe();
+    _retryLinkCheck();
+  }
+
+  /// A link check that failed (offline right after a sign-in, or the
+  /// account could not be checked) is run again when the app returns to
+  /// the foreground; until it succeeds nothing syncs. Like every run but
+  /// the app start's, it lists the memberships, so an account it could not
+  /// check is still not trusted.
+  void _retryLinkCheck() {
+    if (!ref.read(cloudAuthProvider).isSignedIn) return;
+    if (ref.read(clinicLinkProvider).phase != LinkPhase.failed) return;
+    unawaited(ref.read(clinicLinkProvider.notifier).run());
   }
 
   @override

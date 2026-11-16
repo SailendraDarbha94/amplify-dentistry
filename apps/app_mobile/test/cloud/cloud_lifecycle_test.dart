@@ -4,8 +4,6 @@ import 'package:ampdent_mobile/core/cloud_config.dart' show appBuildVersion;
 import 'package:ampdent_mobile/core/device_info.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/reachability.dart';
-import 'package:ampdent_mobile/core/remote_devices.dart'
-    show devicePlatformName;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

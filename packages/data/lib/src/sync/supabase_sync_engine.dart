@@ -65,6 +65,7 @@ class SupabaseSyncEngine implements SyncEngine {
     this.deviceInfo,
     this.heartbeatInterval = const Duration(minutes: 15),
     this.includeServerAudit = false,
+    this.sessionUserId,
     AuditRepository? audit,
   }) : outbox = outbox ?? DriftOutboxRepository(db),
        syncState = syncState ?? DriftSyncStateRepository(db),
@@ -77,6 +78,7 @@ class SupabaseSyncEngine implements SyncEngine {
       backoff: backoff,
       batchSize: pushBatchSize,
       sleep: sleep,
+      authorized: _accountMatches,
     );
     _puller = TablePuller(
       db: db,
@@ -155,6 +157,13 @@ class SupabaseSyncEngine implements SyncEngine {
   /// Minimum gap between two heartbeats.
   final Duration heartbeatInterval;
 
+  /// The signed-in auth user's id (null when signed out), checked against
+  /// the account the clinic link was made for (`SyncStateKeys.linkedUserId`)
+  /// before a push or pull starts and before every push request, so a
+  /// sign-out or an account change mid-sync sends nothing under the wrong
+  /// account. Null: no check (tests, links from older builds).
+  final String? Function()? sessionUserId;
+
   /// Whether pulls of `audit_events` include the rows the server wrote
   /// itself (off by default; see `SyncTable.skipServerAuthored`).
   final bool includeServerAudit;
@@ -201,6 +210,17 @@ class SupabaseSyncEngine implements SyncEngine {
       _emit(_current.copyWith(status: SyncStatus.offline, error: 'signed out'));
       return false;
     }
+    _runUser = null;
+    if (!await _accountMatches()) {
+      _emit(
+        _current.copyWith(
+          status: SyncStatus.error,
+          error: 'signed in with another account than the clinic link',
+        ),
+      );
+      return false;
+    }
+    _runUser = sessionUserId?.call();
     if (requireLink) {
       final linked = await syncState.linkedClinicId();
       if (linked != clinicId) {
@@ -214,6 +234,24 @@ class SupabaseSyncEngine implements SyncEngine {
       }
     }
     return true;
+  }
+
+  /// The account [_ready] found signed in for the run in progress.
+  String? _runUser;
+
+  /// Whether the signed-in account is the one the link was made for and,
+  /// within a run, the one the run started with (true when there is
+  /// nothing to compare). A link recorded by an older build names no
+  /// account; the run's own account still pins it.
+  Future<bool> _accountMatches() async {
+    final current = sessionUserId;
+    if (current == null) return true;
+    final user = current();
+    if (user == null || user.isEmpty) return false;
+    final pinned = _runUser;
+    if (pinned != null && pinned != user) return false;
+    final linked = await syncState.read(SyncStateKeys.linkedUserId);
+    return linked == null || linked == user;
   }
 
   Future<void> _guarded(SyncStatus busy, Future<void> Function() body) async {

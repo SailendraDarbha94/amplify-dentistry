@@ -19,6 +19,8 @@ import 'providers.dart';
 import 'reachability.dart' show reachabilityProvider;
 import 'whatsapp_cloud.dart';
 
+const Logger _log = Logger('cloud');
+
 /// Sync engine: `SupabaseSyncEngine` when the cloud is configured, a user is
 /// signed in and this device is linked to the current clinic; otherwise a
 /// `NoopSyncEngine` that only mirrors the outbox count.
@@ -47,11 +49,47 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
     outbox: outbox,
     // Platform and version for the `devices` heartbeat after each push.
     deviceInfo: ref.watch(deviceInfoProvider),
+    // Nothing is sent once another account (or none) is signed in, even by
+    // a run that started before the change.
+    sessionUserId: () => client.auth.currentUser?.id,
   );
   unawaited(engine.restoreLastSyncTimes());
   ref.onDispose(engine.dispose);
   return engine;
 });
+
+/// How long sign-out waits to send what the departing account changed.
+const Duration sendBeforeSignOut = Duration(seconds: 12);
+
+/// Signs out of this phone. Changes still waiting are first sent under the
+/// departing account while the phone is online, best effort and for at most
+/// [sendBeforeSignOut], so the server records who made them and an account
+/// with another role never has to send them; whatever is left is sent when
+/// an account of the clinic next signs in here. The scheduler is paused
+/// first and the push queues behind a run already in flight (the engine's
+/// lock); once the session is gone the engine's account check stops the
+/// rest before its next request. A second call while one runs joins it.
+final Provider<Future<void> Function()> signOutProvider =
+    Provider<Future<void> Function()>((ref) {
+      Future<void>? running;
+      Future<void> signOut() async {
+        final engine = ref.read(syncEngineProvider);
+        final scheduler = ref.read(syncSchedulerProvider);
+        if (engine is SupabaseSyncEngine && (scheduler?.isOnline ?? true)) {
+          scheduler?.pause();
+          try {
+            await engine.pushPending().timeout(sendBeforeSignOut);
+          } on Object catch (e) {
+            _log.warning(
+              'changes not all sent before sign-out (${e.runtimeType})',
+            );
+          }
+        }
+        await ref.read(cloudAuthProvider.notifier).signOut();
+      }
+
+      return () => running ??= signOut().whenComplete(() => running = null);
+    });
 
 /// Live sync state for banners and the account page.
 final StreamProvider<SyncState> syncStateProvider = StreamProvider<SyncState>(

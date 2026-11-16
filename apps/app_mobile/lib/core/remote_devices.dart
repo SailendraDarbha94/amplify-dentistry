@@ -8,12 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'clinic_link.dart';
 import 'providers.dart';
 
-/// `android`, `ios` or `other` for the `devices.platform` column.
-String devicePlatformName() => switch (defaultTargetPlatform) {
-  TargetPlatform.android => 'android',
-  TargetPlatform.iOS => 'ios',
-  _ => 'other',
-};
+export 'device_info.dart' show devicePlatformName;
 
 /// One row of `public.devices`.
 @immutable

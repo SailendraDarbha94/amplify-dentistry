@@ -421,9 +421,18 @@ nothing, a re-pull of already-applied rows changes nothing.
 The server pins clinic bootstrap to the creating user (`clinics.created_by`,
 first `ownerDentist` member only by the creator), so the first push needs a
 link step. `RemoteClinicLinker` records the link in `sync_state`
-(`linked_clinic_id`, `linked_member_id`, `link_mode`, `linked_at`); the
+(`SyncStateKeys.linkKeys`: `linked_clinic_id`, `linked_member_id`,
+`linked_user_id`, `link_mode`, `linked_at`, written in one transaction); the
 engine refuses to run (`SyncStatus.error`, "clinic not linked") until the link
-names its `clinicId`.
+names its `clinicId`. `linked_user_id` is the auth account the link was made
+for (absent on links from older builds; empty, `ClinicLink.unchecked`, once
+an account signed in on such a link before it could be checked): an engine
+built with `sessionUserId` sends nothing while another account, or none, is
+signed in. It checks before a run, pins the account it found for the run,
+and checks again before every push request (retries and row-by-row sends
+included) and before a refusal is quarantined, so a sign-out or an account
+change mid-push stops it as `notReady` with nothing more sent or
+quarantined.
 
 1. **Sign in** (app, Supabase Auth). `listMemberships(userId)` reads the
    user's active `clinic_members` rows.
@@ -444,12 +453,30 @@ names its `clinicId`.
    ("Numbering").
 4. **Mismatch** (the user belongs to another clinic than the device holds):
    `pushLocalClinic` throws `StateError`; the app must ask the user to keep
-   the local clinic and sign in with its account, or wipe and adopt.
+   the local clinic and sign in with its account, or wipe and adopt. Wiping
+   is offered only for a local clinic that was never linked.
+5. **Another account on a linked device** (the app's
+   `ClinicLinkController`, rules in `apps/app_mobile/lib/core/link_rules.dart`):
+   every run but the app start's (a sign-in, Retry, *Link now*, an invite
+   code) lists the account's memberships; the app start does too for any
+   account but the link's own. The same member keeps the link (`recordUser`
+   adds the account to an older link); another member of the clinic is
+   switched to (its member row pulled first if missing, the acting member
+   switched with a `login` audit event, refused rows re-queued, then
+   `relink(link, membership, userId)` last, so an interrupted switch is
+   checked again); an account that is not a member of the linked clinic
+   leaves the sync off and is offered only signing out or an invite code.
+   When the listing fails the check fails closed for every account but the
+   link's own, which is kept and re-checked in the background (so a
+   membership revoked on the server can still be pushed to once before the
+   re-check stops it). A sign-in on a link from an older build marks it
+   `unchecked` first, so neither a Retry nor a later app start trusts it
+   until a check succeeds. A resumed adopt is checked the same way.
 
 ### Audit de-duplication
 
 The server audits every upsert a phone sends (`app.audit_row()`, `device_id
-= 'server'`, nil actor), so pulling those rows back would give each local
+= 'server'`, actor = the pushing account), so pulling those rows back would give each local
 write a second audit event. `audit_events` is flagged
 `SyncTable.skipServerAuthored`: the pull adds `device_id=neq.server` and
 `actor_id=not.is.null` unless the engine was built with `includeServerAudit:

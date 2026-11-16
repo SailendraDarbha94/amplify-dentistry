@@ -328,6 +328,13 @@ retiring a working phone, let it sync until nothing is waiting or needs attentio
 clinic's first phone numbers new patients `P-<code>-...` (section 11): only the phone that created the
 clinic numbers `P-00001`.
 
+A phone can be shared: sign out on it and another member signs in. Sign-out first sends the changes still
+waiting under the departing account (up to about 12 seconds, and only while the phone is online). The
+next sign-in checks the account against the clinic on the phone before anything syncs: a member of that
+clinic takes the phone over (the app acts as that member from then on and records the change in its audit
+log), and an account of another clinic, or of none, is told so and can only sign out or enter an invite
+code; the phone's clinic is never replaced from there.
+
 Role matters: only `ownerDentist` may mint invites or save WhatsApp settings; billing tables are readable
 by owner, receptionist and accountant only (RLS in `0002`).
 
@@ -458,5 +465,12 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   still on an older build takes the primary role at its first new patient when none is recorded and
   shares its *Act as this member* choice with the other phones. A clinic whose second phone already took
   the role under an older build keeps that phone as primary.
+- A shared phone keeps what the departing account could not send (offline at sign-out): the next member
+  who signs in sends it under their account. If their role may not write those rows (an associate after
+  the owner's invoices, for example), the server refuses them and they show under *changes need
+  attention*. The phone's `devices` row also stays with the account that registered it, unless the
+  clinic owner signs in there (an owner may update any device row); another member's registration and
+  heartbeats on it are refused (logged, harmless). Unlinking a member does not end the sessions of that
+  account.
 - There is no screen to move the primary role: after the creating phone is replaced, the new phone numbers
   patients `P-<code>-...` and loads `SC-<code>-...`.

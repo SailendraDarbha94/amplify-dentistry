@@ -17,6 +17,9 @@ DevicePlatform devicePlatform() => switch (defaultTargetPlatform) {
   _ => DevicePlatform.other,
 };
 
+/// `android`, `ios` or `other` for the `devices.platform` column.
+String devicePlatformName() => devicePlatform().name;
+
 /// This install's [DeviceInfo]: the platform and [appBuildVersion].
 final Provider<DeviceInfo> deviceInfoProvider = Provider<DeviceInfo>(
   (ref) => DeviceInfo(appVersion: appBuildVersion, platform: devicePlatform()),

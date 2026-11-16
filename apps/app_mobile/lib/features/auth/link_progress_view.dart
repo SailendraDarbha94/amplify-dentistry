@@ -1,8 +1,11 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/member_invites.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/settings/member_form_sheet.dart'
+    show clinicRoleLabel;
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,13 +87,15 @@ class LinkProgressView extends ConsumerWidget {
             ),
           ],
         );
+      case LinkPhase.choosing when link.conflict == LinkConflict.notAMember:
+        return _NotAMember(link: link, user: user);
       case LinkPhase.choosing:
         return ListView(
           padding: AppSpacing.screenPadding,
           children: [
             if (user != null)
               Text(
-                'Signed in as ${user.label}',
+                MobileStrings.signedInAs(user.label),
                 style: theme.textTheme.bodySmall,
               ),
             const SizedBox(height: AppSpacing.md),
@@ -128,14 +133,9 @@ class LinkProgressView extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
             for (final m in link.memberships)
               Card(
-                child: ListTile(
+                child: _membershipTile(
+                  m,
                   key: ValueKey('link-clinic-${m.clinicId}'),
-                  leading: const Icon(Icons.local_hospital_outlined),
-                  title: Text(
-                    m.displayName.isEmpty ? m.clinicId : m.displayName,
-                  ),
-                  subtitle: Text('Role: ${m.role}'),
-                  trailing: const Icon(Icons.chevron_right),
                   onTap: link.hasLocalClinic
                       ? () => _replace(context, ref, m)
                       : () => controller.adopt(m),
@@ -144,6 +144,86 @@ class LinkProgressView extends ConsumerWidget {
           ],
         );
     }
+  }
+}
+
+/// A membership as the link screens list it: the clinic's name, and the
+/// account's role and member name there.
+Widget _membershipTile(RemoteMembership m, {Key? key, VoidCallback? onTap}) {
+  final role = ClinicRole.values.asNameMap()[m.role];
+  return ListTile(
+    key: key,
+    leading: const Icon(Icons.local_hospital_outlined),
+    title: Text(m.clinicName ?? m.clinicId),
+    subtitle: Text(
+      MobileStrings.memberAs(
+        role == null ? m.role : clinicRoleLabel(role),
+        m.displayName,
+      ),
+    ),
+    trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
+}
+
+/// The signed-in account is not a member of the clinic this phone is linked
+/// to: the clinic stays and does not sync. Signing out, or joining it with
+/// an invite code, are the ways on; the account's other clinics are listed
+/// for information only, because a linked clinic is never replaced here.
+class _NotAMember extends ConsumerWidget {
+  const _NotAMember({required this.link, required this.user});
+
+  final ClinicLinkState link;
+  final AuthUser? user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final u = user;
+    return ListView(
+      key: const ValueKey('link-not-a-member'),
+      padding: AppSpacing.screenPadding,
+      children: [
+        if (u != null)
+          Text(
+            MobileStrings.signedInAs(u.label),
+            style: theme.textTheme.bodySmall,
+          ),
+        const SizedBox(height: AppSpacing.md),
+        SectionCard(
+          title: MobileStrings.notAMemberTitle(link.localClinicName),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(MobileStrings.notAMemberBody),
+              const SizedBox(height: AppSpacing.md),
+              FilledButton.tonalIcon(
+                key: const ValueKey('link-keep-local'),
+                onPressed: ref
+                    .read(clinicLinkProvider.notifier)
+                    .keepLocalAndSignOut,
+                icon: const Icon(Icons.phone_android),
+                label: const Text(MobileStrings.keepClinicAndSignOut),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const _InviteCodeCard(),
+        if (link.memberships.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            MobileStrings.accountBelongsTo,
+            style: theme.textTheme.bodyMedium,
+          ),
+          for (final m in link.memberships)
+            _membershipTile(
+              m,
+              key: ValueKey('link-other-clinic-${m.clinicId}'),
+            ),
+        ],
+      ],
+    );
   }
 }
 
@@ -164,7 +244,10 @@ class _UnlinkedChoice extends StatelessWidget {
       padding: AppSpacing.screenPadding,
       children: [
         if (user != null)
-          Text('Signed in as ${user!.label}', style: theme.textTheme.bodySmall),
+          Text(
+            MobileStrings.signedInAs(user!.label),
+            style: theme.textTheme.bodySmall,
+          ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'No clinic is linked to this account yet.',

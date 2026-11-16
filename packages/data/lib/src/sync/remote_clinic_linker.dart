@@ -34,6 +34,7 @@ class RemoteMembership {
     required this.memberId,
     required this.role,
     required this.displayName,
+    this.clinicName,
   });
 
   /// Clinic id.
@@ -48,14 +49,21 @@ class RemoteMembership {
   /// Member display name.
   final String displayName;
 
-  /// Parses a PostgREST row.
-  factory RemoteMembership.fromJson(Map<String, Object?> json) =>
-      RemoteMembership(
-        clinicId: '${json['clinic_id']}',
-        memberId: '${json['id']}',
-        role: '${json['role']}',
-        displayName: '${json['display_name'] ?? ''}',
-      );
+  /// The clinic's name, when the listing embedded it.
+  final String? clinicName;
+
+  /// Parses a PostgREST row (with `clinics(name)` embedded, or not).
+  factory RemoteMembership.fromJson(Map<String, Object?> json) {
+    final clinic = json['clinics'];
+    final name = clinic is Map ? clinic['name'] : null;
+    return RemoteMembership(
+      clinicId: '${json['clinic_id']}',
+      memberId: '${json['id']}',
+      role: '${json['role']}',
+      displayName: '${json['display_name'] ?? ''}',
+      clinicName: name is String && name.isNotEmpty ? name : null,
+    );
+  }
 }
 
 /// How a device got linked.
@@ -75,6 +83,7 @@ class ClinicLink {
     required this.memberId,
     required this.mode,
     required this.linkedAt,
+    this.userId,
   });
 
   /// Clinic replicated by this device.
@@ -82,6 +91,15 @@ class ClinicLink {
 
   /// Member id of the signed-in user (the app's actor id).
   final String memberId;
+
+  /// Auth user the link was made for; null on a link recorded by an older
+  /// build, [unchecked] once an account has signed in on such a link
+  /// before its membership could be checked.
+  final String? userId;
+
+  /// [userId] of a link from an older build that an unchecked account has
+  /// signed in on: trusted by nobody until a membership check succeeds.
+  static const String unchecked = '';
 
   /// How the link was made.
   final ClinicLinkMode mode;
@@ -115,7 +133,7 @@ class RemoteClinicLinker {
     try {
       final rows = await client
           .from('clinic_members')
-          .select('id,clinic_id,role,display_name')
+          .select('id,clinic_id,role,display_name,clinics(name)')
           .eq('user_id', userId)
           .eq('is_active', true)
           .order('created_at', ascending: true);
@@ -143,6 +161,7 @@ class RemoteClinicLinker {
       linkedAt:
           await syncState.readInstant(SyncStateKeys.linkedAt) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      userId: await syncState.read(SyncStateKeys.linkedUserId),
     );
   }
 
@@ -162,6 +181,7 @@ class RemoteClinicLinker {
         localClinicId,
         mine.first.memberId,
         ClinicLinkMode.pushedLocal,
+        userId,
       );
     }
     if (memberships.isNotEmpty) {
@@ -194,12 +214,21 @@ class RemoteClinicLinker {
       throw classifySyncError(e, table: 'clinics');
     }
     _log.info('clinic pushed; owner member linked');
-    return _record(localClinicId, ownerMemberId, ClinicLinkMode.pushedLocal);
+    return _record(
+      localClinicId,
+      ownerMemberId,
+      ClinicLinkMode.pushedLocal,
+      userId,
+    );
   }
 
-  /// Second device: records [membership] as this device's clinic. Refused
-  /// when the device already holds a clinic or pending writes.
-  Future<ClinicLink> adoptRemoteClinic(RemoteMembership membership) async {
+  /// Second device: records [membership] (of the auth user [userId]) as
+  /// this device's clinic. Refused when the device already holds a clinic
+  /// or pending writes.
+  Future<ClinicLink> adoptRemoteClinic(
+    RemoteMembership membership, {
+    required String userId,
+  }) async {
     final clinics = await db
         .customSelect('SELECT COUNT(*) AS n FROM clinics')
         .getSingle();
@@ -217,24 +246,83 @@ class RemoteClinicLinker {
       membership.clinicId,
       membership.memberId,
       ClinicLinkMode.adoptedRemote,
+      userId,
     );
   }
 
+  /// Another account signed in on a linked device: re-records [link] for
+  /// [membership], that account's ([userId]) membership in the same clinic,
+  /// keeping how the link was made. Throws [ArgumentError] when
+  /// [membership] is of another clinic.
+  Future<ClinicLink> relink(
+    ClinicLink link,
+    RemoteMembership membership,
+    String userId,
+  ) {
+    if (membership.clinicId != link.clinicId) {
+      throw ArgumentError.value(
+        membership.clinicId,
+        'membership.clinicId',
+        'is not the linked clinic',
+      );
+    }
+    return _record(link.clinicId, membership.memberId, link.mode, userId);
+  }
+
+  /// An account signed in on a link recorded by an older build (no user
+  /// id) before its membership could be checked: stores the empty marker
+  /// ([ClinicLink.unchecked]), so neither this run nor a later app start
+  /// trusts the link until a check succeeds, and the engine sends nothing
+  /// meanwhile.
+  Future<ClinicLink> markUnchecked(ClinicLink link) async {
+    await syncState.write(SyncStateKeys.linkedUserId, ClinicLink.unchecked);
+    return ClinicLink(
+      clinicId: link.clinicId,
+      memberId: link.memberId,
+      mode: link.mode,
+      linkedAt: link.linkedAt,
+      userId: ClinicLink.unchecked,
+    );
+  }
+
+  /// A link recorded by an older build (no user id, or [ClinicLink.unchecked])
+  /// checked against the signed-in account, which holds the same
+  /// membership: records [userId] alone, keeping when and how the link was
+  /// made.
+  Future<ClinicLink> recordUser(ClinicLink link, String userId) async {
+    await syncState.write(SyncStateKeys.linkedUserId, userId);
+    return ClinicLink(
+      clinicId: link.clinicId,
+      memberId: link.memberId,
+      mode: link.mode,
+      linkedAt: link.linkedAt,
+      userId: userId,
+    );
+  }
+
+  /// Writes the link in one transaction, the user id last: a link is only
+  /// ever read whole, so a crash part way never leaves a new user beside
+  /// the previous member.
   Future<ClinicLink> _record(
     String clinicId,
     String memberId,
     ClinicLinkMode mode,
+    String? userId,
   ) async {
     final at = DateTime.now().toUtc();
-    await syncState.write(SyncStateKeys.linkedClinicId, clinicId);
-    await syncState.write(SyncStateKeys.linkedMemberId, memberId);
-    await syncState.write(SyncStateKeys.linkMode, mode.name);
-    await syncState.writeInstant(SyncStateKeys.linkedAt, at);
+    await db.transaction(() async {
+      await syncState.write(SyncStateKeys.linkedClinicId, clinicId);
+      await syncState.write(SyncStateKeys.linkedMemberId, memberId);
+      await syncState.write(SyncStateKeys.linkMode, mode.name);
+      await syncState.writeInstant(SyncStateKeys.linkedAt, at);
+      await syncState.write(SyncStateKeys.linkedUserId, userId);
+    });
     return ClinicLink(
       clinicId: clinicId,
       memberId: memberId,
       mode: mode,
       linkedAt: at,
+      userId: userId,
     );
   }
 

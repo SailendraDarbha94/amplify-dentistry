@@ -14,12 +14,15 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 /// One observed request.
 class FakeCall {
-  FakeCall(this.method, this.path, this.query, this.body);
+  FakeCall(this.method, this.path, this.query, this.body, {this.userId});
 
   final String method;
   final String path;
   final Map<String, String> query;
   final Object? body;
+
+  /// The account whose token the request carried (null: the API key).
+  final String? userId;
 
   /// Body rows (a single object is wrapped).
   List<Map<String, Object?>> get rows => [
@@ -41,8 +44,17 @@ class FakeSupabase {
     this.otp = '123456',
   });
 
+  /// The default account's user id and email ([signInAs] in
+  /// cloud_test_support.dart signs in another of [otherAccounts]).
   final String userId;
   final String email;
+
+  /// Accounts besides the default one, by email.
+  final Map<String, ({String id, String password})> otherAccounts = {};
+
+  /// The signed-in account: the default one until another signs in.
+  late String currentUserId = userId;
+  late String currentEmail = email;
   final String password;
   final String phone;
   final String otp;
@@ -74,6 +86,10 @@ class FakeSupabase {
   /// When set, every REST and RPC request fails with this status.
   int? failAllWith;
 
+  /// When set, a REST or RPC request it returns a status for fails with it
+  /// (for failing one table or query).
+  int? Function(FakeCall call)? failWhere;
+
   /// Codes `create_member_invite` hands out, in order (then cycling).
   static const List<String> inviteCodes = [
     'ABCDEFGH',
@@ -95,6 +111,8 @@ class FakeSupabase {
     'test-anon-key',
     httpClient: MockClient(handle),
     authOptions: const AuthClientOptions(autoRefreshToken: false),
+    // A failure is answered at once, not after postgrest's retry waits.
+    postgrestOptions: const PostgrestClientOptions(retryEnabled: false),
   );
 
   /// Rows of [table].
@@ -167,15 +185,15 @@ class FakeSupabase {
   }
 
   Map<String, Object?> _session() => {
-    'access_token': 'fake-access-token-$userId',
+    'access_token': 'fake-access-token-$currentUserId',
     'token_type': 'bearer',
     'expires_in': 3600,
     'refresh_token': 'fake-refresh',
     'user': {
-      'id': userId,
+      'id': currentUserId,
       'aud': 'authenticated',
       'role': 'authenticated',
-      'email': email,
+      'email': currentEmail,
       'phone': phone.replaceAll('+', ''),
       'app_metadata': {'provider': 'email'},
       'user_metadata': <String, Object?>{},
@@ -192,12 +210,26 @@ class FakeSupabase {
   http.Response _authError(String msg, int status) =>
       _json({'code': status, 'error_code': 'invalid', 'msg': msg}, status);
 
-  http.Response _pgError(int status, String message) => _json({
+  http.Response _pgError(int status, String message, {String? code}) => _json({
     'message': message,
-    'code': null,
+    'code': code,
     'details': null,
     'hint': null,
   }, status);
+
+  /// When true, a write to a clinic's table by an account that is not an
+  /// active member of that clinic is refused the way RLS refuses it (403,
+  /// 42501), so a push under the wrong account shows up as held rows.
+  bool rejectNonMemberWrites = false;
+
+  bool _isMemberOf(String? userId, Object? clinicId) =>
+      userId != null &&
+      rows('clinic_members').any(
+        (m) =>
+            m['clinic_id'] == clinicId &&
+            m['user_id'] == userId &&
+            m['is_active'] != false,
+      );
 
   Future<http.Response> handle(http.Request req) async {
     final segments = req.url.pathSegments;
@@ -214,18 +246,47 @@ class FakeSupabase {
       res = _auth(segments.sublist(2).join('/'), req, body);
     } else if (segments.length >= 2 && segments[0] == 'rest') {
       final path = segments.sublist(2).join('/');
-      calls.add(FakeCall(req.method, path, req.url.queryParameters, body));
-      final fail = failAllWith;
+      final bearer =
+          req.headers['Authorization'] ?? req.headers['authorization'];
+      const tokenPrefix = 'Bearer fake-access-token-';
+      final call = FakeCall(
+        req.method,
+        path,
+        req.url.queryParameters,
+        body,
+        userId: bearer != null && bearer.startsWith(tokenPrefix)
+            ? bearer.substring(tokenPrefix.length)
+            : null,
+      );
+      calls.add(call);
+      final fail = failAllWith ?? failWhere?.call(call);
       if (fail != null) {
         res = _pgError(fail, 'injected failure');
       } else if (path.startsWith('rpc/')) {
         res = _rpc(path.substring(4), body);
       } else {
-        res = switch (req.method) {
-          'GET' => _select(path, req.url.queryParameters),
-          'POST' => _upsert(path, req, body is List ? body : [body]),
-          _ => _pgError(405, 'unsupported'),
-        };
+        final writes = body is List ? body : [body];
+        final refused =
+            rejectNonMemberWrites &&
+            req.method == 'POST' &&
+            path != 'clinics' &&
+            writes.any(
+              (r) =>
+                  r is Map &&
+                  r.containsKey('clinic_id') &&
+                  !_isMemberOf(call.userId, r['clinic_id']),
+            );
+        res = refused
+            ? _pgError(
+                403,
+                'new row violates row-level security policy for table "$path"',
+                code: '42501',
+              )
+            : switch (req.method) {
+                'GET' => _select(path, req.url.queryParameters),
+                'POST' => _upsert(path, req, writes),
+                _ => _pgError(405, 'unsupported'),
+              };
       }
     } else {
       res = _pgError(404, 'unknown ${req.url.path}');
@@ -246,6 +307,15 @@ class FakeSupabase {
           return _authError('unsupported grant', 400);
         }
         if (map['email'] == email && map['password'] == password) {
+          currentUserId = userId;
+          currentEmail = email;
+          signedIn = true;
+          return _json(_session());
+        }
+        final other = otherAccounts['${map['email']}'];
+        if (other != null && map['password'] == other.password) {
+          currentUserId = other.id;
+          currentEmail = '${map['email']}';
           signedIn = true;
           return _json(_session());
         }
@@ -254,6 +324,8 @@ class FakeSupabase {
         return _json(<String, Object?>{});
       case 'verify':
         if (map['token'] == otp) {
+          currentUserId = userId;
+          currentEmail = email;
           signedIn = true;
           return _json(_session());
         }
@@ -305,7 +377,7 @@ class FakeSupabase {
   bool _isOwnerOf(String clinicId) => rows('clinic_members').any(
     (m) =>
         m['clinic_id'] == clinicId &&
-        m['user_id'] == userId &&
+        m['user_id'] == currentUserId &&
         m['role'] == 'ownerDentist',
   );
 
@@ -336,7 +408,7 @@ class FakeSupabase {
       'clinic_id': member['clinic_id'],
       'member_id': memberId,
       'code': code,
-      'created_by': userId,
+      'created_by': currentUserId,
       'expires_at': now.add(const Duration(hours: 72)).toIso8601String(),
       'claimed_by': null,
       'claimed_at': null,
@@ -354,7 +426,7 @@ class FakeSupabase {
     if (member['user_id'] == null) {
       return _pgError(400, 'member $memberId has no account to unlink');
     }
-    if (member['user_id'] == userId) {
+    if (member['user_id'] == currentUserId) {
       return _pgError(400, 'you cannot unlink your own account');
     }
     member['user_id'] = null;
@@ -392,21 +464,21 @@ class FakeSupabase {
     if (member == null || member['is_active'] == false) {
       return _pgError(400, 'the invited member row is no longer active');
     }
-    if (member['user_id'] != null && member['user_id'] != userId) {
+    if (member['user_id'] != null && member['user_id'] != currentUserId) {
       return _pgError(403, 'this invite belongs to another account');
     }
     final clinicId = member['clinic_id'];
     if (rows('clinic_members').any(
       (m) =>
           m['clinic_id'] == clinicId &&
-          m['user_id'] == userId &&
+          m['user_id'] == currentUserId &&
           m['id'] != member['id'],
     )) {
       return _pgError(403, 'you are already a member of this clinic');
     }
-    member['user_id'] = userId;
+    member['user_id'] = currentUserId;
     member['updated_at'] = nextTimestamp();
-    invite['claimed_by'] = userId;
+    invite['claimed_by'] = currentUserId;
     invite['claimed_at'] = nextTimestamp();
     return _json(clinicId);
   }
@@ -419,6 +491,17 @@ class FakeSupabase {
       result = [
         for (final r in result)
           if ('${r[e.key]}' == want) r,
+      ];
+    }
+    // The membership listing embeds its clinic's name.
+    if (table == 'clinic_members' &&
+        (query['select'] ?? '').contains('clinics(name)')) {
+      result = [
+        for (final r in result)
+          {
+            ...r,
+            'clinics': {'name': row('clinics', '${r['clinic_id']}')?['name']},
+          },
       ];
     }
     return _json(result);

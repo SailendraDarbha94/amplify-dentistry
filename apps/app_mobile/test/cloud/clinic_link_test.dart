@@ -140,6 +140,70 @@ void main() {
     expect(fake.row('devices', testDeviceId)!['is_primary'], isFalse);
   });
 
+  test(
+    'an adopt whose first pull failed part way resumes as an adopt',
+    () async {
+      await seedRemoteClinic(
+        fake,
+        clinic: remoteClinic(testClinicId, name: 'Smile Dental'),
+        owner: remoteOwner(testDentistId, testClinicId),
+        patients: 2,
+        deviceId: creatorDeviceId,
+      );
+      keepOnlyPushedRows(fake);
+      fake.failWhere = (c) => c.path == 'patients' ? 503 : null;
+      final env = await openCloudEnv(fake, withClinic: false);
+      addTearDown(env.close);
+      await signIn(env.container, fake);
+      final failed = await runLink(env.container);
+      expect(failed.phase, LinkPhase.failed);
+      // The clinic row arrived before the failure; the session is not active.
+      expect(await env.repos.clinics.getClinic(testClinicId), isNotNull);
+      expect(env.container.read(appSessionProvider).hasClinic, isFalse);
+
+      fake.failWhere = null;
+      await env.container.read(clinicLinkProvider.notifier).run();
+      final state = await waitForLink(env.container);
+      expect(state.phase, LinkPhase.linked, reason: state.error);
+      expect(state.link!.mode, ClinicLinkMode.adoptedRemote);
+      expect(env.container.read(appSessionProvider).memberId, testDentistId);
+      expect(await env.repos.patients.watchCount(testClinicId).first, 2);
+      // Nothing was pushed as if this phone had created the clinic.
+      expect(fake.callsTo('clinics', method: 'POST'), isEmpty);
+    },
+  );
+
+  test('an interrupted adopt is not completed for an account of another '
+      'clinic', () async {
+    await seedRemoteClinic(
+      fake,
+      clinic: remoteClinic(testClinicId, name: 'Smile Dental'),
+      owner: remoteOwner(testDentistId, testClinicId),
+      patients: 2,
+      deviceId: creatorDeviceId,
+    );
+    keepOnlyPushedRows(fake);
+    fake.failWhere = (c) => c.path == 'patients' ? 503 : null;
+    final env = await openCloudEnv(fake, withClinic: false);
+    addTearDown(env.close);
+    await signIn(env.container, fake);
+    expect((await runLink(env.container)).phase, LinkPhase.failed);
+    // Another account signs in at the gate before the adopt completes.
+    fake.failWhere = null;
+    await env.container.read(cloudAuthProvider.notifier).signOut();
+    await signInAs(
+      env.container,
+      fake,
+      email: 'other@example.com',
+      userId: 'user-3',
+    );
+    final state = await runLink(env.container);
+    expect(state.phase, LinkPhase.choosing);
+    expect(state.conflict, LinkConflict.notAMember);
+    expect(env.container.read(appSessionProvider).hasClinic, isFalse);
+    expect(env.container.read(syncEngineProvider), isA<NoopSyncEngine>());
+  });
+
   test('membership in another clinic than the local one: asks', () async {
     await seedRemoteClinic(
       fake,
