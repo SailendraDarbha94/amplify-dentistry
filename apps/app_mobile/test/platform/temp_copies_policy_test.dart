@@ -3,39 +3,17 @@
 /// `core/temp_files.dart`, and a picker's copy is discarded once stored. The
 /// APIs that leave copies behind for good stay out of the code.
 ///
-/// The tests read the sources from disk, so they run from the package root,
-/// as `flutter test` does.
+/// The sources are read from disk (`test/helpers/dart_sources.dart`).
 library;
-
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Every Dart source under [roots], as path and text without comments, so a
-/// doc comment may name a forbidden API but code may not.
-Map<String, String> _sources(List<String> roots) => {
-  for (final root in roots)
-    for (final file
-        in Directory(root)
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where(
-              (f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart'),
-            ))
-      file.path: file
-          .readAsStringSync()
-          .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
-          .replaceAll(RegExp(r'//[^\n]*'), ''),
-};
+import '../helpers/dart_sources.dart';
 
 void main() {
-  final app = _sources(['lib']);
-  final shared = _sources(['lib', '../../packages/documents/lib']);
-
-  List<String> using(Map<String, String> sources, Pattern api) => [
-    for (final MapEntry(:key, :value) in sources.entries)
-      if (value.contains(api)) key,
-  ];
+  final app = dartSources(['lib']);
+  final shared = dartSources(['lib', '../../packages/documents/lib']);
+  const using = sourcesUsing;
 
   test('the sources are where the test expects them', () {
     expect(app.keys, contains('lib/core/temp_files.dart'));

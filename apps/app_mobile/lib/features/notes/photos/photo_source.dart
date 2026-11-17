@@ -17,10 +17,10 @@ abstract class PhotoSource {
   Future<void> discard(File picked);
 }
 
-/// `image_picker` backed source. Full-resolution capture; compression is the
-/// store's job so EXIF survives. image_picker hands back a copy in the
-/// temporary directory (`cache/` on Android, `tmp/` on iOS), which
-/// [discard] deletes.
+/// `image_picker` backed source. Full-resolution capture: the store
+/// re-encodes the photo without its metadata (`compressWithoutMetadata`).
+/// image_picker hands back a copy in the temporary directory (`cache/` on
+/// Android, `tmp/` on iOS), EXIF and GPS included, which [discard] deletes.
 class ImagePickerPhotoSource implements PhotoSource {
   /// Creates the source; [tempRoots] are where image_picker's copies may be
   /// (the platform's temporary directories unless a test passes others).
@@ -35,7 +35,8 @@ class ImagePickerPhotoSource implements PhotoSource {
       source: origin == PhotoOrigin.camera
           ? ImageSource.camera
           : ImageSource.gallery,
-      requestFullMetadata: true,
+      // The store keeps none of it, so the picker need not ask for more.
+      requestFullMetadata: false,
     );
     return picked == null ? null : File(picked.path);
   }

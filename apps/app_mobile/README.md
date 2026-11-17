@@ -146,11 +146,11 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | `supabase_flutter`'s own store: shared preferences, key `flutter.sb-<project ref>-auth-token` (`shared_prefs/FlutterSharedPreferences.xml` on Android, NSUserDefaults on iOS) | only when `env.json` is present; sign-out clears it and keeps every local row; a launch that finds no database deletes it before Supabase starts (`lib/core/orphaned_session.dart`), because iOS backups carry it without the clinic data |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
-| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, compressed JPEG with EXIF kept | store-relative paths on `ImageRecord` rows; the bytes are not synced, only the rows |
+| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the bytes are not synced, only the rows. When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
 | Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
-| Licence documents | `licences/` in the store folder | referenced from `Licence` rows; not synced |
+| Licence documents | `licences/` in the store folder, as image_picker resized them but without metadata (`writeWithoutMetadata`, `lib/core/image_metadata.dart`; image_picker's resize copies the source's EXIF, GPS included) | referenced from `Licence` rows; not synced; anything but a JPEG or PNG is refused |
 | Exports and shared files (patient record bundle, clinic export, audit CSV, sterilisation register, Rx, invoice, consent and lab slip PDFs) | a new `ampdent-share/<id>/` folder in the temporary (cache) directory, handed to the share sheet (`lib/core/share_files.dart`) | deleted as soon as the share sheet closes or the share fails; a patient export's images are shared from the store folder and stay there. On Android share_plus first copies every shared file (images too) into `cache/share_plus/` and clears that only at the next share; the launch sweep removes it as well. Phone backups never include the cache |
-| Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
+| Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS, with the source's EXIF and GPS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
 | Message log | `message_logs` table | every deep-link send and every Cloud API queue row, never clinical content in a body; the server writes delivery status back through sync |
 
 **Temporary copies.** Every launch sweeps what a crash, a killed process or an
@@ -167,9 +167,27 @@ printing's share (`Printing.sharePdf` and `PdfPreview`'s share button leave
 `tmp/<name>` on iOS and `cache/share/<name>` on Android); discard every picked
 file once stored. `test/platform/temp_copies_policy_test.dart` checks all three.
 
+**Photo metadata.** Photos and licence scans enter the store folder without what
+their files say about where, when and with what they were taken. Clinical photos go
+through the platform encoder with `keepExif: false`, which writes a fresh JPEG;
+everything stored without re-encoding goes through `withoutImageMetadata`
+(`lib/core/image_metadata.dart`). That filter keeps a JPEG's frame, tables and scans,
+its JFIF header, ICC profile and Adobe colour transform, and of its EXIF only the
+orientation; it drops every other APP segment (EXIF with GPS, XMP, IPTC, MPF), comments
+and anything after the end of the image (HDR gain maps, motion-photo video). Of a PNG
+it keeps the image and display chunks and drops text, XMP, eXIf, tIME and unknown
+chunks. Any other format is refused, and the photo page and licence sheet say so.
+This replaces the "compression with EXIF retained" of `docs/research/02-product-spec.md`
+(decided 2026-11-17, DPDP minimisation): the shooting date in a gallery photo's EXIF
+is not kept either. Rules for changes: never `keepExif: true` or
+`requestFullMetadata: true`, never `XFile.saveTo` or a byte-for-byte copy into the
+store; `test/platform/image_metadata_test.dart` checks these and runs the filter on
+real images.
+
 Tests use `AppDatabase.inMemory()`; nothing touches the file system unless a
 test injects a real directory (see `test/features/notes/photo_store_test.dart`,
-`test/platform/temp_sweep_test.dart` and `test/platform/local_store_wipe_test.dart`).
+`test/platform/image_metadata_test.dart`, `test/platform/temp_sweep_test.dart` and
+`test/platform/local_store_wipe_test.dart`).
 
 ## Phone backups
 

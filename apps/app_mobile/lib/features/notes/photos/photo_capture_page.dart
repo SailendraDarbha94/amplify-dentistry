@@ -14,6 +14,8 @@ import 'photo_source.dart';
 import 'photo_store.dart';
 import 'tooth_picker_sheet.dart';
 
+const Logger _log = Logger('photo-capture');
+
 /// Image kinds offered in the capture flow, in tap order.
 const List<ImageKind> captureImageKinds = [
   ImageKind.photoIntraoral,
@@ -140,8 +142,8 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
         note: _note.text,
         now: ref.read(clockProvider)(),
       );
-      // The store holds its own compressed copy now. The preview keeps the
-      // decoded image until the page closes.
+      // The store holds its own copy now, without metadata. The preview
+      // keeps the decoded image until the page closes.
       final source = _source;
       _source = null;
       if (source != null) unawaited(source.discard(file));
@@ -154,6 +156,15 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
         // Deep-linked without a stack: swap this page for the notes page so
         // the Patients branch stack is not collapsed by a `go`.
         context.pushReplacement('/patients/${widget.patientId}/notes');
+      }
+    } on Object catch (e, st) {
+      // Refused (not an image the store can keep) or failed: the pick stays
+      // on screen to save again or retake.
+      _log.error('saving a photo failed', error: e, stackTrace: st);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(MobileStrings.photoNotSaved)),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);

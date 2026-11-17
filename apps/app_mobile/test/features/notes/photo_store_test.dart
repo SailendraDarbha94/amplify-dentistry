@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/app_strings.dart';
+import 'package:ampdent_mobile/core/image_metadata.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/router.dart';
 import 'package:ampdent_mobile/core/session.dart';
@@ -28,7 +30,11 @@ void main() {
   late Directory tmp;
   late File fake;
 
+  /// How [store] stores a photo; a test may swap it.
+  PhotoCompressor compress = copyWithoutMetadata;
+
   setUp(() async {
+    compress = copyWithoutMetadata;
     tmp = await Directory.systemTemp.createTemp('ampdent-photos-');
     fake = File('${tmp.path}/capture.jpg');
     await fake.writeAsBytes(_pngBytes);
@@ -37,7 +43,7 @@ void main() {
 
   LocalPhotoStore store() => LocalPhotoStore(
     root: () async => Directory('${tmp.path}/docs'),
-    compressor: copyUncompressed,
+    compressor: (source, target) => compress(source, target),
   );
 
   test(
@@ -50,10 +56,10 @@ void main() {
         imageId: 'img1',
       );
       expect(stored.filePath, 'clinics/c1/patients/p1/images/img1.jpg');
-      expect(stored.bytes, _pngBytes.length);
       expect(stored.sha256, hasLength(64));
       final file = await store().resolve(stored.filePath);
       expect(file.existsSync(), isTrue);
+      expect(stored.bytes, file.lengthSync());
       expect(file.path, startsWith('${tmp.path}/docs/'));
     },
   );
@@ -214,12 +220,22 @@ void main() {
       await reveal(find.byKey(const ValueKey('photo-preop')));
       await tester.tap(find.byKey(const ValueKey('photo-preop')));
       await settle(tester, frames: 2);
-      // File copy and hashing are real I/O, so run them outside FakeAsync.
+      // File copy and hashing are real I/O, so the save starts outside
+      // FakeAsync; its database writes complete when the test pumps. Give
+      // it real time in short slices and check for the record after each,
+      // rather than one fixed delay that a busy machine can outlast.
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('photo-save')));
         await tester.pump();
-        await Future<void>.delayed(const Duration(milliseconds: 500));
       });
+      for (var i = 0; i < 200; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        final saved = await env.repos.clinical.imagesForPatient(testPatientId);
+        if (saved.isNotEmpty) break;
+      }
       await settle(tester, frames: 6);
 
       final images = await env.repos.clinical.imagesForPatient(testPatientId);
@@ -234,6 +250,49 @@ void main() {
       expect(file.existsSync(), isTrue);
       // The store has its own copy, so the picker's goes back to the source.
       expect(source.discarded, [fake.path]);
+    });
+
+    testWidgets('a photo the store refuses says so and keeps the pick', (
+      tester,
+    ) async {
+      compress = (source, target) async =>
+          throw const FormatException('not a JPEG or PNG');
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const AmpDentApp(),
+        ),
+      );
+      await settle(tester);
+      container
+          .read(routerProvider)
+          .go('/patients/$testPatientId/notes/photos/new');
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('photo-gallery')));
+      await settle(tester);
+
+      // As above: real time in short slices until the store has given up.
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('photo-save')));
+        await tester.pump();
+      });
+      final refused = find.text(MobileStrings.photoNotSaved);
+      for (var i = 0; i < 200 && refused.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      await settle(tester, frames: 6);
+
+      expect(refused, findsOneWidget);
+      expect(find.byKey(const ValueKey('photo-preview')), findsOneWidget);
+      expect(source.discarded, isEmpty, reason: 'kept to save again');
+      expect(await env.repos.clinical.imagesForPatient(testPatientId), isEmpty);
     });
 
     testWidgets('a retaken or abandoned pick goes back to the source', (

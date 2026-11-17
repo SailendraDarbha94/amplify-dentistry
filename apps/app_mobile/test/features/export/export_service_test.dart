@@ -38,8 +38,7 @@ void main() {
 
   /// Photo store rooted at the test directory, as on a device where the
   /// documents directory holds `clinics/<clinic>/patients/<patient>/images`.
-  LocalPhotoStore photoStore() =>
-      LocalPhotoStore(root: () async => out, compressor: copyUncompressed);
+  LocalPhotoStore photoStore() => LocalPhotoStore(root: () async => out);
 
   ExportService service() => ExportService(
     export: env.repos.export,
