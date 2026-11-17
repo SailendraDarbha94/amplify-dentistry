@@ -1,5 +1,6 @@
 /// Device registry heartbeat: `devices.last_seen_at`, `app_version` and
-/// `platform` for this install, written at most once per interval.
+/// `platform` for this install, written at most once per interval through
+/// the `register_device` RPC (migration 0013).
 library;
 
 import 'package:ampdent_core/ampdent_core.dart';
@@ -52,9 +53,13 @@ class DeviceInfo {
   String toString() => 'DeviceInfo(${platform.name} $appVersion)';
 }
 
-/// Upserts this device's `devices` row (keyed by the sync-state device id)
-/// at most once per [interval]. Failures are logged, never thrown: a
-/// heartbeat must not fail a push.
+/// Refreshes this device's `devices` row (keyed by the sync-state device id)
+/// at most once per [interval], through the `register_device` RPC: the row
+/// is recorded under the signed-in account with the server's clock, and its
+/// primary flag is left as it is. Failures are logged, never thrown: a
+/// heartbeat must not fail a push. A transient failure is retried after the
+/// next push; a refusal (not a member, or a server without the RPC) waits a
+/// whole [interval], since it would fail the same way after every push.
 class DeviceHeartbeat {
   /// Creates the heartbeat.
   DeviceHeartbeat({
@@ -87,39 +92,42 @@ class DeviceHeartbeat {
 
   final DateTime Function() _clock;
   DateTime? _lastBeatAt;
+  DateTime? _refusedAt;
 
   /// Number of rows written so far (diagnostics and tests).
   int beats = 0;
 
-  /// Sends the heartbeat when the last one is older than [interval] (or
-  /// [force] is set). Returns whether a row was written.
+  /// Sends the heartbeat when the last one is older than [interval] and no
+  /// refusal came back within it (or [force] is set). Returns whether a row
+  /// was written.
   Future<bool> beat({bool force = false}) async {
     final now = _clock();
     final last = _lastBeatAt ??= await syncState.readInstant(
       SyncStateKeys.lastHeartbeatAt,
     );
-    if (!force && last != null && now.difference(last) < interval) {
-      return false;
+    if (!force) {
+      if (last != null && now.difference(last) < interval) return false;
+      final refused = _refusedAt;
+      if (refused != null && now.difference(refused) < interval) return false;
     }
     final deviceId = await syncState.ensureDeviceId();
     try {
-      await client
-          .from('devices')
-          .upsert(
-            {
-              'id': deviceId,
-              'clinic_id': clinicId,
-              ...info.toJson(),
-              'last_seen_at': now.toIso8601String(),
-            },
-            onConflict: 'id',
-            defaultToNull: false,
-          );
+      await client.rpc<Object?>(
+        'register_device',
+        params: {
+          'p_id': deviceId,
+          'p_clinic': clinicId,
+          'p_platform': info.platform.name,
+          'p_app_version': info.appVersion,
+        },
+      );
     } catch (e) {
       final failure = classifySyncError(e, table: 'devices');
+      if (failure.isPermanent) _refusedAt = now;
       _log.warning('heartbeat skipped: ${failure.message}');
       return false;
     }
+    _refusedAt = null;
     _lastBeatAt = now;
     beats++;
     await syncState.writeInstant(SyncStateKeys.lastHeartbeatAt, now);

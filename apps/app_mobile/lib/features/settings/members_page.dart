@@ -81,7 +81,8 @@ class MembersPage extends ConsumerWidget {
 
   /// Clears the account bound to [member] on the server (`unlink_member`,
   /// owner only) so a lost phone or number can be re-invited, then syncs so
-  /// the row comes back without its binding. Same preconditions as
+  /// the row comes back without its binding. The server also signs that
+  /// account out on every phone (migration 0014). Same preconditions as
   /// [_invite]; the server's refusal (no account, own row, not the owner)
   /// is shown as is.
   Future<void> _unlink(
@@ -116,8 +117,8 @@ class MembersPage extends ConsumerWidget {
       context,
       title: 'Unlink ${member.displayName}?',
       message:
-          'Their phone stops seeing this clinic; nothing they recorded is '
-          'removed. Invite them again for a new account.',
+          'Their account is signed out on every phone; nothing they recorded '
+          'is removed. Invite them again to rejoin.',
       confirmLabel: 'Unlink account',
       destructive: true,
     );

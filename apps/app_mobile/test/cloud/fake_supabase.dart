@@ -1,8 +1,9 @@
 /// In-memory Supabase stand-in for the app tests: GoTrue (password sign-in,
 /// phone OTP, sign-out), PostgREST (eq filters, upsert on conflict),
-/// the WhatsApp RPCs and the member-invite RPCs, all behind `package:http`'s
-/// `MockClient`. Enough for the linker rules, the sign-in gate, the provider
-/// switch, the config form and invites.
+/// the WhatsApp RPCs, the member-invite RPCs and `register_device`, all
+/// behind `package:http`'s `MockClient`. Enough for the linker rules, the
+/// sign-in gate, the provider switch, the config form, invites and the
+/// device registry.
 library;
 
 import 'dart:convert';
@@ -65,8 +66,12 @@ class FakeSupabase {
   /// Every REST request seen.
   final List<FakeCall> calls = [];
 
-  /// RPC calls as (name, params).
+  /// RPC calls as (name, params), except `register_device`, which the link
+  /// and every heartbeat call in the background ([deviceRegistrations]).
   final List<(String, Map<String, Object?>)> rpcCalls = [];
+
+  /// `register_device` calls as (account, params), in order.
+  final List<(String?, Map<String, Object?>)> deviceRegistrations = [];
 
   /// Access tokens handed to `set_whatsapp_config`.
   final List<String> receivedTokens = [];
@@ -263,7 +268,7 @@ class FakeSupabase {
       if (fail != null) {
         res = _pgError(fail, 'injected failure');
       } else if (path.startsWith('rpc/')) {
-        res = _rpc(path.substring(4), body);
+        res = _rpc(path.substring(4), body, call.userId);
       } else {
         final writes = body is List ? body : [body];
         final refused =
@@ -338,10 +343,14 @@ class FakeSupabase {
     }
   }
 
-  http.Response _rpc(String fn, Object? body) {
+  http.Response _rpc(String fn, Object? body, String? caller) {
     final params = body is Map
         ? body.cast<String, Object?>()
         : <String, Object?>{};
+    if (fn == 'register_device') {
+      deviceRegistrations.add((caller, params));
+      return _registerDevice(params, caller);
+    }
     rpcCalls.add((fn, params));
     switch (fn) {
       case 'get_whatsapp_status':
@@ -374,12 +383,74 @@ class FakeSupabase {
     }
   }
 
-  bool _isOwnerOf(String clinicId) => rows('clinic_members').any(
-    (m) =>
-        m['clinic_id'] == clinicId &&
-        m['user_id'] == currentUserId &&
-        m['role'] == 'ownerDentist',
-  );
+  bool _isOwnerOf(String clinicId, {String? userId}) => rows('clinic_members')
+      .any(
+        (m) =>
+            m['clinic_id'] == clinicId &&
+            m['user_id'] == (userId ?? currentUserId) &&
+            m['role'] == 'ownerDentist',
+      );
+
+  /// Mirrors `app.register_device` (migration 0013): an active member of
+  /// the clinic creates or refreshes the row, which then names that
+  /// account; the primary flag is the owner's to set (one per clinic), an
+  /// existing row keeps it for anyone else and a new one starts without it;
+  /// a row of another clinic is refused.
+  http.Response _registerDevice(Map<String, Object?> p, String? userId) {
+    final id = '${p['p_id']}';
+    final clinicId = p['p_clinic'];
+    if (!_isMemberOf(userId, clinicId)) {
+      return _pgError(
+        403,
+        'only an active member of clinic $clinicId may register a device '
+        'there',
+        code: '42501',
+      );
+    }
+    final existing = row('devices', id);
+    if (existing != null && existing['clinic_id'] != clinicId) {
+      return _pgError(
+        403,
+        'device $id is registered to another clinic',
+        code: '42501',
+      );
+    }
+    final owner = _isOwnerOf('$clinicId', userId: userId);
+    final asked = p['p_is_primary'];
+    final primary = owner && asked is bool
+        ? asked
+        : existing?['is_primary'] == true;
+    if (primary &&
+        rows('devices').any(
+          (r) =>
+              r['id'] != id &&
+              r['clinic_id'] == clinicId &&
+              r['is_primary'] == true,
+        )) {
+      return _pgError(
+        409,
+        'duplicate key value violates unique constraint '
+        '"devices_one_primary_per_clinic"',
+        code: '23505',
+      );
+    }
+    final values = <String, Object?>{
+      'id': id,
+      'clinic_id': clinicId,
+      'user_id': userId,
+      'platform': p['p_platform'],
+      'app_version': p['p_app_version'] ?? '',
+      'last_seen_at': nextTimestamp(),
+      'is_primary': primary,
+    };
+    if (existing == null) {
+      seed('devices', values);
+    } else {
+      existing.addAll(values);
+      existing['updated_at'] = nextTimestamp();
+    }
+    return _json(row('devices', id));
+  }
 
   /// Mirrors `app.create_member_invite` (migration 0010).
   http.Response _createMemberInvite(String memberId) {
@@ -517,14 +588,6 @@ class FakeSupabase {
         orElse: () => null,
       );
       if (existing == null) {
-        if (table == 'devices' &&
-            row['is_primary'] == true &&
-            store.any(
-              (r) =>
-                  r['clinic_id'] == row['clinic_id'] && r['is_primary'] == true,
-            )) {
-          return _pgError(409, 'duplicate key devices_one_primary_per_clinic');
-        }
         seed(table, row);
       } else {
         existing.addAll(row);

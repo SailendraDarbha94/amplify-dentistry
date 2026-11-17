@@ -1,6 +1,6 @@
 /// Registers this device in `public.devices` after the clinic link: its
-/// platform, app version and last-seen time, and whether it is the clinic's
-/// primary device (`device.primary` names it).
+/// platform and app version, under the signed-in account, and whether it is
+/// the clinic's primary device (`device.primary` names it).
 library;
 
 import 'package:ampdent_core/ampdent_core.dart';
@@ -12,48 +12,48 @@ import 'device_info.dart' show devicePlatformName;
 
 const Logger _log = Logger('clinic-link');
 
-/// Upserts [deviceId] into `public.devices` for [clinicId] and [userId];
-/// primary when the clinic's `device.primary` setting names it. When the
-/// server already has another primary, registers this device as not
-/// primary. Failures are logged, never thrown.
+/// Registers [deviceId] for [clinicId] through the `register_device` RPC
+/// (migration 0013). The server records the signed-in account and its own
+/// clock, so a phone that another member of the clinic signs in on stays one
+/// row and moves to that member.
+///
+/// The primary flag is asked for when the clinic's `device.primary` setting
+/// names this device; the server applies it for the clinic owner only and
+/// keeps it as it is for everyone else. When the server already has another
+/// primary, registers this device as not primary. An unreadable setting
+/// leaves the server's flag untouched. Failures are logged, never thrown.
 Future<void> registerLinkedDevice({
   required SupabaseClient client,
   required ClinicRepository clinics,
   required String clinicId,
-  required String userId,
   required String deviceId,
 }) async {
-  String? primary;
+  bool? primary;
   try {
-    primary = await clinics.primaryDeviceId(clinicId);
+    primary = await clinics.primaryDeviceId(clinicId) == deviceId;
   } on Object catch (e) {
     // A malformed `device.primary` setting (for example a pulled jsonb
-    // string stored without its quotes) must not block the link; the
-    // device is then simply not primary.
+    // string stored without its quotes) must not block the link.
     _log.warning('primary device setting unreadable: ${e.runtimeType}');
   }
-  final row = <String, Object?>{
-    'id': deviceId,
-    'clinic_id': clinicId,
-    'user_id': userId,
-    'platform': devicePlatformName(),
-    'app_version': appBuildVersion,
-    'last_seen_at': DateTime.now().toUtc().toIso8601String(),
-    'is_primary': primary == deviceId,
-  };
-  for (final claimPrimary in [row['is_primary'] == true, false]) {
+  for (final claimPrimary in primary == true ? [true, false] : [primary]) {
     try {
-      await client.from('devices').upsert({
-        ...row,
-        'is_primary': claimPrimary,
-      }, onConflict: 'id');
+      await client.rpc<Object?>(
+        'register_device',
+        params: {
+          'p_id': deviceId,
+          'p_clinic': clinicId,
+          'p_platform': devicePlatformName(),
+          'p_app_version': appBuildVersion,
+          'p_is_primary': claimPrimary,
+        },
+      );
       return;
     } on Object catch (e) {
       _log.warning(
         'device registration failed (${e.runtimeType}, '
         'primary=$claimPrimary)',
       );
-      if (!claimPrimary) return;
     }
   }
 }

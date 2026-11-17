@@ -330,21 +330,18 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
       clearError: true,
     );
     _log.info('linked (${link.mode.name})');
-    await registerDevice(client, link.clinicId, user.id);
+    await registerDevice(client, link.clinicId);
   }
 
-  /// Upserts this device into `public.devices` ([registerLinkedDevice]).
-  Future<void> registerDevice(
-    SupabaseClient client,
-    String clinicId,
-    String userId,
-  ) => registerLinkedDevice(
-    client: client,
-    clinics: _clinics,
-    clinicId: clinicId,
-    userId: userId,
-    deviceId: ref.read(appSessionProvider).deviceId,
-  );
+  /// Registers this device in `public.devices` under the signed-in account
+  /// ([registerLinkedDevice]).
+  Future<void> registerDevice(SupabaseClient client, String clinicId) =>
+      registerLinkedDevice(
+        client: client,
+        clinics: _clinics,
+        clinicId: clinicId,
+        deviceId: ref.read(appSessionProvider).deviceId,
+      );
 
   void _fail(String step, Object e, StackTrace st) {
     final text = e is SyncFailure

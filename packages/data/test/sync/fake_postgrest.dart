@@ -2,7 +2,8 @@
 /// order, limit and upsert semantics for the queries the engine issues, plus
 /// the server behaviours that matter for conflicts (server-assigned
 /// `updated_at`, invoice numbers minted when a DRAFT- invoice leaves draft,
-/// no UPDATE policy on immutable tables).
+/// no UPDATE policy on immutable tables) and the `register_device` RPC the
+/// heartbeat calls.
 library;
 
 import 'dart:collection';
@@ -54,7 +55,8 @@ class FakePostgrest {
   /// PostgREST's single-statement upsert does.
   final Map<String, int> rejectRows = {};
 
-  /// Tables whose upserts are rejected outright with the given status.
+  /// Tables whose upserts are rejected outright with the given status; an
+  /// RPC is named `rpc/<function>`.
   final Map<String, int> rejectTables = {};
 
   /// Unique indexes to enforce, per table, each a list of columns (for
@@ -112,6 +114,7 @@ class FakePostgrest {
           .cast<Map<String, Object?>?>()
           .firstWhere((r) => r!['id'] == id, orElse: () => null);
 
+  /// Requests to [table] (or `rpc/<function>`).
   List<FakeRequest> requestsFor(String table, {String? method}) => [
     for (final r in requests)
       if (r.table == table && (method == null || r.method == method)) r,
@@ -122,7 +125,10 @@ class FakePostgrest {
     if (inFlight > maxInFlight) maxInFlight = inFlight;
     try {
       if (latency > Duration.zero) await Future<void>.delayed(latency);
-      final table = req.url.pathSegments.last;
+      final segments = req.url.pathSegments;
+      final rpc =
+          segments.length >= 2 && segments[segments.length - 2] == 'rpc';
+      final table = rpc ? 'rpc/${segments.last}' : segments.last;
       Object? body;
       if (req.body.isNotEmpty) body = jsonDecode(req.body);
       requests.add(
@@ -140,6 +146,7 @@ class FakePostgrest {
         res = _error(code, 'injected failure', pgCode: _pgCodeFor(code));
       } else {
         res = switch (req.method) {
+          'POST' when rpc => _rpc(segments.last, body),
           'POST' => _upsert(table, req, body is List ? body : [body]),
           'GET' => _select(table, req.url.queryParameters),
           _ => _error(405, 'unsupported'),
@@ -177,6 +184,48 @@ class FakePostgrest {
         status,
         headers: {'content-type': 'application/json'},
       );
+
+  /// The RPCs the engine calls. `register_device` (migration 0013), for a
+  /// caller who is a member of the clinic: creates or refreshes the row
+  /// with the server clock; the primary flag changes only when asked for.
+  http.Response _rpc(String fn, Object? body) {
+    final status = rejectTables['rpc/$fn'];
+    if (status != null) {
+      return _error(status, 'injected rpc failure', pgCode: _pgCodeFor(status));
+    }
+    final p = body is Map ? body.cast<String, Object?>() : <String, Object?>{};
+    switch (fn) {
+      case 'register_device':
+        final id = '${p['p_id']}';
+        final existing = row('devices', id);
+        final now = nextTimestamp();
+        final values = <String, Object?>{
+          'id': id,
+          'clinic_id': p['p_clinic'],
+          'platform': p['p_platform'],
+          'app_version': p['p_app_version'] ?? '',
+          'last_seen_at': now,
+          'updated_at': now,
+          if (p['p_is_primary'] case final bool primary) 'is_primary': primary,
+        };
+        if (existing == null) {
+          (tables['devices'] ??= []).add({
+            'is_primary': false,
+            'created_at': now,
+            ...values,
+          });
+        } else {
+          existing.addAll(values);
+        }
+        return http.Response(
+          jsonEncode(row('devices', id)),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      default:
+        return _error(404, 'function $fn not found', pgCode: 'PGRST202');
+    }
+  }
 
   http.Response _upsert(String table, http.Request req, List body) {
     final keys = (req.url.queryParameters['on_conflict'] ?? 'id').split(',');

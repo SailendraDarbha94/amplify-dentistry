@@ -215,7 +215,7 @@ used. Everything lives in `lib/src/sync/`:
 | `remote_clinic_linker.dart` | `RemoteClinicLinker`: first-device push / second-device adopt |
 | `sync_errors.dart` | `SyncFailure`, `classifySyncError`, `inferHttpStatus`, `BackoffPolicy` |
 | `sync_repair_service.dart` | `SyncRepairService`: list, retry and discard quarantined rows (`SyncProblem`) |
-| `device_heartbeat.dart` | `DeviceInfo` value object and `DeviceHeartbeat`: the `devices` row, once per 15 minutes |
+| `device_heartbeat.dart` | `DeviceInfo` value object and `DeviceHeartbeat`: the `devices` row through the `register_device` RPC, once per 15 minutes |
 | `reachability.dart` | `Reachability`: `HEAD`/`GET` probe of `<SUPABASE_URL>/auth/v1/health` |
 
 ### Wiring (the app owns sign-in)
@@ -295,11 +295,14 @@ skips its automatic runs too.
    for the next one; the column parity test skips whatever it lists).
 7. After a successful push the **device heartbeat** runs when
    `SupabaseSyncEngine(deviceInfo: DeviceInfo(appVersion:, platform:))` was
-   given: one upsert of `devices` (`id` = the sync-state device id,
-   `clinic_id`, `platform`, `app_version`, `last_seen_at` = the device clock)
-   at most once per `heartbeatInterval` (15 minutes), with the last time kept
-   in `sync_state` (`last_heartbeat_at`) so a restart does not repeat it. A
-   heartbeat failure is logged and never fails the push.
+   given: one call of the `register_device` RPC (migration 0013; `p_id` =
+   the sync-state device id, `p_clinic`, `p_platform`, `p_app_version`, no
+   primary flag), which records the signed-in account and the server clock as
+   `last_seen_at`, at most once per `heartbeatInterval` (15 minutes), with the
+   last time kept in `sync_state` (`last_heartbeat_at`) so a restart does not
+   repeat it. A heartbeat failure is logged and never fails the push; a
+   transient one is tried again after the next push, a refusal (not a member,
+   or a server without 0013) only after an interval.
 
 ### Quarantine and repair
 
@@ -540,7 +543,8 @@ every synced Drift column against the SQL migrations. `sync_quarantine_test
 children blocked, other tables continuing, retry after the server accepts,
 a new local write releasing the chain, discard restoring the server row or
 noting a rejected one, a held row protected on pull);
-`sync_heartbeat_test.dart` the 15-minute heartbeat and its persistence;
+`sync_heartbeat_test.dart` the 15-minute heartbeat through `register_device`,
+its persistence and the wait after a refusal;
 `sync_audit_filter_test.dart` the server-authored audit filter on pull and
 in `watchRecent`; `reachability_test.dart` the probe (`MockClient`) and the
 scheduler hook; `message_log_sync_test.dart` the provider / opt-in columns,
