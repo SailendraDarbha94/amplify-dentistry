@@ -119,17 +119,7 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
                   ListTile(
                     dense: true,
                     title: Text(l.description),
-                    subtitle: Text(
-                      [
-                        if (l.tooth != null)
-                          '${s.tooth} ${notation.format(l.tooth!)}',
-                        '${BillingStrings.sacHsn} ${l.sacHsnCode}',
-                        '${s.gst} ${BillingStrings.gstClassLabel(l.gstClass)} '
-                            '${AppFormat.percent(l.taxRatePercent)}',
-                        if (!l.discount.isZero)
-                          '${s.discount} ${AppFormat.money(l.discount)}',
-                      ].join(' - '),
-                    ),
+                    subtitle: _lineDetails(s, notation, inv, l),
                     trailing: MoneyText(
                       AppFormat.money(l.lineTotal),
                       emphasis: MoneyEmphasis.strong,
@@ -329,6 +319,27 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
           .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
+}
+
+/// The detail line under an invoice line: tooth, SAC/HSN and GST (only on
+/// an invoice that shows GST, `invoiceShowsGst`) and discount; null when
+/// there is none, so the tile keeps one line.
+Widget? _lineDetails(
+  AppStrings s,
+  ToothNotation notation,
+  Invoice inv,
+  InvoiceLine l,
+) {
+  final parts = [
+    if (l.tooth != null) '${s.tooth} ${notation.format(l.tooth!)}',
+    if (invoiceShowsGst(inv)) ...[
+      '${BillingStrings.sacHsn} ${l.sacHsnCode}',
+      '${s.gst} ${BillingStrings.gstClassLabel(l.gstClass)} '
+          '${AppFormat.percent(l.taxRatePercent)}',
+    ],
+    if (!l.discount.isZero) '${s.discount} ${AppFormat.money(l.discount)}',
+  ];
+  return parts.isEmpty ? null : Text(parts.join(' - '));
 }
 
 class _Header extends StatelessWidget {

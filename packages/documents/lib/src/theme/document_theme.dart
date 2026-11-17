@@ -232,15 +232,17 @@ class DocumentTheme {
         : 'Reg. No. $council $number';
   }
 
-  /// Letterhead: clinic name, address, phone, GSTIN on the left; the dentist's
-  /// name, qualifications and registration number on the right; then the
-  /// document title and optional subtitle. Repeats on every page.
+  /// Letterhead: clinic name, address, phone and [gstin] (when the document
+  /// prints one) on the left; the dentist's name, qualifications and
+  /// registration number on the right; then the document title and optional
+  /// subtitle. Repeats on every page.
   pw.Widget header(
     pw.Context context, {
     required Clinic clinic,
     Signatory? dentist,
     required String title,
     String? subtitle,
+    String? gstin,
   }) {
     final contact = <String>[
       'Ph: ${clinic.phone}',
@@ -269,8 +271,8 @@ class DocumentTheme {
                     pw.Text(clinic.legalName!, style: mutedStyle),
                   if (showFull) pw.Text(formatClinicAddress(clinic)),
                   if (showFull) pw.Text(contact, style: mutedStyle),
-                  if (clinic.isGstRegistered)
-                    pw.Text('GSTIN: ${clinic.gstin}', style: boldStyle),
+                  if (gstin != null && gstin.isNotEmpty)
+                    pw.Text('GSTIN: $gstin', style: boldStyle),
                 ],
               ),
             ),

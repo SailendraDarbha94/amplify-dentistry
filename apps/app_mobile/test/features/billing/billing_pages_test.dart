@@ -38,6 +38,12 @@ void main() {
     );
     // Tooth in FDI notation and totals from the clinic GST table.
     expect(find.textContaining('Tooth 46'), findsOneWidget);
+    // A registered clinic's lines keep their SAC/HSN code and GST label.
+    expect(
+      find.textContaining('${BillingStrings.sacHsn} 999312'),
+      findsOneWidget,
+    );
+    expect(find.text('GST: Cosmetic'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('invoice-grand-total')),
       200,
@@ -130,6 +136,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    // A registered clinic's bill of supply still shows its (zero) GST.
+    expect(find.byKey(const ValueKey('invoice-tax-total')), findsOneWidget);
   });
 
   group('invoice detail', () {
@@ -137,6 +145,22 @@ void main() {
 
     setUp(() async {
       invoice = await issueFixtureInvoice(env, await seedTwoProcedures(env));
+    });
+
+    testWidgets("shows each line's SAC/HSN and GST and the GST total", (
+      tester,
+    ) async {
+      await env.pump(tester, '$base/invoice/${invoice.id}');
+      expect(
+        find.textContaining('${BillingStrings.sacHsn} 999722'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('invoice-tax-total')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const ValueKey('invoice-tax-total')), findsOneWidget);
     });
 
     testWidgets('card payment rejects a full card number, accepts last 4', (

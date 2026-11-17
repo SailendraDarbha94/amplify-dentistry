@@ -1,8 +1,9 @@
 import 'package:meta/meta.dart';
 
-/// Indian GST classification of an invoice line. The rate for each class is
-/// resolved through [GstRateTable] (clinic configuration with history), never
-/// hard-coded at the call site.
+/// Indian GST classification of an invoice line. The rate a line is charged
+/// comes from `gstPercentCharged`: the [GstRateTable] rate (clinic
+/// configuration with history) when the clinic is GST registered, 0 when it
+/// is not; never hard-coded at the call site.
 enum GstClass {
   /// Health-care services by a registered dentist: exempt (SAC 999312,
   /// Notification 12/2017 entry 74). RCT, extraction, fillings, crowns and
@@ -50,14 +51,16 @@ class GstRate {
 }
 
 /// A clinic's GST rate history, and the rate in force for a class at a
-/// point in time. It sets the rate of documents issued from now on: an
-/// issued invoice or estimate keeps the rate on its own lines, so nothing
-/// recomputes it from here.
+/// point in time: what a registered clinic charges documents issued from
+/// now on (through `gstPercentCharged`). An issued invoice or estimate
+/// keeps the rate on its own lines, so nothing recomputes it from here.
 ///
 /// The table holds one row per class and effectiveFrom instant. Where the
 /// rows given hold several for one class and instant (a history an older
-/// build stacked), the one given later wins. Every screen and every bill
-/// reads the rate through a table, so the rate shown is the rate charged.
+/// build stacked), the one given later wins. It is the rate history a
+/// registered clinic charges from: bills and the screens previewing them
+/// read the rate through `gstPercentCharged`, which also knows that a clinic
+/// without a GSTIN charges none.
 class GstRateTable {
   /// A table of [rates], given in any order.
   GstRateTable(Iterable<GstRate> rates) : _rates = _normalized(rates);

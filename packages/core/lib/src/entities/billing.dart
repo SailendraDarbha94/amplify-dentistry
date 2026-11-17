@@ -81,7 +81,8 @@ class InvoiceLine {
   /// SAC / HSN code printed.
   final String sacHsnCode;
 
-  /// Tax rate applied (resolved from the clinic's rate table at issue).
+  /// Tax rate charged, fixed at issue by `gstPercentCharged`: the clinic's
+  /// table rate, or 0 when it is not GST registered.
   final num taxRatePercent;
 
   /// quantity * unitPrice - discount.
@@ -447,29 +448,4 @@ Invoice computeInvoiceTotals(Invoice invoice) {
     taxTotal: taxTotal,
     grandTotal: taxableTotal + taxTotal,
   );
-}
-
-/// Picks the GST document type: unregistered clinics issue receipts; a
-/// registered clinic issues a bill of supply for exempt-only lines, a tax
-/// invoice for taxable-only lines, and an invoice-cum-bill of supply when
-/// both kinds are present (CGST Rule 46A).
-InvoiceDocumentType suggestDocumentType({
-  required bool clinicGstRegistered,
-  required Iterable<GstClass> lineClasses,
-}) {
-  if (!clinicGstRegistered) return InvoiceDocumentType.receipt;
-  var anyExempt = false;
-  var anyTaxable = false;
-  for (final c in lineClasses) {
-    if (c == GstClass.exemptHealthcare) {
-      anyExempt = true;
-    } else {
-      anyTaxable = true;
-    }
-  }
-  if (anyExempt && anyTaxable) {
-    return InvoiceDocumentType.invoiceCumBillOfSupply;
-  }
-  if (anyTaxable) return InvoiceDocumentType.taxInvoice;
-  return InvoiceDocumentType.billOfSupply;
 }

@@ -29,11 +29,18 @@ class TestEnv {
   final AppDatabase db;
   final DriftRepositories repos;
 
-  static Future<TestEnv> open({bool withPatient = true}) async {
+  /// With [gstRegistered] false the clinic has no GSTIN.
+  static Future<TestEnv> open({
+    bool withPatient = true,
+    bool gstRegistered = true,
+  }) async {
     // Every test opens its own in-memory database on purpose.
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final env = TestEnv(AppDatabase.inMemory());
-    await env.repos.clinics.createClinic(ctx, clinic());
+    await env.repos.clinics.createClinic(
+      ctx,
+      gstRegistered ? clinic() : clinic(gstin: null),
+    );
     await env.repos.clinics.upsertMember(ctx, dentist());
     if (withPatient) await env.repos.patients.upsert(ctx, patient());
     return env;

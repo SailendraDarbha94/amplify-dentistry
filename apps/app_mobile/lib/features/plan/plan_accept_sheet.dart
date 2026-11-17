@@ -47,6 +47,7 @@ class PlanAcceptSheet extends StatefulWidget {
     required this.now,
     required this.exporter,
     this.hasEstimate = true,
+    this.clinicGstRegistered = true,
   });
 
   /// Plan being accepted.
@@ -64,6 +65,9 @@ class PlanAcceptSheet extends StatefulWidget {
   /// Whether an estimate has been issued for the plan.
   final bool hasEstimate;
 
+  /// Whether the clinic charges GST; the total is pre-tax only when it does.
+  final bool clinicGstRegistered;
+
   /// Shows the sheet; null when cancelled.
   static Future<PlanAcceptance?> show(
     BuildContext context, {
@@ -72,6 +76,7 @@ class PlanAcceptSheet extends StatefulWidget {
     required DateTime now,
     required SignatureExporter exporter,
     bool hasEstimate = true,
+    bool clinicGstRegistered = true,
   }) => showModalBottomSheet<PlanAcceptance>(
     context: context,
     isScrollControlled: true,
@@ -82,6 +87,7 @@ class PlanAcceptSheet extends StatefulWidget {
       now: now,
       exporter: exporter,
       hasEstimate: hasEstimate,
+      clinicGstRegistered: clinicGstRegistered,
     ),
   );
 
@@ -176,8 +182,8 @@ class _PlanAcceptSheetState extends State<PlanAcceptSheet> {
           Text(
             '${widget.editor.lines.where((l) => !l.isAlternative).length} '
             'procedures, ${AppFormat.money(widget.editor.total, showPaise: false)}'
-            ' (pre-tax). Lines are frozen on acceptance; later changes need a '
-            'revision.',
+            '${widget.clinicGstRegistered ? ' (pre-tax)' : ''}. Lines are '
+            'frozen on acceptance; later changes need a revision.',
             style: theme.textTheme.bodyMedium,
           ),
           if (!widget.hasEstimate) ...[

@@ -532,16 +532,17 @@ void main() {
       );
     });
 
-    test('unregistered clinic issues receipts', () async {
-      final db = AppDatabase.inMemory();
-      final repos = DriftRepositories(db);
-      await repos.clinics.createClinic(ctx, clinic(gstin: null));
-      await repos.clinics.upsertMember(ctx, dentist());
-      await repos.patients.upsert(ctx, patient());
-      await repos.billing.saveDraft(ctx, draftInvoice());
-      final issued = await repos.billing.issueInvoice(ctx, 'inv-1');
+    test('unregistered clinic issues receipts with no GST', () async {
+      final unregistered = await TestEnv.open(gstRegistered: false);
+      addTearDown(unregistered.close);
+      final billing = unregistered.repos.billing;
+      await billing.saveDraft(ctx, draftInvoice());
+      final issued = await billing.issueInvoice(ctx, 'inv-1', at: t0);
       expect(issued.documentType, InvoiceDocumentType.receipt);
-      await db.close();
+      // The whitening line is cosmetic: 18% for a registered clinic.
+      expect([for (final l in issued.lines) l.taxRatePercent], [0, 0]);
+      expect(issued.taxTotal, const Money.zero());
+      expect(issued.grandTotal, const Money.rupees(15000));
     });
   });
 }

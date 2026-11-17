@@ -43,9 +43,11 @@ enum CosmeticGstOption {
 }
 
 /// GST rate table with history and the cosmetic 18/5 toggle. It shows the
-/// shared [gstRateTableProvider], the table invoices and estimates are
-/// charged from, and writes through `ClinicRepository.setGstRate`: a rate
-/// set for a date replaces its class's row on that date.
+/// shared [gstRateTableProvider] as configured: the rates a registered
+/// clinic's invoices and estimates are charged at (one without a GSTIN is
+/// charged none, as the note on this page says). Writes go through
+/// `ClinicRepository.setGstRate`: a rate set for a date replaces its
+/// class's row on that date.
 class GstRatesPage extends ConsumerWidget {
   /// Creates the page.
   const GstRatesPage({super.key});
@@ -132,10 +134,7 @@ class GstRatesPage extends ConsumerWidget {
                 child: ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('Not GST registered'),
-                  subtitle: const Text(
-                    'Invoices print as receipts without tax. Add a GSTIN in '
-                    'Clinic profile once registered; rates below apply then.',
-                  ),
+                  subtitle: const Text(MobileStrings.gstNotRegisteredNote),
                 ),
               ),
             for (final cls in GstClass.values) ...[

@@ -18,6 +18,7 @@ class InvoiceLineEditor extends StatelessWidget {
     required this.notation,
     required this.onChanged,
     required this.keyBase,
+    this.showGst = true,
   });
 
   /// The line being edited.
@@ -32,12 +33,21 @@ class InvoiceLineEditor extends StatelessWidget {
   /// Prefix for the test keys (`<keyBase>-select`, `-discount`, `-gst`).
   final String keyBase;
 
+  /// Whether the invoice carries GST. A clinic without a GSTIN charges none,
+  /// so its lines show no SAC/HSN code and the class chip no GST label; the
+  /// class is still recorded (it tells exempt from taxable turnover).
+  final bool showGst;
+
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
     final theme = Theme.of(context);
     final line = draft.line;
     final colors = AppColors.of(context);
+    final details = [
+      if (line.tooth != null) '${s.tooth} ${notation.format(line.tooth!)}',
+      if (showGst) '${BillingStrings.sacHsn} ${line.sacHsnCode}',
+    ];
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -48,13 +58,7 @@ class InvoiceLineEditor extends StatelessWidget {
             onChanged: (v) => onChanged(draft.copyWith(selected: v ?? false)),
             controlAffinity: ListTileControlAffinity.leading,
             title: Text(line.description),
-            subtitle: Text(
-              [
-                if (line.tooth != null)
-                  '${s.tooth} ${notation.format(line.tooth!)}',
-                '${BillingStrings.sacHsn} ${line.sacHsnCode}',
-              ].join(' - '),
-            ),
+            subtitle: details.isEmpty ? null : Text(details.join(' - ')),
             secondary: MoneyText(
               AppFormat.money(line.unitPrice, showPaise: false),
               emphasis: MoneyEmphasis.strong,
@@ -109,6 +113,7 @@ class InvoiceLineEditor extends StatelessWidget {
                         key: ValueKey('$keyBase-gst'),
                         value: line.gstClass,
                         overridden: draft.gstClassOverridden,
+                        showGst: showGst,
                         onChanged: (c) => onChanged(
                           draft.copyWith(
                             line: line.copyWith(
@@ -163,11 +168,13 @@ class _GstClassChip extends StatelessWidget {
     required this.value,
     required this.overridden,
     required this.onChanged,
+    this.showGst = true,
   });
 
   final GstClass value;
   final bool overridden;
   final ValueChanged<GstClass> onChanged;
+  final bool showGst;
 
   @override
   Widget build(BuildContext context) {
@@ -176,12 +183,18 @@ class _GstClassChip extends StatelessWidget {
       height: AppSpacing.minTapTarget,
       child: ActionChip(
         avatar: Icon(
-          overridden ? Icons.warning_amber_outlined : Icons.percent,
+          overridden
+              ? Icons.warning_amber_outlined
+              : showGst
+              ? Icons.percent
+              : Icons.category_outlined,
           size: 18,
           color: overridden ? colors.warning : null,
         ),
         label: Text(
-          '${context.strings.gst}: ${BillingStrings.gstClassLabel(value)}',
+          showGst
+              ? '${context.strings.gst}: ${BillingStrings.gstClassLabel(value)}'
+              : BillingStrings.gstClassLabel(value),
         ),
         onPressed: () async {
           final picked = await showModalBottomSheet<GstClass>(
@@ -202,7 +215,11 @@ class _GstClassChip extends StatelessWidget {
                       ),
                       selected: c == value,
                       title: Text(BillingStrings.gstClassLabel(c)),
-                      subtitle: Text('${c.description} - ${c.defaultCode}'),
+                      // No SAC/HSN code or tax wording for a clinic that
+                      // charges no GST.
+                      subtitle: showGst
+                          ? Text('${c.description} - ${c.defaultCode}')
+                          : null,
                       onTap: () => Navigator.of(context).pop(c),
                     ),
                 ],

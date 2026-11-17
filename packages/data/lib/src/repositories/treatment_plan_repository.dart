@@ -67,14 +67,17 @@ abstract class TreatmentPlanRepository {
   /// Estimate by id.
   Future<Estimate?> getEstimate(String id);
 
-  /// Stores an estimate. Throws [ArgumentError] when `version > 1` and no
-  /// justification is given; earlier issued versions for the same plan move
-  /// to `superseded`. An empty `number` is replaced with a minted draft
-  /// number.
+  /// Stores an estimate as given: its lines, rates and totals are the
+  /// caller's (only [estimateFromPlan] applies the clinic's GST rule).
+  /// Throws [ArgumentError] when `version > 1` and no justification is
+  /// given; earlier issued versions for the same plan move to `superseded`.
+  /// An empty `number` is replaced with a minted draft number.
   Future<Estimate> issueEstimate(ActorContext ctx, Estimate estimate);
 
-  /// Builds and stores the next estimate version from a plan's live lines
-  /// using the clinic's GST rate table (or [rates]).
+  /// Builds and stores the next estimate version from a plan's live lines,
+  /// each line at `gstPercentCharged`: the clinic's GST rate table (or
+  /// [rates]) when it is GST registered, 0 when it is not. Throws
+  /// [StateError] when the clinic row is missing.
   Future<Estimate> estimateFromPlan(
     ActorContext ctx,
     String planId, {

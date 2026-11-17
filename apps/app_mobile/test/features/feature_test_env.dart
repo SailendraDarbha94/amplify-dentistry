@@ -90,16 +90,21 @@ class FeatureTestEnv {
   /// Router over the feature routes.
   late final GoRouter router;
 
-  /// Opens a fresh environment with a clinic, owner dentist and (optionally)
-  /// an adult patient. The global catalogue is seeded when [seedCatalog].
+  /// Opens a fresh environment with a clinic (without a GSTIN when
+  /// [gstRegistered] is false), owner dentist and (optionally) an adult
+  /// patient. The global catalogue is seeded when [seedCatalog].
   static Future<FeatureTestEnv> open({
     bool withPatient = true,
     bool seedCatalog = true,
+    bool gstRegistered = true,
   }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
     final repos = DriftRepositories(db);
-    await repos.clinics.createClinic(testCtx, testClinic());
+    await repos.clinics.createClinic(
+      testCtx,
+      testClinic(gstRegistered: gstRegistered),
+    );
     await repos.clinics.upsertMember(testCtx, testDentist());
     if (seedCatalog) await repos.catalog.seedGlobalIfEmpty();
     if (withPatient) {
@@ -180,8 +185,9 @@ Future<void> settle(
   }
 }
 
-/// A clinic fixture (GST registered, Telangana).
-Clinic testClinic() {
+/// A clinic fixture (GST registered unless [gstRegistered] is false,
+/// Telangana).
+Clinic testClinic({bool gstRegistered = true}) {
   final t = DateTime.utc(2026, 10, 1);
   return Clinic(
     id: testClinicId,
@@ -191,7 +197,7 @@ Clinic testClinic() {
     pincode: '500034',
     phone: '+919000000001',
     whatsappPhone: '+919000000001',
-    gstin: '36ABCDE1234F1Z5',
+    gstin: gstRegistered ? '36ABCDE1234F1Z5' : null,
     createdAt: t,
     updatedAt: t,
   );

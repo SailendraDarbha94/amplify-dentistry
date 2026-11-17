@@ -87,6 +87,12 @@ void main() {
         now: billingNow,
       );
       expect(unregistered.documentType, InvoiceDocumentType.receipt);
+      // No GST without a GSTIN, the cosmetic line included.
+      expect([
+        for (final l in unregistered.lines) l.taxRatePercent,
+      ], everyElement(0));
+      expect(unregistered.taxTotal, const Money.zero());
+      expect(unregistered.grandTotal, unregistered.taxableTotal);
 
       final exemptOnly = buildDraftInvoice(
         id: 'inv3',

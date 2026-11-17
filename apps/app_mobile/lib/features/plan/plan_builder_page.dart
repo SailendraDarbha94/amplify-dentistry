@@ -15,8 +15,9 @@ import 'plan_providers.dart';
 /// Menu entries of the builder's app bar.
 enum PlanMenuAction { rename, present, estimate, estimates, accept, revise }
 
-/// The plan builder: phases with lines, per-phase subtotals, the pre-tax
-/// total, funnel chips, and the present / estimate / accept / revise flows.
+/// The plan builder: phases with lines, per-phase subtotals, the total
+/// before any GST, funnel chips, and the present / estimate / accept /
+/// revise flows.
 class PlanBuilderPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const PlanBuilderPage({
@@ -279,9 +280,16 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
                 line: line,
                 notation: notation,
                 catalogItem: catalogById[line.catalogItemId],
-                gstRatePercent: rates
-                    ?.rateAt(line.gstClass, at: now)
-                    ?.ratePercent,
+                // Null until the rates and the clinic have loaded, so a
+                // registered clinic never shows `no GST` on the first frame.
+                gstRatePercent: rates == null || clinic == null
+                    ? null
+                    : gstPercentChargedOrNull(
+                        rates,
+                        line.gstClass,
+                        clinicGstRegistered: clinic!.isGstRegistered,
+                        at: now,
+                      ),
                 onTap: frozen ? null : () => editLine(line),
                 onAction: frozen ? null : (a) => onLineAction(line, a),
               ),
@@ -306,7 +314,10 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
               label: const Text('Add phase'),
             ),
           const SizedBox(height: AppSpacing.lg),
-          PlanTotalsCard(editor: e),
+          PlanTotalsCard(
+            editor: e,
+            clinicGstRegistered: clinic?.isGstRegistered ?? true,
+          ),
         ],
       ),
     );

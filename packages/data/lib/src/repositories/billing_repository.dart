@@ -25,13 +25,15 @@ abstract class BillingRepository {
   /// stored invoice is no longer a draft.
   Future<Invoice> saveDraft(ActorContext ctx, Invoice invoice);
 
-  /// Issues a draft: resolves tax rates per line from the clinic's GST rate
-  /// table (or [rates]), recomputes totals, picks the document type from
-  /// the clinic's GST registration, freezes the treating dentist on the row
+  /// Issues a draft: fixes each line's rate with `gstPercentCharged` (the
+  /// clinic's GST rate table, or [rates], when it is GST registered; 0 when
+  /// it is not), recomputes totals, picks the document type from the
+  /// clinic's GST registration, freezes the treating dentist on the row
   /// (the billed procedures' provider, else the clinic's owner dentist;
   /// throws [NoRegisteredClinician] when neither has a registration number)
   /// and posts the charge to the ledger. Throws [StateError] when a line
-  /// bills a procedure stage that a non-void invoice already carries.
+  /// bills a procedure stage that a non-void invoice already carries, or
+  /// when the clinic row is missing.
   Future<Invoice> issueInvoice(
     ActorContext ctx,
     String invoiceId, {

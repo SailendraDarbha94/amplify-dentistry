@@ -104,6 +104,11 @@ abstract final class MobileStrings {
       'still waiting are sent first while the phone is online; anything '
       'left is sent when an account of this clinic next signs in here.';
 
+  /// Settings > GST note for a clinic without a GSTIN.
+  static const String gstNotRegisteredNote =
+      'Receipts and estimates carry no GST. Add a GSTIN in Clinic profile '
+      'once registered; the rates below apply from then.';
+
   /// Under the date in the GST Add rate dialog when the class already has a
   /// rate from that date: saving replaces it.
   static String gstRateReplaces(String rate, String date) =>

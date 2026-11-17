@@ -203,11 +203,34 @@ of `GstRate` rows (class, percent, ITC, and `effectiveFrom`, a date stored
 as UTC midnight) that syncs whole, last writer wins. Every reader decodes it
 with `gstRateTableFromSetting`: `loadGstRateTable` (invoices and estimates
 at issue), `loadGstRates`, and the app's single live `gstRateTableProvider`
-(the GST settings page, the plan builder, the new-invoice page). The rate a
-screen shows is therefore the rate billing charges. The decoded
+(the GST settings page, the plan builder, the new-invoice page). The decoded
 `GstRateTable` holds one row per class and date, plus the India defaults
 for any class without a row (an unset or empty value, or a history an
 older build saved with a single class).
+
+The table is what a registered clinic charges from, not the rate charged.
+The rate a document charges, and any screen previewing it, comes from
+`gstPercentCharged` (or `gstPercentChargedOrNull` for display) in
+`ampdent_core`: the table rate for a clinic with a GSTIN, and 0% on every
+line for one without, since an unregistered person may not collect tax
+(CGST Act s.32(1)). `issueInvoice` and `estimateFromPlan` apply it with
+the clinic's registration at issue, the new-invoice preview and the plan
+builder with the same rule, so a screen previews what billing charges.
+Issued documents keep their per-line rates: a draft saved before
+registering and issued after it is taxed, and one issued before it stays
+a receipt without tax. Whether a document shows anything about GST
+(rates, SAC/HSN codes, the GST summary, a GSTIN) is decided from the
+document alone: `invoiceShowsGst` (every GST document, and a receipt only
+when an older build charged it tax) and `estimateShowsGst` (a line at a
+rate).
+
+Limits: the switch is only whether a GSTIN is present, so a
+composition-scheme clinic (registered, but barred from collecting tax) is
+not supported, and a phone that has not yet pulled a newly added GSTIN
+keeps issuing receipts. The GSTIN a GST document prints is the clinic's
+current one; it is not frozen at issue. Receipts an older build issued with
+tax keep printing it: an unpaid one can be voided and billed again without
+tax; paid ones are for the clinic's accountant.
 
 `ClinicRepository.setGstRate` is the only edit (`createClinic` seeds the
 defaults, and a pull stores the server's copy). In one transaction it reads
@@ -234,8 +257,7 @@ rate it was already charged. The next change writes it back with one row
 per date, and the replaced rows survive only in the writing phone's audit
 events (`before`). The one deliberate exception: an exempt health-care row
 above 0%, which an older build let a clinic save, is ignored on read (tax
-is never charged on an exempt supply, and documents label those lines
-exempt) and dropped on the next change.
+is never charged on an exempt supply) and dropped on the next change.
 
 Known gap: dates are compared as instants, so a rate from date D applies
 from 00:00 UTC (05:30 IST) on D, and the settings page's cosmetic toggle

@@ -112,6 +112,10 @@ mixin DriftEstimateMethods
     }
     final now = nowUtc(at);
     final table = rates ?? await loadGstRateTable(plan.clinicId);
+    final clinic = await (select(
+      attachedDatabase.clinics,
+    )..where((t) => t.id.equals(plan.clinicId))).getSingleOrNull();
+    if (clinic == null) throw StateError('Clinic ${plan.clinicId} not found');
     final lines = <EstimateLine>[];
     var subtotal = const Money.zero();
     var discountTotal = const Money.zero();
@@ -120,7 +124,12 @@ mixin DriftEstimateMethods
     final planLines = await linesForPlan(planId);
     for (final l in planLines) {
       if (l.isAlternative) continue;
-      final rate = table.rateFor(l.gstClass, at: now).ratePercent;
+      final rate = gstPercentCharged(
+        table,
+        l.gstClass,
+        clinicGstRegistered: clinic.isGstRegistered,
+        at: now,
+      );
       final taxable = l.net;
       final tax = taxable.percent(rate);
       final description = l.tooth == null

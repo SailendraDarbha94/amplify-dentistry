@@ -77,8 +77,7 @@ List<GstRate> gstRatesFromJson(String json) => (jsonDecode(json) as List)
 ///
 /// The one deliberate change to what a stored history is charged: an
 /// exempt health-care row above 0%, which an older build let a clinic
-/// save, is ignored. Tax is never charged on an exempt supply, and the
-/// documents already label those lines exempt.
+/// save, is ignored: tax is never charged on an exempt supply.
 GstRateTable gstRateTableFromSetting(String? json) {
   final stored = json == null ? <GstRate>[] : gstRatesFromJson(json);
   stored.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));

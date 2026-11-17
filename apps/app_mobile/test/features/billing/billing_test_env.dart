@@ -81,14 +81,21 @@ class BillingTestEnv {
   /// Router over the billing routes only.
   late final GoRouter router;
 
-  /// Opens a fresh environment with a GST-registered clinic, owner dentist,
-  /// one chair, the seed catalogue and an adult patient. [launchSucceeds]
-  /// is what the recorded deep-link launcher reports.
-  static Future<BillingTestEnv> open({bool launchSucceeds = true}) async {
+  /// Opens a fresh environment with a GST-registered clinic (one without a
+  /// GSTIN when [gstRegistered] is false), owner dentist, one chair, the
+  /// seed catalogue and an adult patient. [launchSucceeds] is what the
+  /// recorded deep-link launcher reports.
+  static Future<BillingTestEnv> open({
+    bool launchSucceeds = true,
+    bool gstRegistered = true,
+  }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
     final repos = DriftRepositories(db);
-    await repos.clinics.createClinic(testCtx, testClinic());
+    await repos.clinics.createClinic(
+      testCtx,
+      testClinic(gstRegistered: gstRegistered),
+    );
     await repos.clinics.upsertMember(testCtx, testDentist());
     await repos.clinics.upsertChair(
       testCtx,
@@ -167,8 +174,9 @@ Future<void> settle(
   }
 }
 
-/// A clinic fixture (GST registered, Telangana, with a UPI id).
-Clinic testClinic() {
+/// A clinic fixture (GST registered unless [gstRegistered] is false,
+/// Telangana, with a UPI id).
+Clinic testClinic({bool gstRegistered = true}) {
   final t = DateTime.utc(2026, 10, 1);
   return Clinic(
     id: testClinicId,
@@ -178,7 +186,7 @@ Clinic testClinic() {
     pincode: '500034',
     phone: '+919000000001',
     whatsappPhone: '+919000000001',
-    gstin: '36ABCDE1234F1Z5',
+    gstin: gstRegistered ? '36ABCDE1234F1Z5' : null,
     upiVpa: 'smile@upi',
     createdAt: t,
     updatedAt: t,
