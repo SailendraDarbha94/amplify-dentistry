@@ -237,9 +237,27 @@ above 0%, which an older build let a clinic save, is ignored on read (tax
 is never charged on an exempt supply, and documents label those lines
 exempt) and dropped on the next change.
 
-Known gap: dates are compared as instants, so a rate from date D applies
-from 00:00 UTC (05:30 IST) on D, and the settings page's cosmetic toggle
-dates a change made between 00:00 and 05:30 IST by the previous day.
+Dates are Indian dates. `effectiveFrom` stays stored as UTC midnight of its
+date (every stored row, both default sets and the server's
+`gst_rates.effective_from` `date` already mean that, so nothing is
+migrated), and `GstRateTable.rateAt` compares it with the Indian calendar
+date of the moment asked about (`indianDateOf` in `ampdent_core`). A rate
+from date D is therefore in force from 00:00 IST on D (18:30 UTC on D-1):
+an invoice issued at 00:30 IST on 22 Sep 2025 charges goods at 5%. Older
+builds compared instants and charged a document issued between 00:00 and
+05:30 IST on a rate's first day the rate before it; documents already
+issued keep their rates. Both writers on the settings page date a change by
+today in India, `indianDateOf(now)`: the cosmetic toggle, and the date Add
+rate opens on. A change made at 01:00 IST is that day's, never the
+previous day's (whose row it would replace), and on one Indian day the
+toggle and Add rate replace the same row. `indianDateOf` uses a fixed
+UTC+5:30 rather than the device's time zone: a GST date is India's
+whatever zone a phone is set to, and Asia/Kolkata keeps no daylight saving.
+
+Known gap: the settings page lists a stored date in the device's time zone
+(`AppFormat.date` converts to local time). On a phone set to a zone west
+of UTC each history row, and the row Add rate says it replaces, reads a
+day early; what is stored and charged is unaffected.
 
 ## Sync
 

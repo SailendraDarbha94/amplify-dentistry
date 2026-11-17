@@ -12,6 +12,8 @@ import '../../helpers/test_env.dart';
 
 /// Settings > GST shows the rate billing charges, also after several
 /// changes on one day, and a rate set for a date replaces that date's row.
+/// The day is India's: instants are built in UTC, so no result depends on
+/// the machine's time zone.
 void main() {
   late AppTestEnv env;
 
@@ -20,9 +22,13 @@ void main() {
   final today = DateTime.utc(2026, 10, 25);
   final epoch = DateTime.utc(2017, 7, 1);
 
+  /// The page's clock: [pinned] unless a test moves it.
+  late DateTime now;
+
   setUp(() async {
+    now = pinned;
     env = await AppTestEnv.open(
-      overrides: [clockProvider.overrideWithValue(() => pinned)],
+      overrides: [clockProvider.overrideWithValue(() => now)],
     );
   });
   tearDown(() => env.close());
@@ -71,9 +77,53 @@ void main() {
     final stored = await env.repos.clinics.loadGstRateTable(testClinicId);
     final shared = env.container.read(gstRateTableProvider).requireValue;
     return (
-      stored.rateFor(GstClass.cosmeticTaxable, at: pinned).ratePercent,
-      shared.rateFor(GstClass.cosmeticTaxable, at: pinned).ratePercent,
+      stored.rateFor(GstClass.cosmeticTaxable, at: now).ratePercent,
+      shared.rateFor(GstClass.cosmeticTaxable, at: now).ratePercent,
     );
+  }
+
+  /// The stored cosmetic rows, oldest first.
+  Future<List<(num, bool, DateTime)>> storedCosmetic() async => [
+    for (final r in gstRatesFromJson(
+      (await env.repos.clinics.getSetting(testClinicId, SettingKeys.gstRates))!,
+    ))
+      if (r.gstClass == GstClass.cosmeticTaxable)
+        (r.ratePercent, r.inputTaxCreditAllowed, r.effectiveFrom),
+  ];
+
+  /// Opens Add rate for [c] and types [percent] when given, leaving the
+  /// dialog open.
+  Future<void> addRate(
+    WidgetTester tester,
+    GstClass c, [
+    String? percent,
+  ]) async {
+    final add = find.byKey(ValueKey('gst-add-${c.name}'));
+    await tester.scrollUntilVisible(
+      add,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(GstRatesPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await settle(tester, frames: 2);
+    await tester.tap(add);
+    await settle(tester);
+    if (percent != null) {
+      await tester.enterText(
+        find.byKey(const ValueKey('gst-rate-percent')),
+        percent,
+      );
+      await settle(tester, frames: 2);
+    }
+  }
+
+  Future<void> saveRate(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('gst-rate-save')));
+    await settle(tester);
   }
 
   testWidgets('cosmetic changes on one day show what billing charges', (
@@ -131,17 +181,7 @@ void main() {
     expect(await charged(), (18, 18));
 
     await tapOption(tester, '5% no ITC');
-    final stored = gstRatesFromJson(
-      (await env.repos.clinics.getSetting(testClinicId, SettingKeys.gstRates))!,
-    );
-    expect(
-      [
-        for (final r in stored)
-          if (r.gstClass == GstClass.cosmeticTaxable)
-            (r.ratePercent, r.inputTaxCreditAllowed, r.effectiveFrom),
-      ],
-      [(18, true, epoch), (5, false, today)],
-    );
+    expect(await storedCosmetic(), [(18, true, epoch), (5, false, today)]);
   });
 
   testWidgets('the current rate follows the clock, not the latest row', (
@@ -158,45 +198,22 @@ void main() {
   testWidgets('two rates from one date through Add rate leave one row, and '
       'the dialog says which it replaces', (tester) async {
     await openPage(tester);
-    final add = find.byKey(const ValueKey('gst-add-goods'));
-    Future<void> addGoods(String percent) async {
-      await tester.scrollUntilVisible(
-        add,
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(GstRatesPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await settle(tester, frames: 2);
-      await tester.tap(add);
-      await settle(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('gst-rate-percent')),
-        percent,
-      );
-      await settle(tester, frames: 2);
-    }
 
     // Another class's row on the same day is not the one replaced.
     await tapOption(tester, '5% no ITC');
-    await addGoods('12');
+    await addRate(tester, GstClass.goods, '12');
     expect(find.byKey(const ValueKey('gst-rate-replaces')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('gst-rate-save')));
-    await settle(tester);
+    await saveRate(tester);
     expect(badge(tester, GstClass.goods), '12%');
 
-    await addGoods('18');
+    await addRate(tester, GstClass.goods, '18');
     expect(
       find.text(
         MobileStrings.gstRateReplaces('12%  ·  ITC', AppFormat.date(today)),
       ),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('gst-rate-save')));
-    await settle(tester);
+    await saveRate(tester);
     expect(badge(tester, GstClass.goods), '18%');
     expect(rowsIn(GstClass.goods, from: today), findsOneWidget);
     final stored = await env.repos.clinics.loadGstRateTable(testClinicId);
@@ -207,20 +224,7 @@ void main() {
     tester,
   ) async {
     await openPage(tester);
-    final add = find.byKey(const ValueKey('gst-add-goods'));
-    await tester.scrollUntilVisible(
-      add,
-      120,
-      scrollable: find
-          .descendant(
-            of: find.byType(GstRatesPage),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await settle(tester, frames: 2);
-    await tester.tap(add);
-    await settle(tester);
+    await addRate(tester, GstClass.goods);
     expect(find.byKey(const ValueKey('gst-rate-replaces')), findsNothing);
 
     // Back from October 2026 to the default goods row of 22 Sep 2025.
@@ -241,6 +245,72 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the cosmetic toggle at 01:00 IST dates the change today in '
+      "India and keeps the previous day's row", (tester) async {
+    // 5% from 24 Oct, set that afternoon; then back to 18% at 01:00 IST on
+    // 25 Oct, while UTC still reads 24 Oct.
+    final yesterday = DateTime.utc(2026, 10, 24);
+    await env.repos.clinics.setGstRate(
+      testCtx,
+      cosmetic(5, yesterday, itc: false),
+    );
+    now = DateTime.utc(2026, 10, 24, 19, 30);
+    await openPage(tester);
+    expect(badge(tester, GstClass.cosmeticTaxable), '5%');
+
+    await tapOption(tester, '18% with ITC');
+    expect(badge(tester, GstClass.cosmeticTaxable), '18%');
+    expect(toggle(tester), {CosmeticGstOption.standard18});
+    expect(rowsIn(GstClass.cosmeticTaxable, from: today), findsOneWidget);
+    expect(rowsIn(GstClass.cosmeticTaxable, from: yesterday), findsOneWidget);
+    expect(await storedCosmetic(), [
+      (18, true, epoch),
+      (5, false, yesterday),
+      (18, true, today),
+    ]);
+    expect(await charged(), (18, 18));
+  });
+
+  testWidgets("the toggle and Add rate replace each other's row all day in "
+      'India', (tester) async {
+    // The clock reads local time, as DateTime.now() does. Whatever the
+    // machine's zone, each moment below is 25 Oct in India.
+    final opensOnToday = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text(AppFormat.date(DateTime(2026, 10, 25))),
+    );
+    final replaces = find.byKey(const ValueKey('gst-rate-replaces'));
+
+    now = DateTime.utc(2026, 10, 24, 19).toLocal(); // 00:30 IST
+    await openPage(tester);
+    await addRate(tester, GstClass.cosmeticTaxable, '12');
+    expect(opensOnToday, findsOneWidget);
+    expect(replaces, findsNothing);
+    await saveRate(tester);
+    expect(badge(tester, GstClass.cosmeticTaxable), '12%');
+    expect(await storedCosmetic(), [(18, true, epoch), (12, true, today)]);
+
+    now = DateTime.utc(2026, 10, 24, 23).toLocal(); // 04:30 IST
+    await tapOption(tester, '5% no ITC');
+    expect(badge(tester, GstClass.cosmeticTaxable), '5%');
+    expect(await storedCosmetic(), [(18, true, epoch), (5, false, today)]);
+
+    now = DateTime.utc(2026, 10, 25, 18).toLocal(); // 23:30 IST
+    await addRate(tester, GstClass.cosmeticTaxable, '28');
+    expect(opensOnToday, findsOneWidget);
+    expect(
+      find.text(
+        MobileStrings.gstRateReplaces('5%  ·  no ITC', AppFormat.date(today)),
+      ),
+      findsOneWidget,
+    );
+    await saveRate(tester);
+    expect(badge(tester, GstClass.cosmeticTaxable), '28%');
+    expect(rowsIn(GstClass.cosmeticTaxable), findsNWidgets(2));
+    expect(await storedCosmetic(), [(18, true, epoch), (28, true, today)]);
+    expect(await charged(), (28, 28));
   });
 
   testWidgets('exempt health care offers no other rate and is never charged '

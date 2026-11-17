@@ -45,7 +45,9 @@ enum CosmeticGstOption {
 /// GST rate table with history and the cosmetic 18/5 toggle. It shows the
 /// shared [gstRateTableProvider], the table invoices and estimates are
 /// charged from, and writes through `ClinicRepository.setGstRate`: a rate
-/// set for a date replaces its class's row on that date.
+/// set for a date replaces its class's row on that date. The toggle and Add
+/// rate both take today as today in India ([indianDateOf]), so on one
+/// Indian day they replace the same row.
 class GstRatesPage extends ConsumerWidget {
   /// Creates the page.
   const GstRatesPage({super.key});
@@ -56,19 +58,17 @@ class GstRatesPage extends ConsumerWidget {
         .setGstRate(ref.read(actorContextProvider), rate);
   }
 
-  Future<void> _setCosmetic(WidgetRef ref, CosmeticGstOption option) {
-    final now = ref.read(clockProvider)().toUtc();
-    final today = DateTime.utc(now.year, now.month, now.day);
-    return _set(
-      ref,
-      GstRate(
-        gstClass: GstClass.cosmeticTaxable,
-        ratePercent: option.percent,
-        inputTaxCreditAllowed: option.itc,
-        effectiveFrom: today,
-      ),
-    );
-  }
+  Future<void> _setCosmetic(WidgetRef ref, CosmeticGstOption option) => _set(
+    ref,
+    GstRate(
+      gstClass: GstClass.cosmeticTaxable,
+      ratePercent: option.percent,
+      inputTaxCreditAllowed: option.itc,
+      // Today in India, the day Add rate opens on: a change at 01:00 IST is
+      // today's and replaces today's row, never the previous day's.
+      effectiveFrom: indianDateOf(ref.read(clockProvider)()),
+    ),
+  );
 
   Future<void> _addRate(
     BuildContext context,
@@ -251,6 +251,8 @@ class _AddRateDialog extends StatefulWidget {
 
   /// The class's rows, to say which one the picked date replaces.
   final List<GstRate> history;
+
+  /// The clock's now: the dialog opens on its date in India.
   final DateTime now;
 
   @override
@@ -260,12 +262,20 @@ class _AddRateDialog extends StatefulWidget {
 class _AddRateDialogState extends State<_AddRateDialog> {
   final TextEditingController _percent = TextEditingController();
   bool _itc = true;
-  late DateTime _from = DateTime(
-    widget.now.year,
-    widget.now.month,
-    widget.now.day,
-  );
+
+  /// Today in India, the day the cosmetic toggle dates a change by, so a
+  /// rate from today replaces the row the toggle sets. Not the device's
+  /// local date, which differs on a phone set to another time zone.
+  late final DateTime _today = _pickerDate(indianDateOf(widget.now));
+
+  /// The picked day, as the date picker holds one: local midnight of it.
+  late DateTime _from = _today;
   String? _error;
+
+  /// [date]'s calendar date at local midnight, the form the date picker
+  /// takes and gives, whatever zone [date] is in.
+  static DateTime _pickerDate(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
 
   /// The picked day as stored: UTC midnight of that date.
   DateTime get _effectiveFrom =>
@@ -336,7 +346,7 @@ class _AddRateDialogState extends State<_AddRateDialog> {
                 context: context,
                 initialDate: _from,
                 firstDate: DateTime(2017, 7, 1),
-                lastDate: DateTime(widget.now.year + 1),
+                lastDate: DateTime(_today.year + 1),
               );
               if (picked != null) setState(() => _from = picked);
             },
