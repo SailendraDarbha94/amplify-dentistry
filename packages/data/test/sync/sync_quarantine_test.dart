@@ -84,7 +84,8 @@ void main() {
       },
     );
 
-    test('a 403 (RLS) quarantines with status 403', () async {
+    test('a 403 (RLS) the membership does not explain quarantines with '
+        'status 403', () async {
       s.fake.rejectRows[patientId] = 403;
       final engine = s.engine();
       await engine.pushPending();
@@ -95,6 +96,9 @@ void main() {
       expect(q.lastError, contains('42501'));
       expect(q.lastError, contains('row-level security'));
       expect(s.fake.rows('clinic_members'), hasLength(1));
+      // The server was asked first: it still lists a member of the clinic
+      // (sync_access_test.dart covers the other answers).
+      expect(s.fake.requestsFor('clinic_members', method: 'GET'), hasLength(1));
     });
 
     test('retry re-queues the chain and succeeds once accepted', () async {

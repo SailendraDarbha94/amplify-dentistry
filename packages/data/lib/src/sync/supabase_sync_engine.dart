@@ -17,6 +17,7 @@ import 'device_heartbeat.dart';
 import 'outbox_repository.dart';
 import 'patient_number_repair.dart';
 import 'row_codec.dart';
+import 'sync_access.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
 import 'sync_puller.dart';
@@ -39,6 +40,10 @@ typedef AccessTokenProvider = Future<String?> Function();
 /// * A row the server rejects for good is quarantined (with the rows that
 ///   depend on it blocked) and the push carries on; [repair] lists and
 ///   resolves those rows. [SyncState.quarantinedCount] mirrors them.
+/// * A refusal by row-level security is put to the server first
+///   (`SyncAccess`): it stops the push for an account that is no longer a
+///   member ([SyncState.accessLost]) and holds a billing or owner-only
+///   table for a role the account lacks (`OutboxRepository.roleHolds`).
 /// * After a successful push the device heartbeat (`devices` row) is
 ///   refreshed at most once per [heartbeatInterval] when [deviceInfo] is
 ///   given.
@@ -70,6 +75,14 @@ class SupabaseSyncEngine implements SyncEngine {
   }) : outbox = outbox ?? DriftOutboxRepository(db),
        syncState = syncState ?? DriftSyncStateRepository(db),
        _clock = clock ?? _utcNow {
+    final access = SyncAccess(
+      client: client,
+      db: db,
+      clinicId: clinicId,
+      outbox: this.outbox,
+      syncState: this.syncState,
+      sessionUserId: sessionUserId,
+    );
     _pusher = OutboxPusher(
       db: db,
       outbox: this.outbox,
@@ -79,6 +92,7 @@ class SupabaseSyncEngine implements SyncEngine {
       batchSize: pushBatchSize,
       sleep: sleep,
       authorized: _accountMatches,
+      access: access,
     );
     _puller = TablePuller(
       db: db,
@@ -113,6 +127,7 @@ class SupabaseSyncEngine implements SyncEngine {
       outbox: this.outbox,
       syncState: this.syncState,
       audit: audit ?? DriftAuditRepository(db),
+      access: access,
       clock: _clock,
     );
     _controller = StreamController<SyncState>.broadcast(
@@ -207,33 +222,29 @@ class SupabaseSyncEngine implements SyncEngine {
   Future<bool> _ready() async {
     final token = await accessTokenProvider();
     if (token == null || token.isEmpty) {
-      _emit(_current.copyWith(status: SyncStatus.offline, error: 'signed out'));
-      return false;
+      return _idleBecause(SyncStatus.offline, 'signed out');
     }
     _runUser = null;
     if (!await _accountMatches()) {
-      _emit(
-        _current.copyWith(
-          status: SyncStatus.error,
-          error: 'signed in with another account than the clinic link',
-        ),
+      return _idleBecause(
+        SyncStatus.error,
+        'signed in with another account than the clinic link',
       );
-      return false;
     }
     _runUser = sessionUserId?.call();
-    if (requireLink) {
-      final linked = await syncState.linkedClinicId();
-      if (linked != clinicId) {
-        _emit(
-          _current.copyWith(
-            status: SyncStatus.error,
-            error: 'clinic not linked to the server (run RemoteClinicLinker)',
-          ),
-        );
-        return false;
-      }
+    if (requireLink && await syncState.linkedClinicId() != clinicId) {
+      return _idleBecause(
+        SyncStatus.error,
+        'clinic not linked to the server (run RemoteClinicLinker)',
+      );
     }
     return true;
+  }
+
+  /// Reports why the engine stays idle (no earlier access loss with it).
+  bool _idleBecause(SyncStatus status, String error) {
+    _emit(_current.copyWith(status: status, error: error, accessLost: false));
+    return false;
   }
 
   /// The account [_ready] found signed in for the run in progress.
@@ -262,14 +273,16 @@ class SupabaseSyncEngine implements SyncEngine {
       _emit(_current.copyWith(status: SyncStatus.idle, clearError: true));
     } on SyncFailure catch (f) {
       _log.warning('${busy.name} stopped: ${f.message}');
+      final lost = f.kind == SyncFailureKind.noAccess;
       _emit(
         _current.copyWith(
-          status: f.kind == SyncFailureKind.rejected
+          status: f.kind == SyncFailureKind.rejected || lost
               ? SyncStatus.error
               : SyncStatus.offline,
           error: f.kind == SyncFailureKind.notReady
               ? '${f.message} (sign in again)'
               : f.message,
+          accessLost: lost,
         ),
       );
     } catch (e, st) {
@@ -287,6 +300,9 @@ class SupabaseSyncEngine implements SyncEngine {
         '${report.rowsQuarantined} rows quarantined, '
         '${report.entriesBlocked} entries blocked; see repair',
       );
+    }
+    if (report.entriesAwaitingRole > 0) {
+      _log.warning('${report.entriesAwaitingRole} entries held for a role');
     }
     final at = _clock();
     await syncState.writeInstant(SyncStateKeys.lastPushAt, at);

@@ -51,6 +51,12 @@ abstract final class SyncStateKeys {
   /// When this device last upserted its `devices` heartbeat row.
   static const String lastHeartbeatAt = 'last_heartbeat_at';
 
+  /// The acting member and its local role (`<member id>:<role>`) the last
+  /// time the outbox entries held for a role were checked against them:
+  /// `SyncAccess.releaseHolds` releases holds only when this changes
+  /// (another member linked, or a pull brought the member's new role).
+  static const String roleHoldCheck = 'role_hold_check';
+
   /// Prefix of the notes left by `SyncRepairService.discardLocalChange` on
   /// rows the server rejected that could not be replaced by a server copy
   /// (`rejected.<table>.<row id>`, JSON: error, statusCode, outboxId, at).

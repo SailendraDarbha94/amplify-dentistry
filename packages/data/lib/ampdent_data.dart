@@ -66,6 +66,7 @@ export 'src/sync/reachability.dart';
 export 'src/sync/remote_clinic_linker.dart';
 export 'src/sync/row_codec.dart';
 export 'src/sync/supabase_sync_engine.dart';
+export 'src/sync/sync_access.dart';
 export 'src/sync/sync_engine.dart';
 export 'src/sync/sync_errors.dart';
 export 'src/sync/sync_puller.dart' show PullReport, TablePullReport;

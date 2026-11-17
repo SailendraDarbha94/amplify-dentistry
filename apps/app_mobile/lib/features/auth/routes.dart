@@ -1,5 +1,5 @@
 import 'package:ampdent_mobile/core/router.dart'
-    show inviteLinkLocation, syncRepairLocation;
+    show accountLocation, inviteLinkLocation, syncRepairLocation;
 import 'package:go_router/go_router.dart';
 
 import 'account_page.dart';
@@ -23,7 +23,7 @@ final List<RouteBase> authRoutes = [
 /// settings pages.
 final List<RouteBase> accountRoutes = [
   GoRoute(
-    path: '/settings/account',
+    path: accountLocation,
     builder: (context, state) => const AccountPage(),
   ),
   GoRoute(

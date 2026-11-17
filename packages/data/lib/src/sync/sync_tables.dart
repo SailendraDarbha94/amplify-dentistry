@@ -9,6 +9,45 @@
 /// deferred and written in a fix-up step once both sides exist.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart';
+
+/// Who the server lets write a synced table (row-level security,
+/// `supabase/migrations/0002_rls.sql` and `0006`): every active member of
+/// the clinic, or only some roles. A push the server refuses with `42501`
+/// is classified against this (`SyncAccess`): rows of a restricted table
+/// that the signed-in account's role may not write are held for an
+/// account that may (`OutboxStatus.awaitingRole`) instead of quarantined.
+enum SyncWriters {
+  /// Every active member: the tenant tables, settings, clinic catalogue
+  /// rows and audit events.
+  members(null),
+
+  /// Owners and receptionists: `invoices`, `payments`, `adjustments`,
+  /// `ledger_entries` (the `*_billing_roles` policies).
+  billing({ClinicRole.ownerDentist, ClinicRole.receptionist}),
+
+  /// The clinic's owner: `clinics` updates and `clinic_members`
+  /// (`clinics_update_owner`, `clinic_members_*_owner`).
+  owner({ClinicRole.ownerDentist});
+
+  const SyncWriters(this.roles);
+
+  /// Roles the server lets write the tables; null for every active member.
+  final Set<ClinicRole>? roles;
+
+  /// Whether only some roles may write the tables.
+  bool get isRestricted => roles != null;
+
+  /// Whether an active member holding [role] may write the tables.
+  bool admits(ClinicRole role) => roles?.contains(role) ?? true;
+
+  /// Synced tables these writers cover, in sync order.
+  List<String> get tables => [
+    for (final t in syncTables)
+      if (t.writers == this) t.name,
+  ];
+}
+
 /// How a pulled row is reconciled with a local one.
 ///
 /// "Append-only" in the domain rules (CLAUDE.md) means rows are never
@@ -45,6 +84,7 @@ class SyncTable {
     this.localOnlyColumns = const {},
     this.serverDefaultColumns = const {},
     this.skipServerAuthored = false,
+    this.writers = SyncWriters.members,
   });
 
   /// SQL table name (identical locally and on the server).
@@ -90,6 +130,9 @@ class SyncTable {
   /// engine's `includeServerAudit` flag overrides this per pull.
   final bool skipServerAuthored;
 
+  /// Who the server lets write the table (its row-level security).
+  final SyncWriters writers;
+
   /// Column used with `updated_at` for keyset paging.
   String get orderKey =>
       keyColumns.length == 1 ? keyColumns.first : 'setting_key';
@@ -116,8 +159,13 @@ const SyncConflictPolicy _lww = SyncConflictPolicy.lastWriterWins;
 
 /// Every synced table in push and pull order.
 const List<SyncTable> syncTables = [
-  SyncTable('clinics', policy: _lww, scopeColumn: 'id'),
-  SyncTable('clinic_members', policy: _lww),
+  SyncTable(
+    'clinics',
+    policy: _lww,
+    scopeColumn: 'id',
+    writers: SyncWriters.owner,
+  ),
+  SyncTable('clinic_members', policy: _lww, writers: SyncWriters.owner),
   SyncTable('chairs', policy: _lww),
   SyncTable(
     'settings',
@@ -161,10 +209,20 @@ const List<SyncTable> syncTables = [
   SyncTable('data_consents', policy: _lww),
   SyncTable('image_records', policy: _lww),
   SyncTable('implant_records', policy: _lww),
-  SyncTable('invoices', policy: _lww),
-  SyncTable('payments', policy: _append, ignoreDuplicatesOnPush: true),
-  SyncTable('adjustments', policy: _lww),
-  SyncTable('ledger_entries', policy: _append, ignoreDuplicatesOnPush: true),
+  SyncTable('invoices', policy: _lww, writers: SyncWriters.billing),
+  SyncTable(
+    'payments',
+    policy: _append,
+    ignoreDuplicatesOnPush: true,
+    writers: SyncWriters.billing,
+  ),
+  SyncTable('adjustments', policy: _lww, writers: SyncWriters.billing),
+  SyncTable(
+    'ledger_entries',
+    policy: _append,
+    ignoreDuplicatesOnPush: true,
+    writers: SyncWriters.billing,
+  ),
   SyncTable('prescriptions', policy: _append, ignoreDuplicatesOnPush: true),
   SyncTable('recalls', policy: _lww),
   // The server owns WhatsApp delivery state (0008): sent/delivered/failed

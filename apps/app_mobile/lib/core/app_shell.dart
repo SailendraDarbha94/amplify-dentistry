@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'app_strings.dart';
+import 'clinic_link.dart';
 import 'providers.dart';
-import 'router.dart' show syncRepairLocation;
+import 'router.dart' show accountLocation, signInLocation, syncRepairLocation;
 import 'sync_banner.dart';
+import 'sync_repair.dart' show syncRoleHoldsProvider;
 
 /// Key for the app's root [ScaffoldMessenger] (the one `MaterialApp.router`
 /// in `main.dart` owns; pass it as `scaffoldMessengerKey` there). A page
@@ -30,7 +32,9 @@ const ValueKey<String> shellSyncBannerKey = ValueKey('shell-sync-banner');
 ///
 /// Without a cloud engine the banner only says that writes are waiting;
 /// with one it shows the real state (offline, waiting, syncing, synced at
-/// hh:mm for a moment, error with tap-to-retry).
+/// hh:mm for a moment, error with tap-to-retry, changes waiting for an
+/// account with another role). An account that can no longer sync this
+/// clinic is said with the sync on or off (the link check turns it off).
 class AppShell extends ConsumerStatefulWidget {
   /// Creates the shell for [navigationShell].
   const AppShell({super.key, required this.navigationShell});
@@ -61,10 +65,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
-  Widget? _banner(BuildContext context, SyncState? sync) {
+  Widget? _banner(
+    BuildContext context,
+    SyncState? sync, {
+    required bool notAMember,
+    required List<RoleHold> roleHolds,
+  }) {
     if (sync == null) return null;
     final pending = sync.pendingCount;
-    if (sync.status == SyncStatus.disabled) {
+    if (sync.status == SyncStatus.disabled && !notAMember) {
       // Null (not an empty banner) when nothing is pending, so the body
       // keeps its own top inset; see AdaptiveScaffold.banner.
       return pending > 0
@@ -76,7 +85,13 @@ class _AppShellState extends ConsumerState<AppShell> {
           : null;
     }
     final now = ref.read(clockProvider)();
-    final spec = syncBannerSpec(sync, strings: context.strings, now: now);
+    final spec = syncBannerSpec(
+      sync,
+      strings: context.strings,
+      now: now,
+      accessLost: notAMember,
+      roleHolds: roleHolds,
+    );
     _scheduleHide(sync, now);
     if (spec == null) return null;
     return CloudSyncBanner(
@@ -84,6 +99,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       spec: spec,
       onRetry: () => unawaited(ref.read(syncNowProvider)()),
       onOpenRepair: () => context.push(syncRepairLocation),
+      onOpenSignIn: () => context.push(signInLocation),
+      onOpenAccount: () => context.push(accountLocation),
     );
   }
 
@@ -92,12 +109,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     final s = context.strings;
     final shell = widget.navigationShell;
     final sync = ref.watch(syncStateProvider).value;
+    final notAMember = ref.watch(
+      clinicLinkProvider.select(
+        (l) =>
+            l.phase == LinkPhase.choosing &&
+            l.conflict == LinkConflict.notAMember,
+      ),
+    );
+    final roleHolds = ref.watch(syncRoleHoldsProvider).value ?? const [];
     return AdaptiveScaffold(
       body: shell,
       selectedIndex: shell.currentIndex,
       onDestinationSelected: (index) =>
           shell.goBranch(index, initialLocation: index == shell.currentIndex),
-      banner: _banner(context, sync),
+      banner: _banner(
+        context,
+        sync,
+        notAMember: notAMember,
+        roleHolds: roleHolds,
+      ),
       destinations: [
         AdaptiveDestination(
           icon: Icons.today_outlined,

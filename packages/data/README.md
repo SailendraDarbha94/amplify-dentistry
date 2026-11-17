@@ -215,6 +215,9 @@ used. Everything lives in `lib/src/sync/`:
 | `remote_clinic_linker.dart` | `RemoteClinicLinker`: first-device push / second-device adopt |
 | `sync_errors.dart` | `SyncFailure`, `classifySyncError`, `inferHttpStatus`, `BackoffPolicy` |
 | `sync_repair_service.dart` | `SyncRepairService`: list, retry and discard quarantined rows (`SyncProblem`) |
+| `sync_labels.dart` | `entityTypeForTable`, `entityLabelFor`: how a synced row is named on the repair screen and in audit reasons |
+| `sync_access.dart` | `SyncAccess`: what a refusal by row-level security means for the account; releases rows held for a role |
+| `outbox_role_holds.dart` | the outbox queries behind `awaitingRole` holds and their `RoleHold` summary |
 | `device_heartbeat.dart` | `DeviceInfo` value object and `DeviceHeartbeat`: the `devices` row, once per 15 minutes |
 | `reachability.dart` | `Reachability`: `HEAD`/`GET` probe of `<SUPABASE_URL>/auth/v1/health` |
 
@@ -284,7 +287,10 @@ skips its automatic runs too.
    once with `SyncStatus.offline` and "sign in again": the session, not the
    payload, needs fixing. Any other 4xx or Postgres error code (constraint,
    RLS) is permanent and **quarantines** the row instead of stopping the
-   push (next section). Platform-wide `catalog_items`/`drugs` rows
+   push (next section), except that a refusal by row-level security is
+   first put to the server ("Refusals by row-level security"): it stops the
+   push for an account that is no longer a member, and holds a table for a
+   role the account lacks. Platform-wide `catalog_items`/`drugs` rows
    (`clinic_id` null) are acknowledged without being sent; they ship in the
    app.
 6. `message_logs.provider` is omitted from the payload while null locally
@@ -306,13 +312,16 @@ skips its automatic runs too.
 A push used to stop at the first permanently rejected row and retry it on
 every run, which left every later table unsynced. Now an unacknowledged
 outbox entry carries a `status` (`OutboxStatus`, schema v6): `pending`,
-`quarantined`, `blockedBy` or `discarded`; only `pending` rows are pushed,
-`SyncState.pendingCount` counts those, and `SyncState.quarantinedCount`
-counts the held ones (`quarantined` + `blockedBy`).
+`quarantined`, `blockedBy`, `awaitingRole` (next section; a text value, so
+it came without a schema change) or `discarded`; only `pending` rows are
+pushed, `SyncState.pendingCount` counts those, and
+`SyncState.quarantinedCount` counts the ones that need attention
+(`quarantined` + `blockedBy`).
 
 When a batch fails with a permanent error (`SyncFailure.isPermanent`: 4xx
-other than 401/408/429, or a Postgres code such as `23503`, `23505`,
-`42501`), the pusher re-sends the batch row by row to find the poison rows
+other than 401/408/429, or a Postgres code such as `23503`, `23505`, or a
+`42501` the account's membership does not explain), the pusher re-sends the
+batch row by row to find the poison rows
 (PostgREST upserts are one statement, so the server names no row), then for
 each of them:
 
@@ -354,7 +363,61 @@ acknowledged (`ackHeldRows`), the entries blocked behind them go back to
   (JSON: error, status code, outbox id, time; `rejectedRows()`,
   `clearRejected`) and an `AuditEvent` (`statusChange`, reason "sync: local
   change rejected by the server ...") is appended on the entity so the audit
-  log keeps it visible.
+  log keeps it visible. Nothing is discarded unless the server still lists
+  the signed-in account as an active member whose role may write every
+  table of the chain (`SyncAccess.requireWriteAccess`, next section).
+
+### Refusals by row-level security
+
+Every member policy asks only for an active membership
+(`app.current_clinic_ids()`), and the billing and owner policies for a role
+(`SyncTable.writers`: `SyncWriters.billing`, owner or receptionist, for
+`invoices`, `payments`, `adjustments` and `ledger_entries`;
+`SyncWriters.owner` for `clinics` and `clinic_members`;
+`test/sync/sync_access_test.dart` pins both to `0002_rls.sql`). A push
+refused with `42501` (403) is therefore usually about the account, not the
+row, and quarantining it would hold back every write of a phone whose
+account an owner unlinked (0012) or deactivated while it stayed signed in,
+and every billing change an owner could not send at sign-out once an
+associate takes the phone over. Before anything is quarantined,
+`SyncAccess.verdictFor` asks the server, once per push, for the account's
+own membership (`GET clinic_members?clinic_id=eq.<clinic>&user_id=eq.<account>&is_active=eq.true`,
+which row-level security shows only to an active member; the linked
+member's row when the engine has no account id):
+
+* **No longer a member** (no row): the push stops
+  (`SyncFailureKind.noAccess`) with nothing quarantined and no attempt
+  counted; every entry stays `pending`, the pull is skipped, and the engine
+  reports `SyncStatus.error` with `SyncState.accessLost`. The app then
+  checks the clinic link again (`ClinicLinkController.recheckMembership`),
+  which lists the memberships, turns the sync off and shows the
+  not-a-member card; the entries wait for an account of the clinic.
+* **A member whose role may not write the table**: every `pending` entry of
+  the table becomes `awaitingRole` (error class, 403, one attempt), the rest
+  of the table is skipped for this push and the other tables carry on.
+  These are not problems: `held()`, `quarantinedCount` and the repair
+  screen leave them out, and `OutboxRepository.roleHolds` /
+  `watchRoleHolds` count them per `SyncWriters` group (`RoleHold`: rows and
+  entries) for "3 billing changes are waiting for an owner or receptionist
+  account". They still protect their local rows on pull. They block
+  nothing: the only local foreign key into a restricted table is
+  `clinic_id` -> `clinics`, whose row the server holds for every linked
+  clinic, and a billing row's billing children are held with it.
+* **Otherwise** (the account may write the table, or the server could not
+  say: a role unknown here, a rejected query): the refusal is about the
+  rows, which are isolated and quarantined as above, for example a replay
+  against a table without an UPDATE policy.
+
+A transient failure or an expired session during the check stops the push
+as `offline`, the entries still pending. Before each push
+`SyncAccess.releaseHolds` compares the member the clinic link names, with
+its role in the local `clinic_members` row, to the member and role the
+holds were last checked under (`sync_state` `role_hold_check`); when either
+changed (another account linked, or a pull brought the member's new role),
+the holds of every group that role may write go back to `pending` and go
+out in that push. A member whose local role is stale is refused once and
+held again, not on every push; a later accepted write of a held row also
+acknowledges its older held entries (`ackHeldRows`).
 
 ### Reachability
 
@@ -469,9 +532,13 @@ quarantined.
    When the listing fails the check fails closed for every account but the
    link's own, which is kept and re-checked in the background (so a
    membership revoked on the server can still be pushed to once before the
-   re-check stops it). A sign-in on a link from an older build marks it
-   `unchecked` first, so neither a Retry nor a later app start trusts it
-   until a check succeeds. A resumed adopt is checked the same way.
+   re-check stops it). A push refused for an account the server no longer
+   lists as a member reports `SyncState.accessLost`, which runs the same
+   check at once ("Refusals by row-level security"). A sign-in on a link
+   from an older build marks it `unchecked` first, so neither a Retry nor a
+   later app start trusts it until a check succeeds. A resumed adopt is
+   checked the same way. Rows held for a role (`awaitingRole`) go out with
+   the first push after the link names a member whose role may write them.
 
 ### Audit de-duplication
 
@@ -540,6 +607,12 @@ every synced Drift column against the SQL migrations. `sync_quarantine_test
 children blocked, other tables continuing, retry after the server accepts,
 a new local write releasing the chain, discard restoring the server row or
 noting a rejected one, a held row protected on pull);
+`sync_access_test.dart` the refusals by row-level security (stop for an
+account no longer a member, deactivated or not, with nothing quarantined;
+billing and owner-only rows held for a role while the rest syncs, released
+for a receptionist and then the owner, or once a pull brings a granted
+role; genuine refusals still quarantined; discard refused for such
+accounts; the restricted tables pinned to `0002_rls.sql`);
 `sync_heartbeat_test.dart` the 15-minute heartbeat and its persistence;
 `sync_audit_filter_test.dart` the server-authored audit filter on pull and
 in `watchRecent`; `reachability_test.dart` the probe (`MockClient`) and the

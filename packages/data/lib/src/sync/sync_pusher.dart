@@ -8,8 +8,11 @@ import 'package:supabase/supabase.dart';
 import '../db/app_database.dart';
 import 'outbox_repository.dart';
 import 'row_codec.dart';
+import 'sync_access.dart';
 import 'sync_errors.dart';
 import 'sync_tables.dart';
+
+part 'sync_pusher_holds.dart';
 
 /// Outcome of one push.
 class PushReport {
@@ -19,6 +22,8 @@ class PushReport {
     required this.entriesAcked,
     this.rowsQuarantined = 0,
     this.entriesBlocked = 0,
+    this.entriesAwaitingRole = 0,
+    this.entriesReleased = 0,
   });
 
   /// Rows upserted (after de-duplicating repeated writes of one row).
@@ -33,10 +38,19 @@ class PushReport {
   /// Outbox entries held back behind a quarantined row during this push.
   final int entriesBlocked;
 
+  /// Outbox entries held for a role during this push: the server refused
+  /// their table for the signed-in account's role (`awaitingRole`).
+  final int entriesAwaitingRole;
+
+  /// Entries held for a role that went back to `pending` before this push
+  /// because the link now names a member whose role may write them.
+  final int entriesReleased;
+
   @override
   String toString() =>
       'PushReport(rows: $rowsSent, acked: $entriesAcked, '
-      'quarantined: $rowsQuarantined, blocked: $entriesBlocked)';
+      'quarantined: $rowsQuarantined, blocked: $entriesBlocked, '
+      'awaiting role: $entriesAwaitingRole, released: $entriesReleased)';
 }
 
 /// Reads pending outbox entries, loads the current local row for each,
@@ -52,6 +66,14 @@ class PushReport {
 /// it through a foreign key is marked `blockedBy` that entry (transitively),
 /// and the remaining rows and tables continue. Transient failures still
 /// retry with backoff and then stop the push, and a 401 stops it at once.
+///
+/// A refusal by row-level security (`42501`, 403) is first put to
+/// [access]: under an account the server no longer lists as an active
+/// member the push stops ([SyncFailureKind.noAccess]) with every entry
+/// still pending; under a member whose role may not write the table every
+/// pending entry of the table is held for an account whose role may
+/// (`awaitingRole`) and the push carries on; only a refusal the account's
+/// membership does not explain is quarantined.
 class OutboxPusher {
   /// Creates the pusher.
   OutboxPusher({
@@ -64,8 +86,14 @@ class OutboxPusher {
     this.pendingLimit = 5000,
     this.maxPasses = 50,
     this.authorized,
+    this.access,
     Future<void> Function(Duration)? sleep,
   }) : _sleep = sleep ?? _defaultSleep;
+
+  /// Asked what a refusal by row-level security means for the account
+  /// (`SyncAccess.verdictFor`), and releases the entries held for a role
+  /// before each push. Null: every refusal is quarantined.
+  final SyncAccess? access;
 
   /// Checked before every request, retries and row-by-row sends included,
   /// and before a refusal is quarantined: false (the signed-in account is
@@ -110,10 +138,15 @@ class OutboxPusher {
   /// Pushes everything pending. Throws [SyncFailure] when a step fails after
   /// its retries; entries already acknowledged stay acknowledged.
   Future<PushReport> push() async {
+    final check = access;
+    check?.reset();
+    // Holds the link's member may now write go out in this push.
+    final rolesReleased = check == null ? 0 : await check.releaseHolds();
     var rows = 0;
     var acked = 0;
     var quarantined = 0;
     var blocked = 0;
+    var awaitingRole = 0;
     for (var pass = 0; pass < maxPasses; pass++) {
       final pending = await outbox.pending(clinicId, limit: pendingLimit);
       if (pending.isEmpty) break;
@@ -122,6 +155,7 @@ class OutboxPusher {
       acked += result.entriesAcked;
       quarantined += result.rowsQuarantined;
       blocked += result.entriesBlocked;
+      awaitingRole += result.entriesAwaitingRole;
       // A parent row that was accepted on this pass releases the entries
       // that were waiting behind its earlier, rejected state.
       final released = await outbox.releaseBlocked(clinicId);
@@ -136,6 +170,8 @@ class OutboxPusher {
       entriesAcked: acked,
       rowsQuarantined: quarantined,
       entriesBlocked: blocked,
+      entriesAwaitingRole: awaitingRole,
+      entriesReleased: rolesReleased,
     );
   }
 
@@ -177,6 +213,7 @@ class OutboxPusher {
       entriesAcked: acked,
       rowsQuarantined: counters.quarantined,
       entriesBlocked: counters.blocked,
+      entriesAwaitingRole: counters.awaitingRole,
     );
   }
 
@@ -234,8 +271,11 @@ class OutboxPusher {
     return sent;
   }
 
-  /// Sends one chunk; on a permanent rejection isolates the poison rows and
-  /// quarantines them. Returns the number of rows the server accepted.
+  /// Sends one chunk. A refusal about the account (no longer a member, or a
+  /// role that may not write the table) stops the push or holds the table
+  /// (`_heldForAccount`); any other permanent rejection isolates the poison
+  /// rows and quarantines them. Returns the number of rows the server
+  /// accepted.
   Future<int> _sendChunk(
     PushStep step,
     SyncRowCodec codec,
@@ -261,6 +301,9 @@ class OutboxPusher {
       // A refusal that came back after the account changed says nothing
       // about the rows: stop instead of quarantining them.
       await _requireAuthorized();
+      // Refused for the account (no longer a member, or a role that may
+      // not write the table): no row of the batch is to blame.
+      if (await _heldForAccount(table, f, entries, counters)) return 0;
       if (payload.length == 1) {
         await _quarantine(table, payload.keys.single, f, byTable, counters);
         return 0;
@@ -277,106 +320,11 @@ class OutboxPusher {
       } on SyncFailure catch (f) {
         if (!f.isPermanent) rethrow;
         await _requireAuthorized();
+        if (await _heldForAccount(table, f, entries, counters)) break;
         await _quarantine(table, rowId, f, byTable, counters);
       }
     }
     return accepted;
-  }
-
-  /// Holds every outbox entry of ([table], [rowId]) as quarantined, then
-  /// blocks the pending entries of rows that reference it.
-  Future<void> _quarantine(
-    SyncTable table,
-    String rowId,
-    SyncFailure failure,
-    Map<String, Map<String, List<OutboxEntry>>> byTable,
-    _PassCounters counters,
-  ) async {
-    final inPass = byTable[table.name]?.remove(rowId) ?? const [];
-    final all = {
-      for (final e in inPass) e.id: e,
-      for (final e in await outbox.unackedForRow(table.name, rowId)) e.id: e,
-    };
-    final sorted = all.values.toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    final rootId = sorted.first.id;
-    final server = failure.serverMessage;
-    await outbox.quarantine(
-      all.keys,
-      error: server == null ? failure.message : '${failure.message}: $server',
-      statusCode: failure.statusCode,
-    );
-    counters.quarantined++;
-    _log.warning(
-      '${table.name}: row quarantined (${failure.message}, '
-      'status ${failure.statusCode})',
-    );
-    await _blockDependants(table.name, rowId, rootId, byTable, counters);
-  }
-
-  /// Marks the pending entries of rows that reference ([parentTable],
-  /// [parentRowId]) through a foreign key as blocked by [rootId], then
-  /// recurses into those rows.
-  Future<void> _blockDependants(
-    String parentTable,
-    String parentRowId,
-    String rootId,
-    Map<String, Map<String, List<OutboxEntry>>> byTable,
-    _PassCounters counters,
-  ) async {
-    final children = (await _foreignKeyChildren())[parentTable];
-    if (children == null) return;
-    for (final (childTable, column) in children) {
-      final table = syncTablesByName[childTable];
-      if (table == null) continue;
-      final pending = await outbox.pendingForTable(clinicId, childTable);
-      if (pending.isEmpty) continue;
-      final byRow = <String, List<OutboxEntry>>{};
-      for (final e in pending) {
-        byRow.putIfAbsent(e.rowId, () => []).add(e);
-      }
-      final codec = SyncRowCodec(_tableInfo(childTable));
-      final rows = await _loadRows(table, codec, byRow.keys.toList());
-      for (final row in rows) {
-        if ('${row[column]}' != parentRowId) continue;
-        final childRowId = table.rowIdOf(row);
-        final ids = [for (final e in byRow[childRowId]!) e.id];
-        await outbox.block(ids, parentId: rootId);
-        counters.blocked += ids.length;
-        byTable[childTable]?.remove(childRowId);
-        await _blockDependants(
-          childTable,
-          childRowId,
-          rootId,
-          byTable,
-          counters,
-        );
-      }
-    }
-  }
-
-  /// `parent table -> [(child table, referencing column)]` for every synced
-  /// table, from SQLite's own foreign-key metadata. Only references to a
-  /// parent's `id` are followed (every synced FK is one).
-  Future<Map<String, List<(String, String)>>> _foreignKeyChildren() async {
-    final cached = _fkChildren;
-    if (cached != null) return cached;
-    final out = <String, List<(String, String)>>{};
-    for (final table in syncTables) {
-      final rows = await db
-          .customSelect('PRAGMA foreign_key_list("${table.name}")')
-          .get();
-      for (final r in rows) {
-        final parent = r.read<String>('table');
-        final to = r.readNullable<String>('to');
-        if (to != null && to != 'id') continue;
-        out.putIfAbsent(parent, () => []).add((
-          table.name,
-          r.read<String>('from'),
-        ));
-      }
-    }
-    return _fkChildren = out;
   }
 
   Future<void> _upsertWithBackoff(
@@ -466,9 +414,4 @@ class OutboxPusher {
         if (byId[id] != null) byId[id]!,
     ];
   }
-}
-
-class _PassCounters {
-  int quarantined = 0;
-  int blocked = 0;
 }

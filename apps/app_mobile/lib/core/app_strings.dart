@@ -3,6 +3,8 @@
 /// [AppStringsScope] later without touching call sites.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/widgets.dart';
 
@@ -107,6 +109,45 @@ abstract final class MobileStrings {
   /// Banner and account-page copy for rejected sync rows.
   static String changesNeedAttention(int count) =>
       count == 1 ? '1 change needs attention' : '$count changes need attention';
+
+  /// Banner, account-page and repair copy: the server refused this
+  /// account's writes and does not list it as a member of this phone's
+  /// clinic (unlinked or deactivated while signed in).
+  static const String accountCannotSync =
+      'This account can no longer sync this clinic';
+
+  /// Who must sign in for the changes the server refused for this
+  /// account's role: "3 billing changes are waiting for an owner or
+  /// receptionist account".
+  static String changesWaitingForRole(RoleHold hold) {
+    final what = switch (hold.writers) {
+      SyncWriters.billing => 'billing',
+      SyncWriters.owner => 'clinic setup',
+      SyncWriters.members => 'other',
+    };
+    final changes = hold.rows == 1
+        ? '1 $what change is'
+        : '${hold.rows} $what changes are';
+    return '$changes waiting for ${_accountWith(hold.writers.roles)}';
+  }
+
+  /// "an owner or receptionist account" for [roles], in their order.
+  static String _accountWith(Set<ClinicRole>? roles) {
+    if (roles == null || roles.isEmpty) return 'another account';
+    final words = roles.map(_roleWord).join(' or ');
+    final article = 'aeiou'.contains(words[0]) ? 'an' : 'a';
+    return '$article $words account';
+  }
+
+  static String _roleWord(ClinicRole role) => switch (role) {
+    ClinicRole.ownerDentist => 'owner',
+    ClinicRole.associateDentist => 'associate dentist',
+    ClinicRole.visitingSpecialist => 'visiting specialist',
+    ClinicRole.receptionist => 'receptionist',
+    ClinicRole.assistant => 'assistant',
+    ClinicRole.accountant => 'accountant',
+    ClinicRole.lab => 'lab',
+  };
 
   /// Data-ownership statement shown on the About page.
   static const String dataOwnership =

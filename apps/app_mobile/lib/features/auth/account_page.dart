@@ -49,6 +49,7 @@ class AccountPage extends ConsumerWidget {
     final devices = ref.watch(remoteDevicesProvider);
     final session = ref.watch(appSessionProvider);
     final problems = ref.watch(syncProblemCountProvider).value ?? 0;
+    final roleHolds = ref.watch(syncRoleHoldsProvider).value ?? const [];
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
       body: ListView(
@@ -106,7 +107,7 @@ class AccountPage extends ConsumerWidget {
             const SizedBox(height: AppSpacing.lg),
             _LinkCard(link: link),
             const SizedBox(height: AppSpacing.lg),
-            _SyncCard(sync: sync, problemCount: problems),
+            _SyncCard(sync: sync, problemCount: problems, roleHolds: roleHolds),
             const SizedBox(height: AppSpacing.lg),
             SectionCard(
               title: 'Devices',
@@ -243,10 +244,17 @@ class _LinkCard extends ConsumerWidget {
 }
 
 class _SyncCard extends ConsumerWidget {
-  const _SyncCard({required this.sync, required this.problemCount});
+  const _SyncCard({
+    required this.sync,
+    required this.problemCount,
+    required this.roleHolds,
+  });
 
   final SyncState? sync;
   final int problemCount;
+
+  /// Changes waiting for an account whose role may write them.
+  final List<RoleHold> roleHolds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -257,6 +265,8 @@ class _SyncCard extends ConsumerWidget {
             SyncStatus.idle => 'Idle',
             SyncStatus.pushing => 'Uploading',
             SyncStatus.pulling => 'Downloading',
+            SyncStatus.error when s.accessLost =>
+              MobileStrings.accountCannotSync,
             SyncStatus.error => 'Error: ${s.error ?? ''}',
             SyncStatus.disabled => 'Waiting for the clinic link',
             SyncStatus.offline => 'Offline (${s.error ?? 'unreachable'})',
@@ -271,6 +281,16 @@ class _SyncCard extends ConsumerWidget {
             label: 'Waiting to upload',
             value: '${s?.pendingCount ?? 0}',
           ),
+          for (final hold in roleHolds)
+            ListTile(
+              key: ValueKey('account-role-hold-${hold.writers.name}'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: Text(MobileStrings.changesWaitingForRole(hold)),
+              subtitle: const Text(
+                'They go out when that account signs in on this phone.',
+              ),
+            ),
           LabeledValue(
             label: 'Last sync',
             value: s?.lastSyncedAt == null

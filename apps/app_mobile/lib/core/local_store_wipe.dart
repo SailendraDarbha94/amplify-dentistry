@@ -39,5 +39,6 @@ Future<void> wipeLocalStore(AppDatabase db) async {
   await syncState.write(SyncStateKeys.lastPushAt, null);
   await syncState.write(SyncStateKeys.lastPullAt, null);
   await syncState.write(SyncStateKeys.lastFullSyncAt, null);
+  await syncState.write(SyncStateKeys.roleHoldCheck, null);
   await Seeder(db).seedGlobal();
 }

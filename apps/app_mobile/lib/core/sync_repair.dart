@@ -1,6 +1,7 @@
 /// Rows the server rejected for good (quarantined) and the outbox entries
 /// held behind them (blocked), for the repair screen (Settings > Account &
-/// sync > Changes needing attention) and the shell banner. The listing,
+/// sync > Changes needing attention) and the shell banner, and the rows
+/// held for an account whose role may write them. The listing,
 /// retry and discard logic is `SyncRepairService` in `ampdent_data`,
 /// reached through the running `SupabaseSyncEngine`; the held-row count
 /// comes straight from the outbox so it is known even while signed out.
@@ -26,6 +27,17 @@ final StreamProvider<int> syncProblemCountProvider = StreamProvider<int>((ref) {
   if (clinicId == null) return Stream.value(0);
   return ref.watch(outboxRepositoryProvider).watchHeldCount(clinicId);
 });
+
+/// Outbox entries the server refused for the signed-in account's role
+/// (`awaitingRole`), per group of tables: who must sign in for them to
+/// sync. Read from the outbox, so it is known while signed out or under
+/// another account too; empty before onboarding.
+final StreamProvider<List<RoleHold>> syncRoleHoldsProvider =
+    StreamProvider<List<RoleHold>>((ref) {
+      final clinicId = ref.watch(currentClinicIdProvider);
+      if (clinicId == null) return Stream.value(const []);
+      return ref.watch(outboxRepositoryProvider).watchRoleHolds(clinicId);
+    });
 
 /// The held rows with their descriptions, reloaded whenever the held count
 /// changes; empty without a repair service.

@@ -120,6 +120,15 @@ enum OutboxStatus {
   /// outbox entry) cannot reach the server; released with its parent.
   blockedBy,
 
+  /// Held because the server refused it by row-level security for the
+  /// signed-in account's role: a billing or owner-only table
+  /// (`SyncTable.writers`) the account may not write, while it is still an
+  /// active member. Not a rejection of the row: released back to `pending`
+  /// once the clinic link names a member whose role may write the table
+  /// (`SyncAccess.releaseHolds`, before each push). Stored as text, so no
+  /// schema change came with it.
+  awaitingRole,
+
   /// Dropped by `SyncRepairService.discardLocalChange`; never sent.
   discarded,
 }
