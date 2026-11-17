@@ -1,7 +1,10 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
+import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/plan/plan_accept_sheet.dart';
 import 'package:ampdent_mobile/features/plan/plan_model.dart';
 import 'package:ampdent_mobile/features/plan/plan_phase_section.dart';
+import 'package:ampdent_mobile/features/plan/plan_providers.dart';
 import 'package:ampdent_mobile/features/plan/plan_service.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +44,80 @@ void main() {
     await settle(tester, frames: 2);
     return finder;
   }
+
+  testWidgets('line GST labels follow a rate changed while the plan is open', (
+    tester,
+  ) async {
+    final plan = await env.container
+        .read(planServiceProvider)
+        .createPlan(patientId: testPatientId, now: testNow);
+    final whitening = (await env.repos.catalog.byCode(
+      testClinicId,
+      'WHITENING-OFFICE',
+    ))!;
+    await env.repos.treatmentPlans.savePlan(testCtx, plan, [
+      lineFromCatalogItem(whitening, plan: plan),
+    ]);
+    await env.pumpApp(tester);
+    await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+    await settle(tester, frames: 12);
+    expect(find.textContaining('Cosmetic, GST 18%'), findsOneWidget);
+
+    await env.repos.clinics.setGstRate(
+      testCtx,
+      GstRate(
+        gstClass: GstClass.cosmeticTaxable,
+        ratePercent: 5,
+        inputTaxCreditAllowed: false,
+        effectiveFrom: DateTime.utc(testNow.year, testNow.month, testNow.day),
+      ),
+    );
+    await settle(tester);
+    expect(find.textContaining('Cosmetic, GST 5%'), findsOneWidget);
+    expect(
+      env.container
+          .read(gstRateTableProvider)
+          .requireValue
+          .rateFor(GstClass.cosmeticTaxable, at: testNow)
+          .ratePercent,
+      5,
+    );
+  });
+
+  testWidgets('a line whose class has no rate in force yet shows no rate '
+      'instead of failing', (tester) async {
+    // A history an older build left with goods only from a later date.
+    await env.repos.clinics.setSetting(
+      testCtx,
+      SettingKeys.gstRates,
+      gstRatesToJson([
+        for (final r in GstRateTable.indiaDefaults().rates)
+          if (r.gstClass != GstClass.goods) r,
+        GstRate(
+          gstClass: GstClass.goods,
+          ratePercent: 5,
+          inputTaxCreditAllowed: true,
+          effectiveFrom: DateTime.utc(testNow.year + 1),
+        ),
+      ]),
+    );
+    final plan = await env.container
+        .read(planServiceProvider)
+        .createPlan(patientId: testPatientId, now: testNow);
+    final kit = (await env.repos.catalog.byCode(
+      testClinicId,
+      'GOODS-BRUSH-KIT',
+    ))!;
+    await env.repos.treatmentPlans.savePlan(testCtx, plan, [
+      lineFromCatalogItem(kit, plan: plan),
+    ]);
+    await env.pumpApp(tester);
+    await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+    await settle(tester, frames: 12);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(PlanLineTile), findsOneWidget);
+    expect(find.textContaining('Goods, GST'), findsNothing);
+  });
 
   testWidgets(
     'builds a plan from a planned procedure, warns on fee, presents and '

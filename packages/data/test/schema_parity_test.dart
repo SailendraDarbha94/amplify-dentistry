@@ -19,8 +19,8 @@ const Set<String> localOnlyTables = {
 const Set<String> serverOnlyTables = {
   // One row per auth user (display data), not a tenant table.
   'profiles',
-  // Server-side GST rate history for reporting; the device keeps the same
-  // rows in the `gst.rates` setting and the server mirrors it on sync.
+  // Server-side GST rate history for reporting. Nothing writes it yet: the
+  // history lives in the `gst.rates` setting, which syncs as a settings row.
   'gst_rates',
   // Device registry (0008): one row per install, written by the app through
   // its own RPC, not replicated into the local store.

@@ -28,8 +28,8 @@ enum GstClass {
   final String description;
 }
 
-/// One GST rate configuration row. Clinics keep a history of these so old
-/// invoices recompute identically.
+/// One row of a clinic's GST rate history: [ratePercent] applies to
+/// [gstClass] from [effectiveFrom] until the class's next row.
 @immutable
 class GstRate {
   const GstRate({
@@ -44,14 +44,23 @@ class GstRate {
   /// Total GST percentage (CGST + SGST), e.g. 0, 5, 18.
   final num ratePercent;
   final bool inputTaxCreditAllowed;
+
+  /// A calendar date, stored as UTC midnight of that date.
   final DateTime effectiveFrom;
 }
 
-/// Resolves the GST rate for a class at a point in time.
+/// A clinic's GST rate history, and the rate in force for a class at a
+/// point in time. It sets the rate of documents issued from now on: an
+/// issued invoice or estimate keeps the rate on its own lines, so nothing
+/// recomputes it from here.
+///
+/// The table holds one row per class and effectiveFrom instant. Where the
+/// rows given hold several for one class and instant (a history an older
+/// build stacked), the one given later wins. Every screen and every bill
+/// reads the rate through a table, so the rate shown is the rate charged.
 class GstRateTable {
-  GstRateTable(Iterable<GstRate> rates)
-    : _rates = rates.toList()
-        ..sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
+  /// A table of [rates], given in any order.
+  GstRateTable(Iterable<GstRate> rates) : _rates = _normalized(rates);
 
   /// Defaults as of October 2026: exempt 0%, cosmetic 18% with ITC (the
   /// contested 5%-without-ITC reading is opt-in), goods 5%, standard 18%.
@@ -87,16 +96,73 @@ class GstRateTable {
 
   final List<GstRate> _rates;
 
-  GstRate rateFor(GstClass gstClass, {DateTime? at}) {
-    final when = at ?? DateTime.now();
+  /// The rows, one per class and effective date, by class then date.
+  List<GstRate> get rates => _rates;
+
+  /// The rate in force for [gstClass] at [at]: its row with the latest
+  /// effectiveFrom not after [at], or null when it has none.
+  GstRate? rateAt(GstClass gstClass, {required DateTime at}) {
     GstRate? best;
     for (final r in _rates) {
-      if (r.gstClass == gstClass && !r.effectiveFrom.isAfter(when)) best = r;
-    }
-    if (best == null) {
-      throw StateError('No GST rate configured for $gstClass at $when');
+      if (r.gstClass == gstClass && !r.effectiveFrom.isAfter(at)) best = r;
     }
     return best;
+  }
+
+  /// The rate in force for [gstClass] at [at] (now when omitted). Throws a
+  /// [StateError] when none is, so nothing is billed at a guessed rate.
+  GstRate rateFor(GstClass gstClass, {DateTime? at}) {
+    final when = at ?? DateTime.now();
+    return rateAt(gstClass, at: when) ??
+        (throw StateError('No GST rate configured for $gstClass at $when'));
+  }
+
+  /// This table with [rate] in force from its effectiveFrom. A row of its
+  /// class on that date is replaced, and rows of other dates are never
+  /// touched. When [rate] replaces a row and only restores the rate in force
+  /// just before that date (same percent and ITC), no row is kept for the
+  /// date, so changing a rate and changing it back on one day leaves the
+  /// history as it was. A rate for a date that had no row is always kept,
+  /// even when it repeats the rate in force: it still marks the date, so a
+  /// later change to an earlier date stops there.
+  GstRateTable withRate(GstRate rate) {
+    final kept = [
+      for (final r in _rates)
+        if (r.gstClass != rate.gstClass ||
+            !r.effectiveFrom.isAtSameMomentAs(rate.effectiveFrom))
+          r,
+    ];
+    if (kept.length < _rates.length) {
+      GstRate? before;
+      for (final r in kept) {
+        if (r.gstClass == rate.gstClass &&
+            r.effectiveFrom.isBefore(rate.effectiveFrom)) {
+          before = r;
+        }
+      }
+      if (before != null &&
+          before.ratePercent == rate.ratePercent &&
+          before.inputTaxCreditAllowed == rate.inputTaxCreditAllowed) {
+        return GstRateTable(kept);
+      }
+    }
+    return GstRateTable([...kept, rate]);
+  }
+
+  /// One row per class and instant, the later of [rates] winning, sorted by
+  /// class then date. The keys are unique, so the order does not depend on
+  /// the sort being stable (Dart's is not above 33 elements).
+  static List<GstRate> _normalized(Iterable<GstRate> rates) {
+    final byKey = <(int, int), GstRate>{};
+    for (final r in rates) {
+      byKey[(r.gstClass.index, r.effectiveFrom.microsecondsSinceEpoch)] = r;
+    }
+    final sorted = byKey.values.toList()
+      ..sort((a, b) {
+        final c = a.gstClass.index.compareTo(b.gstClass.index);
+        return c != 0 ? c : a.effectiveFrom.compareTo(b.effectiveFrom);
+      });
+    return List.unmodifiable(sorted);
   }
 }
 

@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/features/billing/billing_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,53 @@ void main() {
     expect(issued.grandTotal, const Money.rupees(15440));
     expect(issued.lines, hasLength(2));
     expect(env.location, '$base/invoice/${issued.id}');
+  });
+
+  testWidgets('a GST history an older build stacked on one day bills the '
+      'rate set last', (tester) async {
+    final u = billingNow.toUtc();
+    final day = DateTime.utc(u.year, u.month, u.day);
+    GstRate cosmetic(num percent, {required bool itc}) => GstRate(
+      gstClass: GstClass.cosmeticTaxable,
+      ratePercent: percent,
+      inputTaxCreditAllowed: itc,
+      effectiveFrom: day,
+    );
+    // 5% then 18% on one day, as the older page stored them.
+    await env.repos.clinics.setSetting(
+      testCtx,
+      SettingKeys.gstRates,
+      gstRatesToJson([
+        for (final r in GstRateTable.indiaDefaults().rates)
+          if (r.gstClass == GstClass.cosmeticTaxable) ...[
+            r,
+            cosmetic(5, itc: false),
+            cosmetic(18, itc: true),
+          ] else
+            r,
+      ]),
+    );
+    await seedTwoProcedures(env);
+    await env.pump(tester, '$base/invoice/new');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('invoice-grand-total')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settle(tester, frames: 2);
+    expect(find.text('₹15,440.00'), findsOneWidget);
+    expect(find.text('₹1,440.00'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('invoice-issue')));
+    await settle(tester, frames: 12);
+    final issued = (await env.repos.billing.invoicesForPatient(testPatientId))
+        .single;
+    expect(
+      issued.lines
+          .singleWhere((l) => l.gstClass == GstClass.cosmeticTaxable)
+          .taxRatePercent,
+      18,
+    );
   });
 
   testWidgets('deselecting the cosmetic line gives a bill of supply', (

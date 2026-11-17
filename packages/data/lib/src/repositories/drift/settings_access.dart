@@ -293,11 +293,10 @@ mixin SettingsAccess on DatabaseAccessor<AppDatabase>, AuditedWriter {
         return '$head${n.toString().padLeft(5, '0')}';
       });
 
-  /// Loads the clinic's GST rate history as a [GstRateTable], falling back to
-  /// India defaults when the clinic has none configured.
-  Future<GstRateTable> loadGstRateTable(String clinicId) async {
-    final json = await readSetting(clinicId, SettingKeys.gstRates);
-    if (json == null) return GstRateTable.indiaDefaults();
-    return GstRateTable(gstRatesFromJson(json));
-  }
+  /// Loads the clinic's GST rate history as every reader takes it
+  /// ([gstRateTableFromSetting]): India defaults for a class without rows.
+  Future<GstRateTable> loadGstRateTable(String clinicId) async =>
+      gstRateTableFromSetting(
+        await readSetting(clinicId, SettingKeys.gstRates),
+      );
 }

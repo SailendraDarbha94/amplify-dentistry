@@ -104,6 +104,11 @@ abstract final class MobileStrings {
       'still waiting are sent first while the phone is online; anything '
       'left is sent when an account of this clinic next signs in here.';
 
+  /// Under the date in the GST Add rate dialog when the class already has a
+  /// rate from that date: saving replaces it.
+  static String gstRateReplaces(String rate, String date) =>
+      'Replaces $rate from $date';
+
   /// Banner and account-page copy for rejected sync rows.
   static String changesNeedAttention(int count) =>
       count == 1 ? '1 change needs attention' : '$count changes need attention';

@@ -69,16 +69,23 @@ abstract class ClinicRepository {
   /// Writes a setting (audited as a settings change).
   Future<void> setSetting(ActorContext ctx, String key, String valueJson);
 
-  /// GST rate history as a table (India defaults when unset).
+  /// GST rate history as the table every screen and bill reads
+  /// (`gstRateTableFromSetting`): one row per class and effective date, and
+  /// the India defaults (as `createClinic` seeds them) for any class without
+  /// a row, such as every class of a clinic an older build created, on
+  /// every phone but the one that created it.
   Future<GstRateTable> loadGstRateTable(String clinicId);
 
-  /// GST rate history rows; the India defaults (as `createClinic` seeds
-  /// them) when unset, which a clinic created by an older build shows on
-  /// every phone but the one that created it.
+  /// The rows of [loadGstRateTable], by class then date.
   Future<List<GstRate>> loadGstRates(String clinicId);
 
-  /// Replaces the GST rate history.
-  Future<void> saveGstRates(ActorContext ctx, List<GstRate> rates);
+  /// Puts [rate] in force for its class from its effectiveFrom
+  /// (`GstRateTable.withRate`): the class's row on that date is replaced
+  /// and every other date is kept. Reads and writes in one transaction, so
+  /// it builds on the stored history, not on a screen's copy, and writes
+  /// nothing when the history would not change. Returns the new table.
+  /// Throws [ArgumentError] for an exempt health-care rate other than 0%.
+  Future<GstRateTable> setGstRate(ActorContext ctx, GstRate rate);
 
   /// Display notation; the clinic's own default notation when unset.
   Future<ToothNotation> loadNotation(String clinicId);

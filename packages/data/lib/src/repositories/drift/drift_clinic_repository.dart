@@ -223,14 +223,32 @@ class DriftClinicRepository extends DatabaseAccessor<AppDatabase>
       writeSetting(ctx, key, valueJson);
 
   @override
-  Future<List<GstRate>> loadGstRates(String clinicId) async {
-    final json = await readSetting(clinicId, SettingKeys.gstRates);
-    return json == null ? defaultGstRates() : gstRatesFromJson(json);
-  }
+  Future<List<GstRate>> loadGstRates(String clinicId) async =>
+      (await loadGstRateTable(clinicId)).rates;
 
   @override
-  Future<void> saveGstRates(ActorContext ctx, List<GstRate> rates) =>
-      writeSetting(ctx, SettingKeys.gstRates, gstRatesToJson(rates));
+  Future<GstRateTable> setGstRate(
+    ActorContext ctx,
+    GstRate rate,
+  ) => writeTransaction(() async {
+    if (rate.gstClass == GstClass.exemptHealthcare && rate.ratePercent != 0) {
+      throw ArgumentError.value(
+        rate.ratePercent,
+        'rate.ratePercent',
+        'exempt health care is 0%',
+      );
+    }
+    final stored = await readSetting(ctx.clinicId, SettingKeys.gstRates);
+    final next = gstRateTableFromSetting(stored).withRate(rate);
+    final json = gstRatesToJson(next.rates);
+    // Compare rows, not text: a pull stores the server's jsonb copy,
+    // whose keys come back in another order. A history an older build
+    // stacked, or saved with one class, differs in rows and is rewritten.
+    if (stored == null || json != gstRatesToJson(gstRatesFromJson(stored))) {
+      await writeSetting(ctx, SettingKeys.gstRates, json);
+    }
+    return next;
+  });
 
   @override
   Future<ToothNotation> loadNotation(String clinicId) async {
