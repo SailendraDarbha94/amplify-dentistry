@@ -71,6 +71,25 @@ Future<ClinicLinkState> waitForLink(ProviderContainer container) async {
   return state;
 }
 
+/// Links this phone's own clinic the way its owner does on the first
+/// sign-in: the link flow asks before it creates the clinic on the server
+/// ([LinkConflict.createOnServer]) and the owner says yes. Returns the state
+/// after the push.
+Future<ClinicLinkState> linkAsOwner(ProviderContainer container) async {
+  final asked = await runLink(container);
+  expect(asked.phase, LinkPhase.choosing, reason: asked.error);
+  expect(asked.conflict, LinkConflict.createOnServer);
+  await container.read(clinicLinkProvider.notifier).confirmCreate();
+  return waitForLink(container);
+}
+
+/// REST writes the phone sent, RPCs aside: a push, a link or a device
+/// registration.
+List<FakeCall> restWrites(FakeSupabase fake) => [
+  for (final c in fake.calls)
+    if (c.method == 'POST' && !c.path.startsWith('rpc/')) c,
+];
+
 /// A clinic with [id] (fixtures for the server side).
 Clinic remoteClinic(String id, {String name = 'Remote Dental'}) {
   final t = DateTime.utc(2026, 9, 1);

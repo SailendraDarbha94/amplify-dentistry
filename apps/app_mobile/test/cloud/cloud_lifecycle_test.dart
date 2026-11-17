@@ -79,7 +79,7 @@ void main() {
       final env = await openCloudEnv(fake);
       addTearDown(env.close);
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       final engine = env.container.read(syncEngineProvider);
       expect(engine, isA<SupabaseSyncEngine>());
       final info = (engine as SupabaseSyncEngine).deviceInfo;
@@ -104,7 +104,7 @@ void main() {
       );
       addTearDown(env.close);
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       final scheduler = env.container.read(syncSchedulerProvider)!;
       expect(scheduler.reachability, same(probe));
 

@@ -87,7 +87,7 @@ void main() {
     tester,
   ) async {
     await signIn(env.container, fake);
-    expect((await runLink(env.container)).phase, LinkPhase.linked);
+    expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
     await env.pumpApp(tester);
     await env.go(tester, '/settings/whatsapp');
     await settle(tester, frames: 10);
@@ -140,7 +140,7 @@ void main() {
       'displayPhone': '+919000000001',
     };
     await signIn(env.container, fake);
-    expect((await runLink(env.container)).phase, LinkPhase.linked);
+    expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
     await env.pumpApp(tester);
     await env.go(tester, '/settings/whatsapp');
     await settle(tester, frames: 10);

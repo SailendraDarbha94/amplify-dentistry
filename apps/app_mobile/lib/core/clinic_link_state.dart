@@ -42,6 +42,13 @@ enum LinkConflict {
   /// active member of it: keep it and sign out (it cannot be replaced from
   /// here), or join with an invite code.
   notAMember,
+
+  /// This phone holds a clinic never linked to the server, and the
+  /// signed-in account belongs to no clinic. Creating the clinic on the
+  /// server makes this account its owner member
+  /// ([ClinicLinkState.ownerName]) for good, so nothing is sent until the
+  /// account confirms; or it signs out.
+  createOnServer,
 }
 
 /// Link flow state for the sign-in and account pages.
@@ -54,6 +61,7 @@ class ClinicLinkState {
     this.hasLocalClinic = false,
     this.conflict = LinkConflict.none,
     this.localClinicName,
+    this.ownerName,
     this.link,
     this.error,
     this.pulledRows = 0,
@@ -73,6 +81,10 @@ class ClinicLinkState {
 
   /// Name of the clinic this phone holds, for the conflict copy.
   final String? localClinicName;
+
+  /// Display name of the member the signed-in account becomes when this
+  /// phone's clinic is created on the server ([LinkConflict.createOnServer]).
+  final String? ownerName;
 
   /// The recorded link, once [phase] is [LinkPhase.linked].
   final ClinicLink? link;
@@ -97,6 +109,7 @@ class ClinicLinkState {
     bool? hasLocalClinic,
     LinkConflict? conflict,
     String? localClinicName,
+    String? ownerName,
     ClinicLink? link,
     String? error,
     bool clearError = false,
@@ -107,6 +120,7 @@ class ClinicLinkState {
     hasLocalClinic: hasLocalClinic ?? this.hasLocalClinic,
     conflict: conflict ?? this.conflict,
     localClinicName: localClinicName ?? this.localClinicName,
+    ownerName: ownerName ?? this.ownerName,
     link: link ?? this.link,
     error: clearError ? null : (error ?? this.error),
     pulledRows: pulledRows ?? this.pulledRows,

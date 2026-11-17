@@ -1,7 +1,10 @@
 /// Links this device to a clinic on the server after sign-in, following the
 /// `RemoteClinicLinker` rules (packages/data/README.md, "Linking a device"):
 ///
-/// * local clinic, no remote membership -> push the local clinic;
+/// * local clinic, no remote membership -> ask before pushing the local
+///   clinic, which makes the signed-in account its owner member (or sign
+///   out); not asked right after onboarding while signed in, where the
+///   person signed in set the clinic up;
 /// * remote membership(s), empty device -> adopt (full pull, skip onboarding);
 /// * both present for the same clinic -> just record the link;
 /// * both present for different clinics -> ask: keep local (sign out) or
@@ -30,6 +33,7 @@ import 'session.dart' show listLocalClinics;
 export 'clinic_link_state.dart';
 
 part 'clinic_link_account.dart';
+part 'clinic_link_create.dart';
 
 /// Builds the linker; tests may swap it.
 typedef LinkerFactory = RemoteClinicLinker Function(
@@ -60,6 +64,14 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
   Future<void>? _inFlight;
   String? _inFlightUser;
 
+  /// The create-on-server question open for an account, and the account
+  /// that may create this phone's clinic on the server without being asked
+  /// ([confirmCreate], [afterOnboarding]). In memory only, and dropped when
+  /// the account signs out or changes: an app start or the next sign-in
+  /// asks again.
+  _CreateRequest? _asked;
+  _CreateRequest? _allowed;
+
   /// A link step may finish after the container is gone (a test ending, a
   /// sign-out mid-pull); writes after disposal are dropped.
   @override
@@ -72,6 +84,11 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
     ref.listen(cloudAuthProvider, (previous, next) {
       final was = previous?.isSignedIn ?? false;
       final otherUser = was && previous?.user?.id != next.user?.id;
+      if (!next.isSignedIn || otherUser) {
+        // Asked of, or answered by, an account that is gone.
+        _asked = null;
+        _allowed = null;
+      }
       if (next.isSignedIn && (!was || otherUser)) unawaited(run());
       if (!next.isSignedIn && was) {
         _generation++;
@@ -187,9 +204,22 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
       if (!_live(generation, user.id)) return;
       if (local.isNotEmpty) {
         final clinic = local.first;
-        final mine = memberships.where((m) => m.clinicId == clinic.id);
-        if (memberships.isEmpty || mine.isNotEmpty) {
-          await _pushLocal(client, linker, clinic.id, user);
+        if (memberships.isEmpty) {
+          await _createOrAsk(client, linker, clinic, user, generation);
+          return;
+        }
+        if (memberships.any((m) => m.clinicId == clinic.id)) {
+          // Already a member of this phone's clinic: the push only records
+          // the link.
+          final owner = await _localOwner(clinic.id);
+          await _pushLocal(
+            client,
+            linker,
+            clinic.id,
+            owner.id,
+            user,
+            generation,
+          );
           return;
         }
         state = state.copyWith(
@@ -223,26 +253,6 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
     } on Object catch (e, st) {
       if (_live(generation, user.id)) _fail('link check', e, st);
     }
-  }
-
-  Future<void> _pushLocal(
-    SupabaseClient client,
-    RemoteClinicLinker linker,
-    String clinicId,
-    AuthUser user,
-  ) async {
-    final members = await _clinics.members(clinicId, includeInactive: true);
-    final owner = members.where((m) => m.role == ClinicRole.ownerDentist);
-    final ownerId = owner.isNotEmpty
-        ? owner.first.id
-        : ref.read(appSessionProvider).memberId;
-    if (ownerId == null) throw StateError('no owner member on this device');
-    final link = await linker.pushLocalClinic(
-      localClinicId: clinicId,
-      ownerMemberId: ownerId,
-      userId: user.id,
-    );
-    await _finishLinked(client, link, user);
   }
 
   /// Second device: records [membership], pulls everything and activates the
@@ -304,9 +314,33 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
     state = const ClinicLinkState();
   }
 
-  /// Called when onboarding has created a clinic while signed in.
+  /// The yes to [LinkConflict.createOnServer]: this phone's clinic is
+  /// created on the server with the signed-in account as the owner member
+  /// the question named. Does nothing unless that question is open for the
+  /// signed-in account.
+  Future<void> confirmCreate() async {
+    final asked = _asked;
+    if (asked == null ||
+        asked.userId != _user?.id ||
+        state.phase != LinkPhase.choosing ||
+        state.conflict != LinkConflict.createOnServer) {
+      return;
+    }
+    _allowed = asked;
+    await _runAfterInFlight();
+  }
+
+  /// Called when onboarding has created a clinic while signed in. The
+  /// account signed in set the clinic up and named its owner, so the clinic
+  /// is created on the server without asking.
   Future<void> afterOnboarding() async {
-    if (_user != null) await run();
+    final user = _user;
+    if (user == null) return;
+    final clinicId = ref.read(appSessionProvider).clinicId;
+    if (clinicId != null) {
+      _allowed = (userId: user.id, clinicId: clinicId, ownerId: null);
+    }
+    await _runAfterInFlight();
   }
 
   Future<void> _finishLinked(
@@ -321,6 +355,8 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
     }
     unawaited(ref.read(continueOfflineProvider.notifier).clear());
     ref.read(createClinicChoiceProvider.notifier).reset();
+    _asked = null;
+    _allowed = null;
     state = state.copyWith(
       phase: LinkPhase.linked,
       link: link,

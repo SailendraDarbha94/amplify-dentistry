@@ -21,7 +21,7 @@ void main() {
     fake = FakeSupabase();
     env = await openCloudEnv(fake, withPatient: true);
     await signIn(env.container, fake);
-    final linked = await runLink(env.container);
+    final linked = await linkAsOwner(env.container);
     expect(linked.phase, LinkPhase.linked, reason: linked.error);
     await env.container.read(signOutProvider)();
     // A change made while nobody is signed in waits for the next account,

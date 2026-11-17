@@ -10,11 +10,15 @@ import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'create_on_server_view.dart';
+
 /// What the sign-in page shows once signed in: the link check running, the
 /// first pull running, a chooser when the user belongs to several clinics
-/// or the device holds a different clinic, the failure with a retry, or the
-/// explicit choice of a user with no clinic anywhere: create a new clinic
-/// or join one with an invite code (never a silent duplicate clinic).
+/// or the device holds a different clinic, the question before this phone's
+/// clinic is created on the server under the signed-in account, the failure
+/// with a retry, or the explicit choice of a user with no clinic anywhere:
+/// create a new clinic or join one with an invite code (never a silent
+/// duplicate clinic).
 class LinkProgressView extends ConsumerWidget {
   /// Creates the view. [onCreateClinic] leaves for onboarding (also the
   /// "continue offline" way out of a failed check).
@@ -89,6 +93,8 @@ class LinkProgressView extends ConsumerWidget {
         );
       case LinkPhase.choosing when link.conflict == LinkConflict.notAMember:
         return _NotAMember(link: link, user: user);
+      case LinkPhase.choosing when link.conflict == LinkConflict.createOnServer:
+        return CreateOnServerView(link: link, account: user?.label);
       case LinkPhase.choosing:
         return ListView(
           padding: AppSpacing.screenPadding,

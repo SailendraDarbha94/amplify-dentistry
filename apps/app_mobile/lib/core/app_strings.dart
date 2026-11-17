@@ -98,6 +98,40 @@ abstract final class MobileStrings {
   static const String keepClinicAndSignOut =
       "Keep this phone's clinic and sign out";
 
+  /// Subtitle of the card that asks before this phone's clinic is created
+  /// on the server.
+  static const String onlyOnThisPhone = 'Only on this phone so far';
+
+  /// Asked before this phone's never-linked clinic is created on the
+  /// server, which makes the signed-in account its owner member.
+  static String createOnServerQuestion(
+    String? clinic,
+    String? account,
+    String? owner,
+  ) =>
+      'Create ${clinic ?? "this phone's clinic"} on the server with '
+      '${account ?? 'this account'} as ${owner ?? 'its owner'}?';
+
+  /// What the answer to [createOnServerQuestion] decides.
+  static String createOnServerBody(String? owner) {
+    final who = owner ?? "the clinic's owner";
+    return "This account becomes the clinic's owner, and the app cannot hand "
+        'the clinic to another account later; only the owner invites or '
+        'unlinks members. Not $who? Sign out, let $who sign in here first, '
+        'then ask for an invite code. Nothing on this phone is lost either '
+        'way.';
+  }
+
+  /// Yes to [createOnServerQuestion].
+  static String createOnServerConfirm(String? owner) =>
+      owner == null ? 'Create it on the server' : 'Create it as $owner';
+
+  /// No to [createOnServerQuestion].
+  static const String signOutInstead = 'Sign out instead';
+
+  /// Account page action while [createOnServerQuestion] waits for an answer.
+  static const String createOnServerAction = 'Create on the server or sign out';
+
   /// Sign-out confirmation on the account page.
   static const String signOutMessage =
       'Patient records stay on this phone and keep working offline. Changes '

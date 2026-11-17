@@ -222,11 +222,13 @@ class _LinkCard extends ConsumerWidget {
             FilledButton.tonal(
               key: const ValueKey('account-resolve-link'),
               onPressed: () => context.push(signInLocation),
-              child: Text(
-                link.conflict == LinkConflict.notAMember
-                    ? MobileStrings.notAMemberAction
-                    : 'Choose a clinic',
-              ),
+              child: Text(switch (link.conflict) {
+                LinkConflict.notAMember => MobileStrings.notAMemberAction,
+                LinkConflict.createOnServer =>
+                  MobileStrings.createOnServerAction,
+                LinkConflict.none ||
+                LinkConflict.localNotLinked => 'Choose a clinic',
+              }),
             ),
           if (link.phase == LinkPhase.failed ||
               link.phase == LinkPhase.idle ||
