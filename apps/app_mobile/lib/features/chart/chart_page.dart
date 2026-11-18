@@ -133,7 +133,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
       if (planId != null && p.status != ProcedureStatus.inProgress) {
         await ref
             .read(planServiceProvider)
-            .ensureEstimateBeforeTreatment(planId);
+            .ensureEstimateBeforeTreatment(planId, at: now);
       }
       // Consent precedes treatment: checked before the radiograph guard.
       final consents = await ref

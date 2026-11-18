@@ -104,15 +104,29 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
     final frozen = e.isFrozen;
     final now = ref.watch(clockProvider)();
     final latest = latestEstimate(estimates);
+    // GST the clinic would charge today beyond what the latest estimate
+    // carried (it registered since, or a rate rose): the gate in
+    // PlanService.estimateGap uses the same rule.
+    final gstRise = latest == null || rates == null || clinic == null
+        ? const Money.zero()
+        : gstRiseSinceEstimate(
+            latest,
+            rates,
+            clinicGstRegistered: clinic!.isGstRegistered,
+            at: now,
+          );
+    final gstNote = gstRise.isZero
+        ? null
+        : PlanStrings.gstRoseSince(latest!.version, AppFormat.money(gstRise));
     final String? integrityNote = e.plan.isAccepted
         ? (snapshotIntact(e.plan, e.lines) == false
               ? PlanStrings.snapshotMismatch
-              : null)
+              : gstNote)
         : (latest != null &&
                   estimateMatchesPlan(latest, e.plan, e.lines) == false
               ? 'Plan changed since estimate v${latest.version}. Issue a new '
                     'estimate before accepting.'
-              : null);
+              : gstNote);
     return Scaffold(
       appBar: AppBar(
         title: Text('${e.plan.title}  v${e.plan.version}'),

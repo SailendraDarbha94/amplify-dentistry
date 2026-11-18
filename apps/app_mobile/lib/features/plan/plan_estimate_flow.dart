@@ -20,20 +20,26 @@ const String estimateLinkPendingCopy =
     'placeholder link, so share the PDF itself.';
 
 /// Issues the next estimate version for [editor]'s plan, asking for a
-/// justification from version 2 on. Returns null when cancelled or refused.
+/// justification from version 2 on (prefilled with the reason when GST rose
+/// since the latest one). Returns null when cancelled or refused.
 Future<Estimate?> runEstimateFlow(
   BuildContext context,
   WidgetRef ref, {
   required PlanEditor editor,
 }) async {
   final service = ref.read(planServiceProvider);
+  final now = ref.read(clockProvider)();
   final version = await service.nextEstimateVersion(editor.plan.id);
+  final suggested = version > 1
+      ? await service.suggestedRevisionReason(editor.plan.id, at: now)
+      : null;
   String? justification;
   if (!context.mounted) return null;
   if (version > 1) {
     justification = await EstimateJustificationSheet.show(
       context,
       version: version,
+      initialText: suggested,
     );
     if (justification == null) return null;
     if (justification.trim().isEmpty) {
@@ -51,7 +57,7 @@ Future<Estimate?> runEstimateFlow(
     final estimate = await service.issueEstimate(
       editor.plan.id,
       justification: justification,
-      now: ref.read(clockProvider)(),
+      now: now,
     );
     ref.invalidate(planEstimatesProvider(editor.plan.id));
     return estimate;

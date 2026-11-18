@@ -16,11 +16,16 @@ class PlanService {
     required this.plans,
     required this.chart,
     required this.catalog,
+    required this.clinics,
     required this.ctx,
   });
 
   /// Plan and estimate repository.
   final TreatmentPlanRepository plans;
+
+  /// The clinic and its GST rates, to tell when an estimate understates
+  /// today's GST.
+  final ClinicRepository clinics;
 
   /// Procedures on the chart.
   final ChartRepository chart;
@@ -173,11 +178,15 @@ class PlanService {
   /// patient's refusal of a written estimate is recorded (on the plan, or
   /// given as [estimateDeclinedReason] for this acceptance). When the latest
   /// estimate carries a plan snapshot hash and [lines] differ from it, the
-  /// plan changed since the patient saw the estimate.
+  /// plan changed since the patient saw the estimate. When the clinic would
+  /// now charge more GST than the latest estimate carried (it has since
+  /// registered for GST, or a rate rose), the estimate understates what the
+  /// patient will pay ([gstRiseSinceEstimate] at [at], now when omitted).
   Future<String?> estimateGap(
     TreatmentPlan plan,
     Iterable<TreatmentPlanLine> lines, {
     String? estimateDeclinedReason,
+    DateTime? at,
   }) async {
     final declined = (estimateDeclinedReason ?? plan.estimateDeclinedReason)
         ?.trim();
@@ -190,16 +199,53 @@ class PlanService {
     if (estimateMatchesPlan(latest, plan, lines) == false) {
       return PlanStrings.planChangedSinceEstimate;
     }
+    if (!(await _gstRise(latest, at)).isZero) {
+      return PlanStrings.gstRoseSinceEstimate;
+    }
     return null;
   }
 
+  /// The GST the clinic would charge today on [estimate] beyond what it
+  /// carried (zero when nothing rose or the clinic row is missing).
+  Future<Money> _gstRise(Estimate estimate, DateTime? at) async {
+    final clinic = await clinics.getClinic(estimate.clinicId);
+    if (clinic == null) return const Money.zero();
+    return gstRiseSinceEstimate(
+      estimate,
+      await clinics.loadGstRateTable(estimate.clinicId),
+      clinicGstRegistered: clinic.isGstRegistered,
+      at: (at ?? DateTime.now()).toUtc(),
+    );
+  }
+
+  /// The reason to suggest for the next estimate version of [planId] when
+  /// the latest one understates today's GST: the clinic registered for GST
+  /// (the latest estimate carried none and the clinic now has a GSTIN), or a
+  /// rate rose. Null when GST did not rise.
+  Future<String?> suggestedRevisionReason(String planId, {DateTime? at}) async {
+    final latest = latestEstimate(await plans.estimatesForPlan(planId));
+    if (latest == null || (await _gstRise(latest, at)).isZero) return null;
+    final clinic = await clinics.getClinic(latest.clinicId);
+    return !estimateShowsGst(latest) && (clinic?.isGstRegistered ?? false)
+        ? PlanStrings.gstRegisteredReason
+        : PlanStrings.gstRateRoseReason;
+  }
+
   /// Throws [StateError] when treatment on [planId] may not start yet: no
-  /// estimate was issued and no refusal recorded (see [estimateGap]). Call
-  /// before moving a plan line's procedure to in progress.
-  Future<void> ensureEstimateBeforeTreatment(String planId) async {
+  /// estimate was issued and no refusal recorded, or the latest estimate no
+  /// longer describes the plan or its GST (see [estimateGap]). Call before
+  /// moving a plan line's procedure to in progress.
+  Future<void> ensureEstimateBeforeTreatment(
+    String planId, {
+    DateTime? at,
+  }) async {
     final plan = await plans.getPlan(planId);
     if (plan == null) return;
-    final gap = await estimateGap(plan, await plans.linesForPlan(planId));
+    final gap = await estimateGap(
+      plan,
+      await plans.linesForPlan(planId),
+      at: at,
+    );
     if (gap != null) throw StateError(gap);
   }
 
@@ -235,9 +281,9 @@ class PlanService {
 
   /// Records acceptance with the signer and signature, freezes the lines
   /// (snapshot hash) and moves every default line's procedure to
-  /// `accepted`. Requires an issued estimate that still matches the lines,
-  /// unless [estimateDeclinedReason] records that the patient declined a
-  /// written one. A minor cannot accept for themselves; an unknown age blocks.
+  /// `accepted`. Requires an issued estimate that still matches the lines
+  /// and today's GST, unless [estimateDeclinedReason] records that the
+  /// patient declined a written one. A minor cannot accept for themselves; an unknown age blocks.
   Future<TreatmentPlan> accept(
     PlanEditor editor, {
     required Patient patient,
@@ -265,6 +311,7 @@ class PlanService {
       editor.plan,
       editor.lines,
       estimateDeclinedReason: estimateDeclinedReason,
+      at: t,
     );
     if (gap != null) throw StateError(gap);
     final plan = await plans.acceptPlan(

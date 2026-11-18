@@ -20,6 +20,7 @@ void main() {
       plans: env.repos.treatmentPlans,
       chart: env.repos.chart,
       catalog: env.repos.catalog,
+      clinics: env.repos.clinics,
       ctx: testCtx,
     );
   });
