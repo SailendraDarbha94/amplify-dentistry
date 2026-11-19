@@ -42,7 +42,8 @@ void main() {
       remoteStaff(receptionistId, testClinicId),
     );
     await signIn(env.container, fake);
-    final linked = await runLink(env.container);
+    // The owner confirms creating the never-linked clinic on the server.
+    final linked = await linkAsOwner(env.container);
     expect(linked.phase, LinkPhase.linked, reason: linked.error);
     await env.container.read(syncNowProvider)();
     expect(await env.repos.outbox.pendingCount(testClinicId), 0);
