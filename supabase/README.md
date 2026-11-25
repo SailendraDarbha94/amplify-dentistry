@@ -99,7 +99,8 @@ the contract: `packages/data/test/schema_parity_test.dart` parses these migratio
 Extra columns not in the Dart entities: `clinics.region` (default `'in'`, for later UK/EU/GCC pinning),
 `clinics.created_by` (inserting auth user; gates owner bootstrap), `clinic_members.user_id` (link to `auth.users`,
 drives RLS), `drugs.clinic_id` (nullable; the Dart `Drug` entity does not carry it yet), `profiles` (one row per auth
-user), `gst_rates` (per-clinic GST rate history per `GstClass`, required by CLAUDE.md), and `audit_events.created_at`.
+user), `gst_rates` (per-clinic GST rate history per `GstClass`, for reporting; nothing writes it yet, since the
+history syncs as the `gst.rates` settings row), and `audit_events.created_at`.
 Data-layer columns the entities lack but the Drift tables have: `treatment_plan_lines.removed_at`,
 `perio_exams.bpe_furcation`, and the `settings` table.
 

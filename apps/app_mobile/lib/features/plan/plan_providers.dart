@@ -81,14 +81,6 @@ final Provider<Map<String, CatalogItem>> catalogByIdProvider =
       return {for (final i in items) i.id: i};
     });
 
-/// GST rate table of the current clinic.
-final FutureProvider<GstRateTable> gstRateTableProvider =
-    FutureProvider<GstRateTable>((ref) {
-      final clinicId = ref.watch(currentClinicIdProvider);
-      if (clinicId == null) return Future.value(GstRateTable.indiaDefaults());
-      return ref.watch(clinicRepositoryProvider).loadGstRateTable(clinicId);
-    });
-
 /// The plan service bound to the current actor.
 final Provider<PlanService> planServiceProvider = Provider<PlanService>(
   (ref) => PlanService(

@@ -99,39 +99,10 @@ Drug drugFromSeed(DrugSeed seed) => Drug(
   pediatricCaution: seed.pediatricCaution,
 );
 
-/// Default Indian GST rate history written for every new clinic. Matches
-/// `GstRateTable.indiaDefaults()` in `ampdent_core`, which does not expose
-/// its rows: exempt healthcare 0%, cosmetic 18% with ITC, goods 5% from
-/// 22 Sep 2025, standard 18%.
-List<GstRate> defaultGstRates() {
-  final epoch = DateTime.utc(2017, 7, 1);
-  return [
-    GstRate(
-      gstClass: GstClass.exemptHealthcare,
-      ratePercent: 0,
-      inputTaxCreditAllowed: false,
-      effectiveFrom: epoch,
-    ),
-    GstRate(
-      gstClass: GstClass.cosmeticTaxable,
-      ratePercent: 18,
-      inputTaxCreditAllowed: true,
-      effectiveFrom: epoch,
-    ),
-    GstRate(
-      gstClass: GstClass.goods,
-      ratePercent: 5,
-      inputTaxCreditAllowed: true,
-      effectiveFrom: DateTime.utc(2025, 9, 22),
-    ),
-    GstRate(
-      gstClass: GstClass.standardTaxable,
-      ratePercent: 18,
-      inputTaxCreditAllowed: true,
-      effectiveFrom: epoch,
-    ),
-  ];
-}
+/// Default Indian GST rate history written for every new clinic: the rows
+/// of `GstRateTable.indiaDefaults()` (exempt healthcare 0%, cosmetic 18%
+/// with ITC, goods 5% from 22 Sep 2025, standard 18%), in class order.
+List<GstRate> defaultGstRates() => [...GstRateTable.indiaDefaults().rates];
 
 /// Writes seed data. Global seeds are system writes (no actor, no audit, no
 /// outbox: every device derives identical rows). Clinic defaults are written

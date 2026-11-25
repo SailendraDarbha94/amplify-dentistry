@@ -58,10 +58,41 @@ GstRate gstRateFromJson(Map<String, Object?> json) => GstRate(
 String gstRatesToJson(Iterable<GstRate> rates) =>
     jsonEncode(rates.map(gstRateToJson).toList());
 
-/// Decodes a rate history from JSON text.
+/// Decodes a rate history from JSON text, rows as stored.
 List<GstRate> gstRatesFromJson(String json) => (jsonDecode(json) as List)
     .map((e) => gstRateFromJson((e as Map).cast<String, Object?>()))
     .toList();
+
+/// The rate table a `gst.rates` setting holds, as every reader takes it
+/// (the GST settings page, the plan builder, invoices and estimates): one
+/// row per class and effective date, plus the India defaults for any class
+/// without a row. That covers an unset or empty setting and a history an
+/// older build saved with a single class.
+///
+/// The stored rows go through the sort an older build's billing applied
+/// (by date, with Dart's sort, which is not stable above 33 elements) before
+/// the later row of a date wins, so a history an older build stacked keeps
+/// the rate billing already charged. Once saved, a history has one row per
+/// class and date and the sort changes nothing.
+///
+/// The one deliberate change to what a stored history is charged: an
+/// exempt health-care row above 0%, which an older build let a clinic
+/// save, is ignored. Tax is never charged on an exempt supply, and the
+/// documents already label those lines exempt.
+GstRateTable gstRateTableFromSetting(String? json) {
+  final stored = json == null ? <GstRate>[] : gstRatesFromJson(json);
+  stored.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
+  final table = GstRateTable([
+    for (final r in GstRateTable(stored).rates)
+      if (r.gstClass != GstClass.exemptHealthcare || r.ratePercent == 0) r,
+  ]);
+  final present = {for (final r in table.rates) r.gstClass};
+  final missing = [
+    for (final r in GstRateTable.indiaDefaults().rates)
+      if (!present.contains(r.gstClass)) r,
+  ];
+  return missing.isEmpty ? table : GstRateTable([...table.rates, ...missing]);
+}
 
 /// Encodes a counter value.
 String counterToJson(int value) => jsonEncode({'value': value});

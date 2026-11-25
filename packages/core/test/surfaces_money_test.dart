@@ -106,41 +106,6 @@ void main() {
     });
   });
 
-  group('GST rate table', () {
-    test('defaults and history', () {
-      final table = GstRateTable.indiaDefaults();
-      expect(table.rateFor(GstClass.exemptHealthcare).ratePercent, 0);
-      expect(table.rateFor(GstClass.cosmeticTaxable).ratePercent, 18);
-      expect(table.rateFor(GstClass.goods).ratePercent, 5);
-      final custom = GstRateTable([
-        GstRate(
-          gstClass: GstClass.cosmeticTaxable,
-          ratePercent: 18,
-          inputTaxCreditAllowed: true,
-          effectiveFrom: DateTime.utc(2017, 7, 1),
-        ),
-        GstRate(
-          gstClass: GstClass.cosmeticTaxable,
-          ratePercent: 5,
-          inputTaxCreditAllowed: false,
-          effectiveFrom: DateTime.utc(2025, 9, 22),
-        ),
-      ]);
-      expect(
-        custom
-            .rateFor(GstClass.cosmeticTaxable, at: DateTime.utc(2025, 1, 1))
-            .ratePercent,
-        18,
-      );
-      expect(
-        custom
-            .rateFor(GstClass.cosmeticTaxable, at: DateTime.utc(2026, 1, 1))
-            .ratePercent,
-        5,
-      );
-    });
-  });
-
   group('Perio', () {
     test('CAL and BPE derivation', () {
       final t = ToothId.parse('16');

@@ -1,5 +1,4 @@
 import 'package:ampdent_core/ampdent_core.dart';
-import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
@@ -7,45 +6,10 @@ import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Live GST rate history of the current clinic. Unset means the defaults
-/// `createClinic` seeds: a clinic created by an older build kept them on
-/// the creating phone only, and an edit made from an empty history on
-/// another phone would replace them with that single rate.
-final StreamProvider<List<GstRate>> gstRatesProvider =
-    StreamProvider<List<GstRate>>((ref) {
-      final clinicId = ref.watch(currentClinicIdProvider);
-      if (clinicId == null) return Stream.value(const []);
-      return ref
-          .watch(clinicRepositoryProvider)
-          .watchSetting(clinicId, SettingKeys.gstRates)
-          .map(
-            (json) => json == null ? defaultGstRates() : gstRatesFromJson(json),
-          );
-    });
-
-/// The rate in force for [gstClass] at [asOf] (latest effectiveFrom <= asOf).
-GstRate? currentGstRate(
-  Iterable<GstRate> rates,
-  GstClass gstClass,
-  DateTime asOf,
-) {
-  GstRate? best;
-  for (final r in rates) {
-    if (r.gstClass != gstClass || r.effectiveFrom.isAfter(asOf)) continue;
-    if (best == null || r.effectiveFrom.isAfter(best.effectiveFrom)) best = r;
-  }
-  return best;
-}
-
-/// Returns [rates] plus [rate], sorted by class then effective date.
-List<GstRate> withGstRate(Iterable<GstRate> rates, GstRate rate) {
-  final out = [...rates, rate]
-    ..sort((a, b) {
-      final c = a.gstClass.index.compareTo(b.gstClass.index);
-      return c != 0 ? c : a.effectiveFrom.compareTo(b.effectiveFrom);
-    });
-  return out;
-}
+/// `18%  ·  ITC` or `5%  ·  no ITC`, as the history lists a rate.
+String gstRateLabel(GstRate rate) =>
+    '${AppFormat.percent(rate.ratePercent)}'
+    '${rate.inputTaxCreditAllowed ? '  ·  ITC' : '  ·  no ITC'}';
 
 /// Cosmetic dentistry options: 18% with input tax credit, or the 5% without
 /// ITC reading effective 22 Sep 2025 (clinic's call; see
@@ -78,22 +42,24 @@ enum CosmeticGstOption {
   }
 }
 
-/// GST rate table with history and the cosmetic 18/5 toggle.
+/// GST rate table with history and the cosmetic 18/5 toggle. It shows the
+/// shared [gstRateTableProvider], the table invoices and estimates are
+/// charged from, and writes through `ClinicRepository.setGstRate`: a rate
+/// set for a date replaces its class's row on that date.
 class GstRatesPage extends ConsumerWidget {
   /// Creates the page.
   const GstRatesPage({super.key});
 
-  Future<void> _append(WidgetRef ref, GstRate rate) async {
-    final rates = ref.read(gstRatesProvider).value ?? const <GstRate>[];
+  Future<void> _set(WidgetRef ref, GstRate rate) async {
     await ref
         .read(clinicRepositoryProvider)
-        .saveGstRates(ref.read(actorContextProvider), withGstRate(rates, rate));
+        .setGstRate(ref.read(actorContextProvider), rate);
   }
 
-  Future<void> _setCosmetic(WidgetRef ref, CosmeticGstOption option) async {
+  Future<void> _setCosmetic(WidgetRef ref, CosmeticGstOption option) {
     final now = ref.read(clockProvider)().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
-    await _append(
+    return _set(
       ref,
       GstRate(
         gstClass: GstClass.cosmeticTaxable,
@@ -108,19 +74,49 @@ class GstRatesPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     GstClass gstClass,
+    List<GstRate> history,
   ) async {
     final rate = await showDialog<GstRate>(
       context: context,
-      builder: (_) =>
-          _AddRateDialog(gstClass: gstClass, now: ref.read(clockProvider)()),
+      builder: (_) => _AddRateDialog(
+        gstClass: gstClass,
+        history: history,
+        now: ref.read(clockProvider)(),
+      ),
     );
-    if (rate != null) await _append(ref, rate);
+    if (rate != null) await _set(ref, rate);
+  }
+
+  Widget _card(
+    BuildContext context,
+    WidgetRef ref,
+    GstRateTable table,
+    GstClass cls,
+    DateTime now,
+  ) {
+    final history = [
+      for (final r in table.rates)
+        if (r.gstClass == cls) r,
+    ];
+    return _RateCard(
+      gstClass: cls,
+      rates: history,
+      current: table.rateAt(cls, at: now),
+      // Exempt health care is 0% by law (Notification 12/2017 entry 74): a
+      // line that is taxable belongs in another class, not at another rate.
+      onAdd: cls == GstClass.exemptHealthcare
+          ? null
+          : () => _addRate(context, ref, cls, history),
+      onCosmetic: cls == GstClass.cosmeticTaxable
+          ? (o) => _setCosmetic(ref, o)
+          : null,
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.strings;
-    final rates = ref.watch(gstRatesProvider);
+    final rates = ref.watch(gstRateTableProvider);
     final clinic = ref.watch(currentClinicProvider).value;
     final now = ref.watch(clockProvider)();
     return Scaffold(
@@ -128,7 +124,7 @@ class GstRatesPage extends ConsumerWidget {
       body: rates.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(message: e.toString()),
-        data: (list) => ListView(
+        data: (table) => ListView(
           padding: AppSpacing.screenPadding,
           children: [
             if (clinic != null && !clinic.isGstRegistered)
@@ -144,15 +140,7 @@ class GstRatesPage extends ConsumerWidget {
               ),
             for (final cls in GstClass.values) ...[
               const SizedBox(height: AppSpacing.md),
-              _RateCard(
-                gstClass: cls,
-                rates: list.where((r) => r.gstClass == cls).toList(),
-                current: currentGstRate(list, cls, now),
-                onAdd: () => _addRate(context, ref, cls),
-                onCosmetic: cls == GstClass.cosmeticTaxable
-                    ? (o) => _setCosmetic(ref, o)
-                    : null,
-              ),
+              _card(context, ref, table, cls, now),
             ],
           ],
         ),
@@ -166,14 +154,14 @@ class _RateCard extends StatelessWidget {
     required this.gstClass,
     required this.rates,
     required this.current,
-    required this.onAdd,
+    this.onAdd,
     this.onCosmetic,
   });
 
   final GstClass gstClass;
   final List<GstRate> rates;
   final GstRate? current;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final ValueChanged<CosmeticGstOption>? onCosmetic;
 
   @override
@@ -233,21 +221,19 @@ class _RateCard extends StatelessWidget {
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
-                  Text(
-                    '${AppFormat.percent(r.ratePercent)}'
-                    '${r.inputTaxCreditAllowed ? '  ·  ITC' : '  ·  no ITC'}',
-                    style: theme.textTheme.bodyMedium,
-                  ),
+                  Text(gstRateLabel(r), style: theme.textTheme.bodyMedium),
                 ],
               ),
             ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
-            key: ValueKey('gst-add-${gstClass.name}'),
-            onPressed: onAdd,
-            icon: const Icon(Icons.add),
-            label: const Text('Add rate from a date'),
-          ),
+          if (onAdd != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              key: ValueKey('gst-add-${gstClass.name}'),
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('Add rate from a date'),
+            ),
+          ],
         ],
       ),
     );
@@ -255,9 +241,16 @@ class _RateCard extends StatelessWidget {
 }
 
 class _AddRateDialog extends StatefulWidget {
-  const _AddRateDialog({required this.gstClass, required this.now});
+  const _AddRateDialog({
+    required this.gstClass,
+    required this.history,
+    required this.now,
+  });
 
   final GstClass gstClass;
+
+  /// The class's rows, to say which one the picked date replaces.
+  final List<GstRate> history;
   final DateTime now;
 
   @override
@@ -273,6 +266,18 @@ class _AddRateDialogState extends State<_AddRateDialog> {
     widget.now.day,
   );
   String? _error;
+
+  /// The picked day as stored: UTC midnight of that date.
+  DateTime get _effectiveFrom =>
+      DateTime.utc(_from.year, _from.month, _from.day);
+
+  /// The class's row on the picked date, which saving replaces.
+  GstRate? get _replaced {
+    for (final r in widget.history) {
+      if (r.effectiveFrom.isAtSameMomentAs(_effectiveFrom)) return r;
+    }
+    return null;
+  }
 
   @override
   void dispose() {
@@ -291,7 +296,7 @@ class _AddRateDialogState extends State<_AddRateDialog> {
         gstClass: widget.gstClass,
         ratePercent: n,
         inputTaxCreditAllowed: _itc,
-        effectiveFrom: DateTime.utc(_from.year, _from.month, _from.day),
+        effectiveFrom: _effectiveFrom,
       ),
     );
   }
@@ -299,6 +304,7 @@ class _AddRateDialogState extends State<_AddRateDialog> {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    final replaced = _replaced;
     return AlertDialog(
       title: Text(widget.gstClass.description),
       content: Column(
@@ -335,6 +341,15 @@ class _AddRateDialogState extends State<_AddRateDialog> {
               if (picked != null) setState(() => _from = picked);
             },
           ),
+          if (replaced != null)
+            Text(
+              MobileStrings.gstRateReplaces(
+                gstRateLabel(replaced),
+                AppFormat.date(replaced.effectiveFrom),
+              ),
+              key: const ValueKey('gst-rate-replaces'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
         ],
       ),
       actions: [

@@ -1,5 +1,4 @@
 import 'package:ampdent_core/ampdent_core.dart';
-import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -74,25 +73,6 @@ final FutureProvider<Map<String, CatalogItem>> catalogByIdProvider =
         }
       }
       return items;
-    });
-
-/// The clinic's GST rate table, live from settings; India defaults until a
-/// clinic has saved its own.
-final StreamProvider<GstRateTable> gstRateTableProvider =
-    StreamProvider<GstRateTable>((ref) {
-      final clinicId = ref.watch(currentClinicIdProvider);
-      if (clinicId == null) return Stream.value(GstRateTable.indiaDefaults());
-      return ref
-          .watch(clinicRepositoryProvider)
-          .watchSetting(clinicId, SettingKeys.gstRates)
-          .map((json) {
-            final rates = json == null
-                ? const <GstRate>[]
-                : gstRatesFromJson(json);
-            return rates.isEmpty
-                ? GstRateTable.indiaDefaults()
-                : GstRateTable(rates);
-          });
     });
 
 /// Billable units of a patient (completed procedures and reached stages of

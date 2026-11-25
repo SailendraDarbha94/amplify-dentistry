@@ -1,6 +1,7 @@
 /// App-wide providers: database, repositories, actor context, current clinic
-/// and member, messaging, fonts and notation. Features import this file and
-/// never edit it; everything here is overridable in tests.
+/// and member, messaging, fonts, notation and the GST rate table. Features
+/// import this file and never edit it; everything here is overridable in
+/// tests.
 library;
 
 import 'dart:io';
@@ -244,6 +245,25 @@ final StreamProvider<ToothNotation> notationSettingProvider =
 final Provider<ToothNotation> notationProvider = Provider<ToothNotation>(
   (ref) => ref.watch(notationSettingProvider).value ?? ToothNotation.fdi,
 );
+
+/// The clinic's GST rate table, live from the `gst.rates` setting through
+/// `gstRateTableFromSetting`. The GST settings page, the plan builder and
+/// the new-invoice page all watch this one table, so the rate a screen
+/// shows is the rate billing charges. Watch it in build: a provider nobody
+/// listens to is paused and can be stale, so writes go through
+/// `ClinicRepository.setGstRate`, which reads the stored history itself.
+final StreamProvider<GstRateTable> gstRateTableProvider =
+    StreamProvider<GstRateTable>((ref) {
+      final clinicId = ref.watch(currentClinicIdProvider);
+      if (clinicId == null) return Stream.value(GstRateTable.indiaDefaults());
+      return ref
+          .watch(clinicRepositoryProvider)
+          .watchSetting(clinicId, SettingKeys.gstRates)
+          // The settings table also holds counters bumped by every new
+          // number; decode only when the rates themselves change.
+          .distinct()
+          .map(gstRateTableFromSetting);
+    });
 
 /// `DateTime.now()` behind a provider so tests can pin the clock.
 final Provider<DateTime Function()> clockProvider =

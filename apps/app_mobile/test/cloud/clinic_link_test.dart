@@ -242,7 +242,7 @@ void main() {
         deviceId: creatorDeviceId,
       );
       keepOnlyPushedRows(fake);
-      fake.failWhere = (c) => c.path == 'patients' ? 503 : null;
+      fake.failWhere = (c) => c.path == 'patients' ? 502 : null;
       final env = await openCloudEnv(fake, withClinic: false);
       addTearDown(env.close);
       await signIn(env.container, fake);
@@ -274,7 +274,7 @@ void main() {
       deviceId: creatorDeviceId,
     );
     keepOnlyPushedRows(fake);
-    fake.failWhere = (c) => c.path == 'patients' ? 503 : null;
+    fake.failWhere = (c) => c.path == 'patients' ? 502 : null;
     final env = await openCloudEnv(fake, withClinic: false);
     addTearDown(env.close);
     await signIn(env.container, fake);

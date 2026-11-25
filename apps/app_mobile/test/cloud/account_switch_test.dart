@@ -172,7 +172,7 @@ void main() {
     // The pull's member query names the clinic; the listing names the user.
     fake.failWhere = (c) =>
         c.path == 'clinic_members' && c.query.containsKey('clinic_id')
-        ? 503
+        ? 502
         : null;
     final failed = await signInAsPriya();
     expect(failed.phase, LinkPhase.failed);
@@ -254,7 +254,7 @@ void main() {
     await addPriya();
     fake.failWhere = (c) =>
         c.path == 'clinic_members' && c.query.containsKey('user_id')
-        ? 503
+        ? 502
         : null;
     expect((await signInAsPriya()).phase, LinkPhase.failed);
     expect((await runLinkAgain(env.container)).phase, LinkPhase.failed);
@@ -310,7 +310,7 @@ void main() {
       await addPriya();
       fake.failWhere = (c) =>
           c.path == 'clinic_members' && c.query.containsKey('user_id')
-          ? 503
+          ? 502
           : null;
       final state = await signInAsPriya();
       expect(state.phase, LinkPhase.failed);

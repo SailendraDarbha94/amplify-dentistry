@@ -199,6 +199,51 @@ primary device through the audited settings writer (queued for the server
 like any settings change) and zeroed numbering counters locally only
 ("Numbering"). No demo data.
 
+## GST rates
+
+A clinic's GST rate history is one settings row, `gst.rates`: a JSON array
+of `GstRate` rows (class, percent, ITC, and `effectiveFrom`, a date stored
+as UTC midnight) that syncs whole, last writer wins. Every reader decodes it
+with `gstRateTableFromSetting`: `loadGstRateTable` (invoices and estimates
+at issue), `loadGstRates`, and the app's single live `gstRateTableProvider`
+(the GST settings page, the plan builder, the new-invoice page). The rate a
+screen shows is therefore the rate billing charges. The decoded
+`GstRateTable` holds one row per class and date, plus the India defaults
+for any class without a row (an unset or empty value, or a history an
+older build saved with a single class).
+
+`ClinicRepository.setGstRate` is the only edit (`createClinic` seeds the
+defaults, and a pull stores the server's copy). In one transaction it reads
+the stored history, puts the rate in force from its date
+(`GstRateTable.withRate`) and writes through the audited settings writer:
+
+- A rate for a date its class already has a row on replaces that row. Rows
+  of other dates stay, and issued invoices and estimates keep their own
+  per-line rate whatever the history says later.
+- A rate that replaces a row and only restores the rate in force before
+  that date leaves no row for the date, so changing a rate and back on one
+  day leaves the history as it was. A rate for a date without a row is
+  always kept, even one that repeats the rate in force.
+- Nothing is written when the rows would not change. Rows are compared,
+  not text: a pulled value carries the server's jsonb key order.
+- An exempt health-care rate other than 0% is refused.
+
+Older builds appended a row per change, so a stored history can hold
+several rows of one class on one date: their settings page showed the
+first and their billing charged the last. The decoder sorts stored rows as
+that billing did (by date with Dart's sort, which is not stable past 33
+rows) before the later row of a date wins, so such a history keeps the
+rate it was already charged. The next change writes it back with one row
+per date, and the replaced rows survive only in the writing phone's audit
+events (`before`). The one deliberate exception: an exempt health-care row
+above 0%, which an older build let a clinic save, is ignored on read (tax
+is never charged on an exempt supply, and documents label those lines
+exempt) and dropped on the next change.
+
+Known gap: dates are compared as instants, so a rate from date D applies
+from 00:00 UTC (05:30 IST) on D, and the settings page's cosmetic toggle
+dates a change made between 00:00 and 05:30 IST by the previous day.
+
 ## Sync
 
 `SyncEngine` is the contract (`state`, `pushPending`, `pullSince`).

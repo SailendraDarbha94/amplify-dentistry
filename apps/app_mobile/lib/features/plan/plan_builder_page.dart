@@ -280,8 +280,8 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
                 notation: notation,
                 catalogItem: catalogById[line.catalogItemId],
                 gstRatePercent: rates
-                    ?.rateFor(line.gstClass, at: now)
-                    .ratePercent,
+                    ?.rateAt(line.gstClass, at: now)
+                    ?.ratePercent,
                 onTap: frozen ? null : () => editLine(line),
                 onAction: frozen ? null : (a) => onLineAction(line, a),
               ),
