@@ -207,6 +207,52 @@ void main() {
     expect(table.rateFor(GstClass.cosmeticTaxable, at: t0).ratePercent, 5);
   });
 
+  test('invoices and estimates are charged a rate from 00:00 IST on its '
+      'date', () async {
+    await env.repos.patients.upsert(ctx, patient());
+    // 5% from 19 Oct, which begins in India at 18:30 UTC on 18 Oct.
+    await env.repos.clinics.setGstRate(
+      ctx,
+      cosmetic(5, DateTime.utc(2026, 10, 19), itc: false),
+    );
+    final plans = env.repos.treatmentPlans;
+    await plans.savePlan(ctx, plan(), [
+      planLine(
+        code: 'WHITENING-OFFICE',
+        unitFee: const Money.rupees(10000),
+        gstClass: GstClass.cosmeticTaxable,
+      ),
+    ]);
+    // 23:59 IST on 18 Oct: the rate before.
+    final before = await plans.estimateFromPlan(
+      ctx,
+      'plan-1',
+      at: DateTime.utc(2026, 10, 18, 18, 29),
+    );
+    expect(before.lines.single.taxRatePercent, 18);
+    // 00:30 and 05:29 IST on 19 Oct, while UTC still reads 18 Oct.
+    final billing = env.repos.billing;
+    await billing.saveDraft(ctx, draftInvoice());
+    final issued = await billing.issueInvoice(
+      ctx,
+      'inv-1',
+      at: DateTime.utc(2026, 10, 18, 19),
+    );
+    expect(
+      issued.lines
+          .singleWhere((l) => l.gstClass == GstClass.cosmeticTaxable)
+          .taxRatePercent,
+      5,
+    );
+    final after = await plans.estimateFromPlan(
+      ctx,
+      'plan-1',
+      at: DateTime.utc(2026, 10, 18, 23, 59),
+      justification: 'GST rate changed',
+    );
+    expect(after.lines.single.taxRatePercent, 5);
+  });
+
   test('exempt health care stays at 0%', () async {
     final before = await raw();
     await expectLater(

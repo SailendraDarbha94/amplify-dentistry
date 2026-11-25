@@ -28,6 +28,26 @@ enum GstClass {
   final String description;
 }
 
+/// India Standard Time (Asia/Kolkata): UTC+5:30 all year, as India keeps no
+/// daylight saving.
+const Duration _istOffset = Duration(hours: 5, minutes: 30);
+
+/// The Indian calendar date of [instant], as UTC midnight of that date: the
+/// form [GstRate.effectiveFrom] stores a date in. A rate set at [instant] is
+/// dated by it, and [GstRateTable.rateAt] looks a rate up by it.
+///
+/// GST dates are Indian dates (a rate notified from 22 Sep 2025 applies from
+/// 00:00 IST that day), so this uses India's fixed offset rather than the
+/// device's time zone. A phone set to another zone (abroad, or by hand), or
+/// a test machine's zone, would date a change and look a rate up by another
+/// day. Asia/Kolkata has no daylight saving, so the fixed offset is exact
+/// all year and needs no time-zone database, which Dart's core library does
+/// not have.
+DateTime indianDateOf(DateTime instant) {
+  final ist = instant.toUtc().add(_istOffset);
+  return DateTime.utc(ist.year, ist.month, ist.day);
+}
+
 /// One row of a clinic's GST rate history: [ratePercent] applies to
 /// [gstClass] from [effectiveFrom] until the class's next row.
 @immutable
@@ -45,7 +65,12 @@ class GstRate {
   final num ratePercent;
   final bool inputTaxCreditAllowed;
 
-  /// A calendar date, stored as UTC midnight of that date.
+  /// The Indian calendar date the rate applies from, stored as UTC midnight
+  /// of that date: `2025-09-22T00:00:00.000Z` is 22 Sep 2025. It is a date,
+  /// not an instant. [GstRateTable.rateAt] compares it with the Indian date
+  /// of the moment asked about ([indianDateOf]), so the rate is in force
+  /// from 00:00 IST on that date, and a rate set now is dated
+  /// `indianDateOf(now)`: today in India.
   final DateTime effectiveFrom;
 }
 
@@ -100,11 +125,15 @@ class GstRateTable {
   List<GstRate> get rates => _rates;
 
   /// The rate in force for [gstClass] at [at]: its row with the latest
-  /// effectiveFrom not after [at], or null when it has none.
+  /// effectiveFrom on or before the Indian date of [at] ([indianDateOf]),
+  /// or null when it has none. A rate from a date is in force from 00:00
+  /// IST that day (18:30 UTC the day before), whatever time zone [at] is
+  /// given in.
   GstRate? rateAt(GstClass gstClass, {required DateTime at}) {
+    final day = indianDateOf(at);
     GstRate? best;
     for (final r in _rates) {
-      if (r.gstClass == gstClass && !r.effectiveFrom.isAfter(at)) best = r;
+      if (r.gstClass == gstClass && !r.effectiveFrom.isAfter(day)) best = r;
     }
     return best;
   }
