@@ -1,16 +1,20 @@
 import 'dart:typed_data';
 
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 /// Renders a PDF with the embedded document fonts and shows it with the
-/// platform print and share actions. [render] receives the loaded fonts and
-/// returns the PDF bytes; it runs once per preview.
+/// platform print action and a share action. [render] receives the loaded
+/// fonts and returns the PDF bytes; it runs once per preview. Sharing goes
+/// through [sharePdfBytes], never printing's own share, which leaves its
+/// copy in the temporary folder.
 class DocumentPreviewPage extends ConsumerWidget {
   /// Creates the preview.
   const DocumentPreviewPage({
@@ -57,6 +61,20 @@ class DocumentPreviewPage extends ConsumerWidget {
     ),
   );
 
+  Future<void> _share(
+    BuildContext context,
+    Future<Uint8List> Function() render,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.strings.somethingWentWrong;
+    try {
+      await sharePdfBytes(await render(), fileName: fileName);
+    } on Object catch (e) {
+      const Logger('documents').warning('sharing a PDF failed', error: e);
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fonts = ref.watch(documentFontsProvider);
@@ -78,7 +96,14 @@ class DocumentPreviewPage extends ConsumerWidget {
                 canChangeOrientation: false,
                 canDebug: false,
                 allowPrinting: true,
-                allowSharing: true,
+                allowSharing: false,
+                actions: [
+                  PdfPreviewAction(
+                    icon: const Icon(Icons.share),
+                    onPressed: (context, build, format) =>
+                        _share(context, () async => build(format)),
+                  ),
+                ],
               ),
             ),
             ?footer,

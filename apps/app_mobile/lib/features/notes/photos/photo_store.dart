@@ -3,11 +3,16 @@ import 'dart:io';
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_documents/ampdent_documents.dart' show sha256Hex;
+import 'package:ampdent_mobile/core/image_metadata.dart';
 import 'package:ampdent_mobile/core/stored_file_path.dart';
+import 'package:ampdent_mobile/core/temp_files.dart' show deleteQuietly;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
-/// Writes a compressed copy of [source] at [targetPath] and returns it.
+const Logger _log = Logger('photos');
+
+/// Writes a copy of [source] at [targetPath] that carries none of its
+/// metadata, and returns it.
 typedef PhotoCompressor = Future<File> Function(File source, String targetPath);
 
 /// Result of storing a photo file.
@@ -33,8 +38,8 @@ class StoredPhoto {
 /// File storage for clinical photos. Paths handed out are relative to the
 /// store root so the record survives an app-container move.
 abstract class PhotoStore {
-  /// Compresses and stores [source] for a patient; returns the relative path
-  /// and hash.
+  /// Stores [source] for a patient without its metadata; returns the
+  /// relative path and hash.
   Future<StoredPhoto> save(
     File source, {
     required String clinicId,
@@ -46,10 +51,15 @@ abstract class PhotoStore {
   Future<File> resolve(String filePath);
 }
 
-/// JPEG compression that keeps EXIF (capture time, orientation); falls back
-/// to a plain copy when the native compressor is unavailable (tests,
-/// unsupported formats).
-Future<File> compressKeepingExif(File source, String targetPath) async {
+/// The store's encoding: [source] re-encoded as a JPEG (quality 82, short
+/// side at most 2048 px) by the platform encoder, which writes a new file
+/// with none of the source's metadata: no GPS position, capture time, camera
+/// or serial number. The pixels are turned upright by the EXIF orientation
+/// first, so the photo shows the right way up without it. When the encoder
+/// is unavailable or fails (tests, a format the phone cannot decode) the
+/// file goes through [copyWithoutMetadata] instead, which keeps a JPEG or
+/// PNG without its metadata and refuses anything else.
+Future<File> compressWithoutMetadata(File source, String targetPath) async {
   try {
     final result = await FlutterImageCompress.compressAndGetFile(
       source.path,
@@ -57,25 +67,24 @@ Future<File> compressKeepingExif(File source, String targetPath) async {
       quality: 82,
       minWidth: 2048,
       minHeight: 2048,
-      keepExif: true,
+      autoCorrectionAngle: true,
+      keepExif: false,
     );
     if (result != null) return File(result.path);
   } on Object catch (e) {
-    const Logger('photos').warning('compression failed, copying: $e');
+    _log.warning(
+      'compression failed (${e.runtimeType}), copying without metadata',
+    );
   }
-  return copyUncompressed(source, targetPath);
+  return copyWithoutMetadata(source, targetPath);
 }
-
-/// Stores the file byte for byte.
-Future<File> copyUncompressed(File source, String targetPath) =>
-    source.copy(targetPath);
 
 /// Store rooted at a directory (the app store folder on device, see
 /// `core/app_store.dart`; a temp directory in tests).
 class LocalPhotoStore implements PhotoStore {
-  /// Creates the store; [compressor] defaults to [compressKeepingExif].
+  /// Creates the store; [compressor] defaults to [compressWithoutMetadata].
   LocalPhotoStore({required this.root, PhotoCompressor? compressor})
-    : compressor = compressor ?? compressKeepingExif;
+    : compressor = compressor ?? compressWithoutMetadata;
 
   /// Supplies the root directory.
   final Future<Directory> Function() root;
@@ -100,7 +109,14 @@ class LocalPhotoStore implements PhotoStore {
     final rel = relativePath(clinicId, patientId, imageId);
     final target = await resolve(rel);
     await target.parent.create(recursive: true);
-    final stored = await compressor(source, target.path);
+    final File stored;
+    try {
+      stored = await compressor(source, target.path);
+    } on Object {
+      // A refused or failed photo leaves nothing half-written behind.
+      await deleteQuietly(target);
+      rethrow;
+    }
     final bytes = await stored.readAsBytes();
     return StoredPhoto(
       filePath: rel,

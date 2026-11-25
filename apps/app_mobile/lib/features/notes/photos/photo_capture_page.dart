@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
@@ -12,6 +13,8 @@ import '../notes_providers.dart';
 import 'photo_source.dart';
 import 'photo_store.dart';
 import 'tooth_picker_sheet.dart';
+
+const Logger _log = Logger('photo-capture');
 
 /// Image kinds offered in the capture flow, in tap order.
 const List<ImageKind> captureImageKinds = [
@@ -43,7 +46,9 @@ String imageKindLabel(ImageKind kind) => switch (kind) {
 
 /// Capture or pick a photo, then tag it: kind, teeth (clinic notation),
 /// pre-operative flag, linked procedure and note. Saving compresses the file
-/// into the patient's image folder and writes the record.
+/// into the patient's image folder and writes the record. The picker's own
+/// copy goes back to its [PhotoSource] (and so is deleted) once it is saved,
+/// retaken or abandoned with the page.
 class PhotoCapturePage extends ConsumerStatefulWidget {
   /// Creates the page for [patientId].
   const PhotoCapturePage({super.key, required this.patientId});
@@ -57,6 +62,9 @@ class PhotoCapturePage extends ConsumerStatefulWidget {
 
 class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
   File? _file;
+
+  /// Where [_file] came from; it discards the file.
+  PhotoSource? _source;
   ImageKind _kind = ImageKind.photoIntraoral;
   final Set<ToothId> _teeth = {};
   bool _preOp = false;
@@ -66,13 +74,34 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
 
   @override
   void dispose() {
+    // A pick left unsaved: the picker's copy is not needed any more.
+    _release();
     _note.dispose();
     super.dispose();
   }
 
+  /// Hands the current pick back to its source and forgets it.
+  void _release() {
+    final file = _file;
+    final source = _source;
+    _file = null;
+    _source = null;
+    if (file != null && source != null) unawaited(source.discard(file));
+  }
+
   Future<void> _pick(PhotoOrigin origin) async {
-    final file = await ref.read(photoSourceProvider).pick(origin);
-    if (file != null && mounted) setState(() => _file = file);
+    final source = ref.read(photoSourceProvider);
+    final file = await source.pick(origin);
+    if (file == null) return;
+    if (!mounted) {
+      unawaited(source.discard(file));
+      return;
+    }
+    setState(() {
+      _release();
+      _file = file;
+      _source = source;
+    });
   }
 
   Future<void> _pickTeeth() async {
@@ -113,6 +142,11 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
         note: _note.text,
         now: ref.read(clockProvider)(),
       );
+      // The store holds its own copy now, without metadata. The preview
+      // keeps the decoded image until the page closes.
+      final source = _source;
+      _source = null;
+      if (source != null) unawaited(source.discard(file));
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Photo saved')));
@@ -122,6 +156,15 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
         // Deep-linked without a stack: swap this page for the notes page so
         // the Patients branch stack is not collapsed by a `go`.
         context.pushReplacement('/patients/${widget.patientId}/notes');
+      }
+    } on Object catch (e, st) {
+      // Refused (not an image the store can keep) or failed: the pick stays
+      // on screen to save again or retake.
+      _log.error('saving a photo failed', error: e, stackTrace: st);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(MobileStrings.photoNotSaved)),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -189,7 +232,7 @@ class _PhotoCapturePageState extends ConsumerState<PhotoCapturePage> {
                           key: const ValueKey('photo-retake'),
                           tooltip: 'Retake',
                           icon: const Icon(Icons.refresh),
-                          onPressed: () => setState(() => _file = null),
+                          onPressed: () => setState(_release),
                         ),
                       ],
                     ),

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
+import 'package:ampdent_mobile/core/temp_files.dart';
 import 'package:ampdent_mobile/features/export/export_service.dart';
 import 'package:ampdent_mobile/features/notes/photos/photo_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,16 +15,30 @@ void main() {
   late Directory out;
   final shared = <(List<ExportFile>, String, String)>[];
 
+  /// Bytes of each shared file, read while the share sheet is open: the
+  /// generated files are deleted as soon as it closes.
+  final sharedBytes = <String, List<int>>{};
+
   Future<void> fakeShare(
     List<ExportFile> files, {
     required String subject,
     required String text,
-  }) async => shared.add((files, subject, text));
+  }) async {
+    shared.add((files, subject, text));
+    for (final f in files) {
+      sharedBytes[f.name] = File(f.path).readAsBytesSync();
+    }
+  }
+
+  /// Staging folders left in [out] (none once a share has returned).
+  List<FileSystemEntity> staged() => out
+      .listSync()
+      .where((e) => uuidName.hasMatch(entryName(e.path)))
+      .toList();
 
   /// Photo store rooted at the test directory, as on a device where the
   /// documents directory holds `clinics/<clinic>/patients/<patient>/images`.
-  LocalPhotoStore photoStore() =>
-      LocalPhotoStore(root: () async => out, compressor: copyUncompressed);
+  LocalPhotoStore photoStore() => LocalPhotoStore(root: () async => out);
 
   ExportService service() => ExportService(
     export: env.repos.export,
@@ -39,6 +54,7 @@ void main() {
 
   setUp(() async {
     shared.clear();
+    sharedBytes.clear();
     env = await FeatureTestEnv.open(withPatient: true);
     out = await Directory.systemTemp.createTemp('ampdent-export-test');
   });
@@ -112,12 +128,16 @@ void main() {
       'Record PDF, JSON and 2 images (1 image missing on this device)',
     );
     expect(shared.single.$3, contains('1 image missing'));
-    final pdf = File(outcome.files[0].path);
-    expect(pdf.existsSync(), isTrue);
-    expect(pdf.lengthSync(), greaterThan(1000));
-    expect(utf8.decode((await pdf.readAsBytes()).take(5).toList()), '%PDF-');
+    // The receiver sees the name on disk, so the generated files carry it.
+    final pdfFile = outcome.files[0];
+    expect(pdfFile.name, startsWith('Record_'));
+    expect(entryName(pdfFile.path), pdfFile.name);
+    expect(entryName(outcome.files[1].path), outcome.files[1].name);
+    final pdf = sharedBytes[pdfFile.name]!;
+    expect(pdf.length, greaterThan(1000));
+    expect(utf8.decode(pdf.take(5).toList()), '%PDF-');
     final json = jsonDecode(
-      await File(outcome.files[1].path).readAsString(),
+      utf8.decode(sharedBytes[outcome.files[1].name]!),
     ) as Map<String, Object?>;
     expect((json['patient'] as Map)['id'], testPatientId);
     expect((json['images'] as List).length, 3);
@@ -125,6 +145,14 @@ void main() {
     expect(shared.length, 1);
     expect(shared.single.$2, contains('Patient record'));
     expect(shared.single.$1.length, 4);
+
+    // Once the share sheet has closed the generated copies are gone; the
+    // images are the store's own and stay.
+    expect(File(pdfFile.path).existsSync(), isFalse);
+    expect(File(outcome.files[1].path).existsSync(), isFalse);
+    expect(staged(), isEmpty);
+    expect(File(outcome.files[2].path).existsSync(), isTrue);
+    expect(relFile.existsSync(), isTrue);
 
     final events = await env.repos.audit.forEntity(
       testClinicId,
@@ -141,8 +169,11 @@ void main() {
     final outcome = await service().exportClinic(testCtx);
     expect(outcome.files.length, 1);
     expect(outcome.files.single.name, endsWith('.json'));
+    expect(entryName(outcome.files.single.path), outcome.files.single.name);
+    expect(File(outcome.files.single.path).existsSync(), isFalse);
+    expect(staged(), isEmpty);
     final json = jsonDecode(
-      await File(outcome.files.single.path).readAsString(),
+      utf8.decode(sharedBytes[outcome.files.single.name]!),
     ) as Map<String, Object?>;
     expect((json['clinic'] as Map)['id'], testClinicId);
     expect((json['patients'] as List).length, 1);
@@ -153,6 +184,32 @@ void main() {
       testClinicId,
     );
     expect(events.any((e) => e.action == AuditAction.export), isTrue);
+  });
+
+  test('a failed share still deletes the generated files', () async {
+    final failing = ExportService(
+      export: env.repos.export,
+      clinics: env.repos.clinics,
+      loadFonts: () async => DocumentFonts.fromFiles(
+        Directory('../../packages/documents/assets/fonts'),
+      ),
+      outputDirectory: () async => out,
+      share: (files, {required subject, required text}) async {
+        expect(files.every((f) => File(f.path).existsSync()), isTrue);
+        throw const FileSystemException('no share target');
+      },
+      resolveImage: photoStore().resolve,
+    );
+
+    await expectLater(
+      failing.exportPatient(testCtx, testPatientId),
+      throwsA(isA<FileSystemException>()),
+    );
+    await expectLater(
+      failing.exportClinic(testCtx),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(staged(), isEmpty);
   });
 
   test('patientExportSummary names what is shared and what is missing', () {

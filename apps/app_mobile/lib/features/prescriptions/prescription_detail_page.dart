@@ -6,6 +6,7 @@ import 'package:ampdent_messaging/ampdent_messaging.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -101,6 +102,11 @@ class _PrescriptionDetailPageState
           title: 'Prescription ${rx.verificationCode}',
           bytes: bytes,
           fileName: 'prescription-${rx.verificationCode}.pdf',
+          onShare: (pdf) => sharePdfBytes(
+            pdf,
+            fileName: 'prescription-${rx.verificationCode}.pdf',
+            subject: 'Prescription ${rx.verificationCode}',
+          ),
         ),
       ),
     );
@@ -109,9 +115,9 @@ class _PrescriptionDetailPageState
   Future<void> _share(Prescription rx) => _run(() async {
     final bytes = await _pdf(rx);
     if (bytes == null) return;
-    await sharePdf(
+    await sharePdfBytes(
       bytes,
-      filename: 'prescription-${rx.verificationCode}.pdf',
+      fileName: 'prescription-${rx.verificationCode}.pdf',
       subject: 'Prescription ${rx.verificationCode}',
     );
   });

@@ -2,7 +2,9 @@
 /// (PDF) plus a complete JSON bundle and the patient's image files, or the
 /// whole clinic as JSON. The repository call is what writes the `export`
 /// audit event; this service only renders and hands files to the share
-/// sheet.
+/// sheet. The generated files live in a staging folder that is deleted as
+/// soon as the share sheet closes (`core/temp_files.dart`); the images are
+/// shared from the store folder and stay there.
 library;
 
 import 'dart:convert';
@@ -11,6 +13,7 @@ import 'dart:io';
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
+import 'package:ampdent_mobile/core/temp_files.dart';
 import 'package:flutter/foundation.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -24,7 +27,8 @@ class ExportFile {
     required this.mimeType,
   });
 
-  /// Absolute path on disk.
+  /// Absolute path on disk. A generated file (PDF, JSON) is named [name]
+  /// there, because the share sheet shows the receiver the name on disk.
   final String path;
 
   /// File name shown to the receiver.
@@ -47,16 +51,13 @@ class ExportOutcome {
   /// Creates an outcome.
   const ExportOutcome({
     required this.files,
-    required this.directory,
     required this.summary,
     this.missingImages = const [],
   });
 
-  /// Files shared, in order (PDF, JSON, then images).
+  /// Files shared, in order (PDF, JSON, then images). The generated ones were
+  /// deleted when the share sheet closed; the images are the store's own.
   final List<ExportFile> files;
-
-  /// Folder the generated files were written to.
-  final String directory;
 
   /// One-line human summary, e.g. `Record PDF, JSON and 3 images`; names
   /// how many referenced images were not on this device.
@@ -83,7 +84,9 @@ String patientExportSummary({
 /// at the photo store).
 typedef ImageResolver = Future<File> Function(String filePath);
 
-/// Shares through `share_plus`.
+/// Shares through `share_plus`; completes when the share sheet closes, so
+/// the staged files can be deleted right after (iOS reads them in place,
+/// Android copies them first).
 Future<void> shareWithSharePlus(
   List<ExportFile> files, {
   required String subject,
@@ -157,7 +160,9 @@ class ExportService {
   /// Loads the embedded PDF fonts.
   final Future<DocumentFonts> Function() loadFonts;
 
-  /// Where generated files go (a temp directory in production).
+  /// Where generated files are staged: each export writes into a new folder
+  /// here and deletes it once [share] returns (`shareStagingRoot` in
+  /// production).
   final Future<Directory> Function() outputDirectory;
 
   /// Share target.
@@ -201,105 +206,91 @@ class ExportService {
       asOf: now,
       theme: theme,
     );
-    final folder = await _folder(
-      'export-${_safe(bundle.patient.patientNumber)}-${_stamp(now)}',
-    );
-    final pdfPath = '${folder.path}${Platform.pathSeparator}record.pdf';
-    await File(pdfPath).writeAsBytes(await pdf.build(), flush: true);
-    final jsonPath = '${folder.path}${Platform.pathSeparator}record.json';
-    await File(jsonPath)
-        .writeAsString(encodeBundleJson(bundle.toJson()), flush: true);
-    final files = <ExportFile>[
-      ExportFile(
-        path: pdfPath,
-        name: pdf.suggestedFileName,
-        mimeType: 'application/pdf',
-      ),
-      ExportFile(
-        path: jsonPath,
-        name: 'record-${_safe(bundle.patient.patientNumber)}.json',
-        mimeType: 'application/json',
-      ),
-    ];
-    var imageCount = 0;
-    final missing = <String>[];
-    for (final image in bundle.images) {
-      final file = await resolveImage(image.filePath);
-      if (!file.existsSync()) {
-        _log.warning('image ${image.id} missing on disk');
-        missing.add(image.id);
-        continue;
-      }
-      imageCount++;
-      files.add(
-        ExportFile(
-          path: file.path,
-          name: file.uri.pathSegments.last,
-          mimeType: mimeTypeForPath(file.path),
-        ),
+    return withStagingFolder((folder) async {
+      final pdfName = safeFileName(
+        pdf.suggestedFileName,
+        fallback: 'record.pdf',
       );
-    }
-    final summary = patientExportSummary(
-      imageCount: imageCount,
-      missingCount: missing.length,
-    );
-    await share(
-      files,
-      subject: 'Patient record ${bundle.patient.patientNumber}',
-      text:
-          'Record copy of ${bundle.patient.displayName} '
-          '(${bundle.patient.patientNumber}) from ${clinic.name}. $summary.',
-    );
-    return ExportOutcome(
-      files: files,
-      directory: folder.path,
-      summary: summary,
-      missingImages: missing,
-    );
+      final pdfPath = '${folder.path}/$pdfName';
+      await File(pdfPath).writeAsBytes(await pdf.build(), flush: true);
+      final jsonName =
+          'record-${safeFileName(bundle.patient.patientNumber, fallback: 'export')}.json';
+      final jsonPath = '${folder.path}/$jsonName';
+      await File(jsonPath)
+          .writeAsString(encodeBundleJson(bundle.toJson()), flush: true);
+      final files = <ExportFile>[
+        ExportFile(path: pdfPath, name: pdfName, mimeType: 'application/pdf'),
+        ExportFile(
+          path: jsonPath,
+          name: jsonName,
+          mimeType: 'application/json',
+        ),
+      ];
+      var imageCount = 0;
+      final missing = <String>[];
+      for (final image in bundle.images) {
+        final file = await resolveImage(image.filePath);
+        if (!file.existsSync()) {
+          _log.warning('image ${image.id} missing on disk');
+          missing.add(image.id);
+          continue;
+        }
+        imageCount++;
+        files.add(
+          ExportFile(
+            path: file.path,
+            name: file.uri.pathSegments.last,
+            mimeType: mimeTypeForPath(file.path),
+          ),
+        );
+      }
+      final summary = patientExportSummary(
+        imageCount: imageCount,
+        missingCount: missing.length,
+      );
+      await share(
+        files,
+        subject: 'Patient record ${bundle.patient.patientNumber}',
+        text:
+            'Record copy of ${bundle.patient.displayName} '
+            '(${bundle.patient.patientNumber}) from ${clinic.name}. $summary.',
+      );
+      return ExportOutcome(
+        files: files,
+        summary: summary,
+        missingImages: missing,
+      );
+    }, root: outputDirectory);
   }
 
   /// Exports everything the clinic holds as one JSON file.
   Future<ExportOutcome> exportClinic(ActorContext ctx) async {
     final now = clock();
     final bundle = await export.exportClinic(ctx);
-    final folder = await _folder('clinic-export-${_stamp(now)}');
-    final name = 'clinic-${_safe(bundle.clinic.name)}-${_stamp(now)}.json';
-    final path = '${folder.path}${Platform.pathSeparator}$name';
-    await File(path)
-        .writeAsString(encodeBundleJson(bundle.toJson()), flush: true);
-    final files = [
-      ExportFile(path: path, name: name, mimeType: 'application/json'),
-    ];
-    final summary =
-        '${bundle.patients.length} patients, ${bundle.auditEvents.length} '
-        'audit events';
-    await share(
-      files,
-      subject: 'Clinic export ${bundle.clinic.name}',
-      text: 'Complete data export of ${bundle.clinic.name}: $summary.',
-    );
-    return ExportOutcome(
-      files: files,
-      directory: folder.path,
-      summary: summary,
-    );
-  }
-
-  Future<Directory> _folder(String name) async {
-    final base = await outputDirectory();
-    final dir = Directory('${base.path}${Platform.pathSeparator}$name');
-    await dir.create(recursive: true);
-    return dir;
+    return withStagingFolder((folder) async {
+      final name =
+          'clinic-${safeFileName(bundle.clinic.name, fallback: 'export')}-${_stamp(now)}.json';
+      final path = '${folder.path}/$name';
+      await File(path)
+          .writeAsString(encodeBundleJson(bundle.toJson()), flush: true);
+      final files = [
+        ExportFile(path: path, name: name, mimeType: 'application/json'),
+      ];
+      final summary =
+          '${bundle.patients.length} patients, ${bundle.auditEvents.length} '
+          'audit events';
+      await share(
+        files,
+        subject: 'Clinic export ${bundle.clinic.name}',
+        text: 'Complete data export of ${bundle.clinic.name}: $summary.',
+      );
+      return ExportOutcome(files: files, summary: summary);
+    }, root: outputDirectory);
   }
 
   static String _stamp(DateTime now) {
     final l = now.toLocal();
     String two(int v) => v.toString().padLeft(2, '0');
     return '${l.year}${two(l.month)}${two(l.day)}-${two(l.hour)}${two(l.minute)}';
-  }
-
-  static String _safe(String value) {
-    final cleaned = value.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
-    return cleaned.isEmpty ? 'export' : cleaned;
   }
 }

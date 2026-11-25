@@ -302,7 +302,11 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
   Future<void> replaceLocalWith(RemoteMembership membership) async {
     state = state.copyWith(phase: LinkPhase.pulling, clearError: true);
     try {
-      await wipeLocalStore(_db);
+      await wipeLocalStore(
+        _db,
+        storeDirectory: ref.read(appStoreDirectoryProvider),
+        keepClinicId: membership.clinicId,
+      );
       ref.read(appSessionProvider.notifier).reset();
       _log.warning('local store wiped to adopt a server clinic');
     } on Object catch (e, st) {

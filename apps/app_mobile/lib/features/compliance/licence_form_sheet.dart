@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 import 'compliance_labels.dart';
 import 'licence_document_store.dart';
 
+const Logger _log = Logger('licences');
+
 /// Bottom sheet that creates or edits a [Licence]. Returns the unsaved
 /// licence; the caller writes it through the repository.
 class LicenceFormSheet extends StatefulWidget {
@@ -74,6 +76,9 @@ class _LicenceFormSheetState extends State<LicenceFormSheet> {
   late String? _documentPath = widget.existing?.documentPath;
   bool _attaching = false;
 
+  /// Whether the last attach failed; shown under the attach button.
+  bool _attachFailed = false;
+
   @override
   void dispose() {
     _identifier.dispose();
@@ -121,12 +126,28 @@ class _LicenceFormSheetState extends State<LicenceFormSheet> {
       ),
     );
     if (source == null || !mounted) return;
-    setState(() => _attaching = true);
+    setState(() {
+      _attaching = true;
+      _attachFailed = false;
+    });
     final store = widget.documents ?? LicenceDocumentStore(clock: widget.clock);
-    final path = await store.pickAndStore(source, licenceId: _id);
+    String? path;
+    var failed = false;
+    try {
+      path = await store.pickAndStore(source, licenceId: _id);
+    } on Object catch (e, st) {
+      // Refused (not a JPEG or PNG) or failed: say so, attach nothing.
+      _log.error(
+        'attaching a licence document failed',
+        error: e,
+        stackTrace: st,
+      );
+      failed = true;
+    }
     if (!mounted) return;
     setState(() {
       _attaching = false;
+      _attachFailed = failed;
       if (path != null) _documentPath = path;
     });
   }
@@ -247,6 +268,17 @@ class _LicenceFormSheetState extends State<LicenceFormSheet> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (_attachFailed)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                    MobileStrings.documentNotAttached,
+                    key: const ValueKey('licence-attach-failed'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               const FormGap(),
               TextFormField(
                 key: const ValueKey('licence-note'),

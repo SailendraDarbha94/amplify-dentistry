@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Everything the lab slip needs besides the case itself.
@@ -72,9 +73,13 @@ Future<void> printLabSlip(LabCase labCase, LabSlipContext c) async {
 }
 
 /// Renders and opens the share sheet for the lab slip (to the lab's
-/// WhatsApp, usually).
+/// WhatsApp, usually); the staged PDF is deleted when the sheet closes.
 Future<void> shareLabSlip(LabCase labCase, LabSlipContext c) async {
   final pdf = buildLabSlip(labCase, c);
   final Uint8List bytes = await pdf.build();
-  await sharePdf(bytes, filename: pdf.suggestedFileName, subject: pdf.subject);
+  await sharePdfBytes(
+    bytes,
+    fileName: pdf.suggestedFileName,
+    subject: pdf.subject,
+  );
 }

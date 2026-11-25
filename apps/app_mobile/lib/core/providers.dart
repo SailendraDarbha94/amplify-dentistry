@@ -3,11 +3,14 @@
 /// never edit it; everything here is overridable in tests.
 library;
 
+import 'dart:io';
+
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_store.dart';
 import 'session.dart';
 
 export 'cloud_auth.dart'
@@ -42,6 +45,11 @@ export 'session.dart' show AppSession, AppSessionNotifier, appSessionProvider;
 final Provider<AppDatabase> databaseProvider = Provider<AppDatabase>(
   (ref) => throw UnimplementedError('databaseProvider must be overridden'),
 );
+
+/// The store folder (`app_store.dart`) for code that deletes from it, the
+/// local store wipe; tests point it at a scratch directory.
+final Provider<Future<Directory> Function()> appStoreDirectoryProvider =
+    Provider<Future<Directory> Function()>((ref) => appStoreDirectory);
 
 /// Every Drift repository wired to [databaseProvider].
 final Provider<DriftRepositories> repositoriesProvider =

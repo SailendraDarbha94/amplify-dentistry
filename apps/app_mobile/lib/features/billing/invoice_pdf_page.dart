@@ -4,6 +4,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'billing_providers.dart';
 
 /// Renders the invoice with [InvoicePdf] and shows it in [PdfPreviewPage]
-/// (print and share built in). Fonts, clinic and payments come from the
+/// (print built in; share through [sharePdfBytes], which deletes the staged
+/// copy when the sheet closes). Fonts, clinic and payments come from the
 /// providers; the dentist is the one frozen on the invoice at issue, so the
 /// member operating the device never changes the printed registration
 /// number. The render happens once per invoice version.
@@ -53,6 +55,11 @@ class InvoicePdfPage extends ConsumerWidget {
     return PdfPreviewPage(
       title: invoice.number,
       fileName: '${invoice.number}.pdf',
+      onShare: (bytes) => sharePdfBytes(
+        bytes,
+        fileName: '${invoice.number}.pdf',
+        subject: invoice.number,
+      ),
       builder: (_) => renderInvoicePdf(
         fonts: fonts.requireValue,
         clinic: clinic.requireValue,

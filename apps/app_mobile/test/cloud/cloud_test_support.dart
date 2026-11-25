@@ -9,6 +9,7 @@ import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_env.dart';
@@ -18,12 +19,14 @@ export '../helpers/test_env.dart';
 export 'fake_supabase.dart';
 
 /// Opens an [AppTestEnv] whose cloud is [fake]; the deep-link launcher is
-/// replaced by one that records URIs in [launched].
+/// replaced by one that records URIs in [launched]; [overrides] are
+/// appended.
 Future<AppTestEnv> openCloudEnv(
   FakeSupabase fake, {
   bool withClinic = true,
   bool withPatient = false,
   List<Uri>? launched,
+  List<Override> overrides = const [],
 }) => AppTestEnv.open(
   withClinic: withClinic,
   withPatient: withPatient,
@@ -34,6 +37,7 @@ Future<AppTestEnv> openCloudEnv(
         launched.add(uri);
         return true;
       }),
+    ...overrides,
   ],
 );
 

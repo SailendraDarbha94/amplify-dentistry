@@ -57,7 +57,7 @@ and a one-time code) or continue offline.
 |---|---|---|
 | Sync engine | `NoopSyncEngine`; the outbox fills, banner says "Not synced yet - N changes waiting" | `SupabaseSyncEngine` once signed in and the device is linked (with this install's `DeviceInfo` for the `devices` heartbeat after each push); banner shows offline / N waiting / syncing / synced at hh:mm / error (tap to retry) / *N changes need attention* (tap opens the repair screen); `SyncScheduler` runs after writes (5 s debounce), every 5 min and on resume; `CloudLifecycle` asks it to probe reachability (`Reachability`, one request to `/auth/v1/health`) on resume and every 60 s in the foreground, never in the background |
 | Sign-in | not offered; Settings > Account says "Cloud not configured" | step 0 of a fresh install (skippable: "Continue offline", remembered in `sync_state`), or later from Settings > Account; "I have an invite code" takes a staff member's code, claimed right after sign-in |
-| Clinic link | none | after sign-in `ClinicLinkController` first claims a pending invite code (`claim_member_invite` binds the member row to the account), then applies the `RemoteClinicLinker` rules: local clinic and no server clinic -> push; server clinic and empty phone -> adopt (full pull, onboarding skipped); same clinic on both -> link only; different clinics -> chooser (keep local and sign out, or discard local and adopt); nothing anywhere -> the sign-in page offers *join with an invite code* or *Create a new clinic*, and the router's sign-in gate holds until one is chosen (never a silent second clinic). The device is registered in `public.devices`, primary when `device.primary` names it |
+| Clinic link | none | after sign-in `ClinicLinkController` first claims a pending invite code (`claim_member_invite` binds the member row to the account), then applies the `RemoteClinicLinker` rules: local clinic and no server clinic -> push; server clinic and empty phone -> adopt (full pull, onboarding skipped); same clinic on both -> link only; different clinics -> chooser (keep local and sign out, or discard local and adopt, which deletes every local row and the discarded clinic's photos, signatures and licence scans from the store folder: `lib/core/local_store_wipe.dart`); nothing anywhere -> the sign-in page offers *join with an invite code* or *Create a new clinic*, and the router's sign-in gate holds until one is chosen (never a silent second clinic). The device is registered in `public.devices`, primary when `device.primary` names it |
 | Staff invites | not offered | Settings > Members > *Invite to sign in* (owner, linked phone) calls `create_member_invite` and shows the 8-character code with its 72-hour expiry, copy and share (`share_plus`; the share text carries the code and the `ampdent://app/invite/<code>` link, which opens the app on the sign-in page with the code prefilled through the `/invite/:code` route); *Unlink account* calls `unlink_member` so a member who lost their phone or number can be invited again; the code is never stored on the phone |
 | Sync repair | none needed | Settings > Account & sync > *Changes needing attention* (`/settings/account/sync-repair`) lists the rows the server rejected for good and the rows blocked behind them (`SyncRepairService` of the running engine); *Retry* re-queues the chain and syncs, *Discard my change* (confirmed) drops the local change and restores the server's copy where one exists |
 | Audit log | all local rows | More > Audit log hides the server's own trigger rows (`device_id = 'server'`) unless *Include server entries* is on |
@@ -147,14 +147,48 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
-| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, compressed JPEG with EXIF kept | store-relative paths on `ImageRecord` rows; the bytes are not synced, only the rows |
+| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the bytes are not synced, only the rows. When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
 | Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
-| Licence documents | `licences/` in the store folder | referenced from `Licence` rows; not synced |
-| Exports (patient record bundle, clinic export, sterilisation log) | the temporary (cache) directory, then handed to the share sheet | the generated files stay there until the OS clears the cache; phone backups never include it |
+| Licence documents | `licences/` in the store folder, as image_picker resized them but without metadata (`writeWithoutMetadata`, `lib/core/image_metadata.dart`; image_picker's resize copies the source's EXIF, GPS included) | referenced from `Licence` rows; not synced; anything but a JPEG or PNG is refused |
+| Exports and shared files (patient record bundle, clinic export, audit CSV, sterilisation register, Rx, invoice, consent and lab slip PDFs) | a new `ampdent-share/<id>/` folder in the temporary (cache) directory, handed to the share sheet (`lib/core/share_files.dart`) | deleted as soon as the share sheet closes or the share fails; a patient export's images are shared from the store folder and stay there. On Android share_plus first copies every shared file (images too) into `cache/share_plus/` and clears that only at the next share; the launch sweep removes it as well. Phone backups never include the cache |
+| Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS, with the source's EXIF and GPS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
 | Message log | `message_logs` table | every deep-link send and every Cloud API queue row, never clinical content in a body; the server writes delivery status back through sync |
 
+**Temporary copies.** Every launch sweeps what a crash, a killed process or an
+older build left in the temporary directories (`sweepTemporaryCopiesAtLaunch`,
+`lib/core/temp_sweep.dart`, run from `main.dart` next to the store folder): only
+entries directly inside `cache/` (Android) or `Library/Caches` and `tmp/` (iOS),
+only under the names this app or a plugin writes (`temporaryCopyRules` lists each
+with its writer), never anything in or above the store folder, and only once
+nothing has changed for 10 minutes, because an Android share target can still be
+reading share_plus's copy after the sheet closed. Rules for changes: hand files to
+the share sheet through `shareGeneratedFiles` / `sharePdfBytes` or a staging
+folder; never `XFile.fromData` (share_plus leaves `<temp>/<uuid>/<name>`) or
+printing's share (`Printing.sharePdf` and `PdfPreview`'s share button leave
+`tmp/<name>` on iOS and `cache/share/<name>` on Android); discard every picked
+file once stored. `test/platform/temp_copies_policy_test.dart` checks all three.
+
+**Photo metadata.** Photos and licence scans enter the store folder without what
+their files say about where, when and with what they were taken. Clinical photos go
+through the platform encoder with `keepExif: false`, which writes a fresh JPEG;
+everything stored without re-encoding goes through `withoutImageMetadata`
+(`lib/core/image_metadata.dart`). That filter keeps a JPEG's frame, tables and scans,
+its JFIF header, ICC profile and Adobe colour transform, and of its EXIF only the
+orientation; it drops every other APP segment (EXIF with GPS, XMP, IPTC, MPF), comments
+and anything after the end of the image (HDR gain maps, motion-photo video). Of a PNG
+it keeps the image and display chunks and drops text, XMP, eXIf, tIME and unknown
+chunks. Any other format is refused, and the photo page and licence sheet say so.
+This replaces the "compression with EXIF retained" of `docs/research/02-product-spec.md`
+(decided 2026-11-17, DPDP minimisation): the shooting date in a gallery photo's EXIF
+is not kept either. Rules for changes: never `keepExif: true` or
+`requestFullMetadata: true`, never `XFile.saveTo` or a byte-for-byte copy into the
+store; `test/platform/image_metadata_test.dart` checks these and runs the filter on
+real images.
+
 Tests use `AppDatabase.inMemory()`; nothing touches the file system unless a
-test injects a real directory (see `test/features/notes/photo_store_test.dart`).
+test injects a real directory (see `test/features/notes/photo_store_test.dart`,
+`test/platform/image_metadata_test.dart`, `test/platform/temp_sweep_test.dart` and
+`test/platform/local_store_wipe_test.dart`).
 
 ## Phone backups
 
