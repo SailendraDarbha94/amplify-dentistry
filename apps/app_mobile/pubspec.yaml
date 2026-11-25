@@ -51,6 +51,9 @@ dev_dependencies:
   mocktail: ^1.0.4
   http: ^1.6.0
   xml: ^7.0.1
+  # Already resolved through supabase_flutter; the session-migration tests
+  # seed it with SharedPreferences.setMockInitialValues.
+  shared_preferences: ^2.5.5
 
 flutter:
   uses-material-design: true

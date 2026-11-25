@@ -13,6 +13,12 @@ abstract final class SyncStateKeys {
   /// This device's id (UUID v4, minted on first use).
   static const String deviceId = 'device_id';
 
+  /// The install nonce: a UUID v4 the app also keeps in a store no backup or
+  /// transfer copies (the iOS Keychain or the Android Keystore), so a
+  /// database copied onto another phone is recognised by the mismatch
+  /// (apps/app_mobile/lib/core/install_check.dart).
+  static const String installNonce = 'install_nonce';
+
   /// Clinic id this device replicates (set by `RemoteClinicLinker`).
   static const String linkedClinicId = 'linked_clinic_id';
 

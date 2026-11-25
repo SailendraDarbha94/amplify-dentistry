@@ -52,6 +52,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // JVM tests of the device vault (src/test/kotlin): `./gradlew :app:testDebugUnitTest`.
+    testImplementation("junit:junit:4.13.2")
+}
+
 flutter {
     source = "../.."
 }
