@@ -87,6 +87,7 @@ final Provider<PlanService> planServiceProvider = Provider<PlanService>(
     plans: ref.watch(treatmentPlanRepositoryProvider),
     chart: ref.watch(chartRepositoryProvider),
     catalog: ref.watch(catalogRepositoryProvider),
+    clinics: ref.watch(clinicRepositoryProvider),
     ctx: ref.watch(actorContextProvider),
   ),
 );

@@ -6,40 +6,13 @@ library;
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 
+import 'plan_strings.dart';
+
 export 'plan_funnel.dart';
+export 'plan_strings.dart';
 
 /// Default title of a new plan.
 const String defaultPlanTitle = 'Treatment plan';
-
-/// Plan-flow copy (English; translation hook via `AppStrings` later).
-abstract final class PlanStrings {
-  /// Acceptance (and treatment) needs a written estimate first.
-  static const String estimateRequired =
-      'Issue a written estimate before accepting the plan, or record that '
-      'the patient declined one';
-
-  /// The lines changed after the latest estimate was issued.
-  static const String planChangedSinceEstimate =
-      'Plan changed since the last estimate. Issue a new estimate before '
-      'accepting.';
-
-  /// Accepted lines no longer match the frozen snapshot.
-  static const String snapshotMismatch =
-      'Plan lines differ from the snapshot frozen at acceptance';
-
-  /// Totals card subtitle for a clinic that charges GST.
-  static const String preTaxEstimate =
-      'Pre-tax patient estimate. GST, where a line is taxable, is shown per '
-      'line and on the estimate.';
-
-  /// Totals card subtitle for a clinic without a GSTIN.
-  static const String estimateWithoutGst =
-      'Patient estimate. The clinic is not GST registered, so no GST is '
-      'added.';
-
-  /// A line's class when the clinic charges it no GST.
-  static String noGst(String classLabel) => '$classLabel, no GST';
-}
 
 /// The latest estimate issued for a plan (highest version), or null.
 Estimate? latestEstimate(Iterable<Estimate> estimates) {

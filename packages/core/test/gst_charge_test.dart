@@ -198,6 +198,121 @@ void main() {
     });
   });
 
+  group('gstRiseSinceEstimate', () {
+    /// One line of Rs 10,000 less [discount] in [c] at [rate].
+    Estimate quoted(
+      GstClass c,
+      num rate, {
+      Money discount = const Money.zero(),
+    }) => Estimate(
+      id: 'est',
+      clinicId: 'c',
+      patientId: 'p',
+      number: 'EST-1',
+      lines: [
+        EstimateLine(
+          description: c.name,
+          unitFee: const Money.rupees(10000),
+          discount: discount,
+          gstClass: c,
+          taxRatePercent: rate,
+          lineTotal: (const Money.rupees(10000) - discount).percent(100 + rate),
+        ),
+      ],
+      subtotal: const Money.rupees(10000),
+      discountTotal: discount,
+      taxTotal: const Money.zero(),
+      grandTotal: const Money.rupees(10000),
+      issuedAt: at,
+      issuedBy: 'm',
+      createdAt: at,
+    );
+    Money rise(Estimate e, {required bool registered, GstRateTable? rates}) =>
+        gstRiseSinceEstimate(
+          e,
+          rates ?? table,
+          clinicGstRegistered: registered,
+          at: at,
+        );
+
+    test('a taxable line quoted before the clinic registered rises by the '
+        'rate it now charges', () {
+      final e = quoted(GstClass.cosmeticTaxable, 0);
+      expect(rise(e, registered: false), const Money.zero());
+      expect(rise(e, registered: true), const Money.rupees(1800));
+      expect(
+        rise(
+          quoted(
+            GstClass.cosmeticTaxable,
+            0,
+            discount: const Money.rupees(2000),
+          ),
+          registered: true,
+        ),
+        const Money.rupees(1440),
+      );
+    });
+
+    test('no rise: registered all along, exempt, fully discounted, a lower '
+        'rate, or a class with no rate in force', () {
+      expect(
+        rise(quoted(GstClass.cosmeticTaxable, 18), registered: true),
+        const Money.zero(),
+      );
+      expect(
+        rise(quoted(GstClass.exemptHealthcare, 0), registered: true),
+        const Money.zero(),
+      );
+      expect(
+        rise(
+          quoted(
+            GstClass.cosmeticTaxable,
+            0,
+            discount: const Money.rupees(10000),
+          ),
+          registered: true,
+        ),
+        const Money.zero(),
+      );
+      final lowered = table.withRate(
+        GstRate(
+          gstClass: GstClass.cosmeticTaxable,
+          ratePercent: 5,
+          inputTaxCreditAllowed: false,
+          effectiveFrom: DateTime.utc(2026, 1, 1),
+        ),
+      );
+      expect(
+        rise(
+          quoted(GstClass.cosmeticTaxable, 18),
+          registered: true,
+          rates: lowered,
+        ),
+        const Money.zero(),
+      );
+      // A clinic whose GSTIN was cleared charges nothing: no rise either.
+      expect(
+        rise(quoted(GstClass.cosmeticTaxable, 18), registered: false),
+        const Money.zero(),
+      );
+      expect(
+        rise(
+          quoted(GstClass.cosmeticTaxable, 0),
+          registered: true,
+          rates: GstRateTable(const []),
+        ),
+        const Money.zero(),
+      );
+    });
+
+    test('a raised rate rises by the difference', () {
+      expect(
+        rise(quoted(GstClass.cosmeticTaxable, 5), registered: true),
+        const Money.rupees(1300),
+      );
+    });
+  });
+
   test('the document type still follows registration', () {
     expect(
       suggestDocumentType(

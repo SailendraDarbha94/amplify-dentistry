@@ -118,19 +118,30 @@ class _TextPromptDialogState extends State<TextPromptDialog> {
 /// (DCI 5.7.1). Owns its controller. Returns the text, or null.
 class EstimateJustificationSheet extends StatefulWidget {
   /// Creates the sheet.
-  const EstimateJustificationSheet({super.key, required this.version});
+  const EstimateJustificationSheet({
+    super.key,
+    required this.version,
+    this.initialText,
+  });
 
   /// Version being issued.
   final int version;
 
+  /// A suggested reason to start from (the dentist can edit it).
+  final String? initialText;
+
   /// Shows the sheet.
-  static Future<String?> show(BuildContext context, {required int version}) =>
-      showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => EstimateJustificationSheet(version: version),
-      );
+  static Future<String?> show(
+    BuildContext context, {
+    required int version,
+    String? initialText,
+  }) => showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) =>
+        EstimateJustificationSheet(version: version, initialText: initialText),
+  );
 
   @override
   State<EstimateJustificationSheet> createState() =>
@@ -139,7 +150,9 @@ class EstimateJustificationSheet extends StatefulWidget {
 
 class _EstimateJustificationSheetState
     extends State<EstimateJustificationSheet> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
 
   @override
   void dispose() {

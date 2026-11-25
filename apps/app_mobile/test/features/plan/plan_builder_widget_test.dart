@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
+import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/plan/plan_accept_sheet.dart';
 import 'package:ampdent_mobile/features/plan/plan_model.dart';
@@ -122,6 +123,43 @@ void main() {
     expect(find.textContaining(RegExp(r'\|  Goods$')), findsOneWidget);
   });
 
+  testWidgets('once the clinic registers, the plan flags its tax-free '
+      'estimate and suggests the reason for v2', (tester) async {
+    await env.close();
+    env = await FeatureTestEnv.open(gstRegistered: false);
+    final service = env.container.read(planServiceProvider);
+    final plan = await service.createPlan(
+      patientId: testPatientId,
+      now: testNow,
+    );
+    final whitening = (await env.repos.catalog.byCode(
+      testClinicId,
+      'WHITENING-OFFICE',
+    ))!;
+    await service.save(
+      PlanEditor(
+        plan: plan,
+        lines: const [],
+      ).addLine(lineFromCatalogItem(whitening, plan: plan)),
+      providerId: testDentistId,
+      now: testNow,
+    );
+    await service.issueEstimate(plan.id, now: testNow);
+    await env.repos.clinics.updateClinic(testCtx, testClinic());
+
+    await env.pumpApp(tester);
+    await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+    await settle(tester, frames: 12);
+    final rise = AppFormat.money(whitening.defaultFee.percent(18));
+    expect(find.text(PlanStrings.gstRoseSince(1, rise)), findsOneWidget);
+
+    await openMenu(tester, 'plan-menu-estimate');
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('estimate-justification')),
+    );
+    expect(field.controller!.text, PlanStrings.gstRegisteredReason);
+  });
+
   testWidgets('an unregistered clinic plans without GST', (tester) async {
     await env.close();
     env = await FeatureTestEnv.open(gstRegistered: false);
@@ -242,6 +280,7 @@ void main() {
       plans: env.repos.treatmentPlans,
       chart: env.repos.chart,
       catalog: env.repos.catalog,
+      clinics: env.repos.clinics,
       ctx: testCtx,
     );
     final plan = await service.createPlan(

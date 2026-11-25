@@ -221,7 +221,13 @@ the clinic's registration at issue, the new-invoice preview and the plan
 builder with the same rule, so a screen previews what billing charges.
 Issued documents keep their per-line rates: a draft saved before
 registering and issued after it is taxed, and one issued before it stays
-a receipt without tax. Whether a document shows anything about GST
+a receipt without tax. An estimate cannot be taxed after the fact, so one
+that understates today's GST (`gstRiseSinceEstimate`: the clinic registered
+after it was issued, or a rate rose; a lower rate does not count) holds the
+plan's acceptance and the first sitting of its treatment
+(`PlanService.estimateGap`) until a new version is issued with its reason
+(DCI Code 5.7.1). The plan builder shows by how much GST went up and
+suggests the reason. Whether a document shows anything about GST
 (rates, SAC/HSN codes, the GST summary, a GSTIN) is decided from the
 document alone: `invoiceShowsGst` (every GST document, and a receipt only
 when an older build charged it tax) and `estimateShowsGst` (a line at a

@@ -75,3 +75,32 @@ bool invoiceShowsGst(Invoice invoice) =>
 /// none. Decided from the estimate alone, as [invoiceShowsGst] is.
 bool estimateShowsGst(Estimate estimate) =>
     estimate.lines.any((l) => l.taxRatePercent != 0);
+
+/// How much more GST the clinic would charge today on [estimate]'s lines
+/// than the estimate carried: a taxable line quoted at 0% before the clinic
+/// had a GSTIN, or a rate raised since. Zero when nothing rose. A nonzero
+/// rise means the estimate understates what the patient will pay, so a new
+/// version, with its reason, must come before acceptance or treatment (DCI
+/// Code 5.7.1). A lower rate, a class with no rate in force and a fully
+/// discounted line add nothing. Uses the same rule billing charges by
+/// ([gstPercentChargedOrNull]) and the same per-line rounding.
+Money gstRiseSinceEstimate(
+  Estimate estimate,
+  GstRateTable rates, {
+  required bool clinicGstRegistered,
+  required DateTime at,
+}) {
+  var rise = const Money.zero();
+  for (final l in estimate.lines) {
+    final today = gstPercentChargedOrNull(
+      rates,
+      l.gstClass,
+      clinicGstRegistered: clinicGstRegistered,
+      at: at,
+    );
+    if (today == null || today <= l.taxRatePercent) continue;
+    final taxable = l.unitFee.times(l.quantity) - l.discount;
+    rise += taxable.percent(today) - taxable.percent(l.taxRatePercent);
+  }
+  return rise;
+}
