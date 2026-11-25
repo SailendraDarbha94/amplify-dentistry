@@ -71,6 +71,7 @@ Future<Invoice> issueFixtureInvoice(
     notation: ToothNotation.fdi,
   );
   final rates = await env.repos.clinics.loadGstRateTable(testClinicId);
+  final clinic = await env.repos.clinics.getClinic(testClinicId);
   final draft = buildDraftInvoice(
     id: newId(),
     clinicId: testClinicId,
@@ -78,7 +79,7 @@ Future<Invoice> issueFixtureInvoice(
     issuedBy: testDentistId,
     lines: lines,
     rates: rates,
-    clinicGstRegistered: true,
+    clinicGstRegistered: clinic!.isGstRegistered,
     now: billingNow,
   );
   return InvoiceIssuer(

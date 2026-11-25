@@ -37,6 +37,25 @@ class EstimatePdf extends DocumentBuilder {
   /// Lines of [plan] (used for phase and alternative grouping).
   final List<TreatmentPlanLine> planLines;
 
+  /// Whether the estimate's own lines show GST (`estimateShowsGst`): an
+  /// estimate with no line at a rate, such as an unregistered clinic's, has
+  /// no GST column on them.
+  bool get showsGst => estimateShowsGst(estimate);
+
+  /// Whether the alternatives show GST. The estimate stores no alternative,
+  /// so what one would be charged if chosen follows the clinic's
+  /// registration today: a registered clinic marks a taxable alternative
+  /// even when every planned line is exempt.
+  bool get alternativesShowGst =>
+      showsGst ||
+      (clinic.isGstRegistered &&
+          planLines.any(
+            (l) => l.isAlternative && l.gstClass != GstClass.exemptHealthcare,
+          ));
+
+  @override
+  String? get supplierGstin => alternativesShowGst ? super.supplierGstin : null;
+
   @override
   String get title => 'TREATMENT ESTIMATE';
 
@@ -141,7 +160,7 @@ class EstimatePdf extends DocumentBuilder {
       if (phase?.note != null && phase!.note!.isNotEmpty) {
         widgets.add(pw.Text(phase.note!, style: theme.mutedStyle));
       }
-      widgets.add(_planLinesTable(lines));
+      widgets.add(_planLinesTable(lines, gst: showsGst));
       widgets.add(
         pw.Align(
           alignment: pw.Alignment.centerRight,
@@ -177,7 +196,7 @@ class EstimatePdf extends DocumentBuilder {
             child: pw.Text(entry.key, style: theme.boldStyle),
           ),
         );
-        widgets.add(_planLinesTable(entry.value));
+        widgets.add(_planLinesTable(entry.value, gst: alternativesShowGst));
       }
     }
     return widgets;
@@ -188,75 +207,100 @@ class EstimatePdf extends DocumentBuilder {
     return phase != 0 ? phase : a.sequence.compareTo(b.sequence);
   }
 
-  pw.Widget _planLinesTable(List<TreatmentPlanLine> lines) =>
-      DocumentWidgets.table(
-        theme,
-        headers: const [
-          'Code',
-          'Procedure',
-          'Tooth',
-          'Qty',
-          'Fee',
-          'Discount',
-          'GST',
-          'Net',
-        ],
-        rows: [
-          for (final l in lines)
-            [
-              l.code,
-              l.laymanName == l.name ? l.name : '${l.name}\n${l.laymanName}',
-              _teethLabel(l.tooth, l.teeth, l.surfaces),
-              '${l.quantity}',
-              l.unitFee.format(symbol: false),
-              l.discount.isZero ? '-' : l.discount.format(symbol: false),
-              l.gstClass == GstClass.exemptHealthcare ? 'Exempt' : 'Taxable',
-              l.net.format(symbol: false),
-            ],
-        ],
-        rightAligned: const {3, 4, 5, 7},
-        centered: const {2, 6},
-        columnWidths: const {1: pw.FlexColumnWidth()},
-      );
+  /// Columns of a plan-grouped table; the GST column only when [gst]
+  /// ([showsGst] for planned lines, [alternativesShowGst] for alternatives).
+  List<DocColumn<TreatmentPlanLine>> planLineColumns({required bool gst}) => [
+    DocColumn('Code', (l) => l.code),
+    DocColumn(
+      'Procedure',
+      (l) => l.laymanName == l.name ? l.name : '${l.name}\n${l.laymanName}',
+    ),
+    DocColumn(
+      'Tooth',
+      (l) => _teethLabel(l.tooth, l.teeth, l.surfaces),
+      align: ColumnAlign.center,
+    ),
+    DocColumn('Qty', (l) => '${l.quantity}', align: ColumnAlign.right),
+    DocColumn(
+      'Fee',
+      (l) => l.unitFee.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+    DocColumn(
+      'Discount',
+      (l) => l.discount.isZero ? '-' : l.discount.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+    if (gst)
+      DocColumn(
+        'GST',
+        (l) => l.gstClass == GstClass.exemptHealthcare ? 'Exempt' : 'Taxable',
+        align: ColumnAlign.center,
+      ),
+    DocColumn(
+      'Net',
+      (l) => l.net.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+  ];
+
+  pw.Widget _planLinesTable(
+    List<TreatmentPlanLine> lines, {
+    required bool gst,
+  }) => DocumentWidgets.columnsTable(
+    theme,
+    columns: planLineColumns(gst: gst),
+    rows: lines,
+    columnWidths: const {1: pw.FlexColumnWidth()},
+  );
 
   String _teethLabel(ToothId? tooth, List<ToothId> teeth, SurfaceSet surfaces) {
     if (teeth.isNotEmpty) return formatTeeth(teeth, notation);
     return formatToothSurfaces(tooth, surfaces, notation);
   }
 
-  pw.Widget _estimateLinesTable() => DocumentWidgets.table(
-    theme,
-    headers: const [
-      '#',
-      'Description',
+  /// Columns of the flat table of the estimate's own lines; the GST column
+  /// only when [showsGst].
+  List<DocColumn<(int, EstimateLine)>> get estimateLineColumns => [
+    DocColumn('#', (r) => '${r.$1 + 1}', align: ColumnAlign.center),
+    DocColumn('Description', (r) => r.$2.description),
+    DocColumn(
       'Tooth',
-      'Qty',
+      (r) => r.$2.tooth == null ? '-' : formatTooth(r.$2.tooth!, notation),
+      align: ColumnAlign.center,
+    ),
+    DocColumn('Qty', (r) => '${r.$2.quantity}', align: ColumnAlign.right),
+    DocColumn(
       'Fee',
+      (r) => r.$2.unitFee.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+    DocColumn(
       'Discount',
-      'GST',
+      (r) => r.$2.discount.isZero ? '-' : r.$2.discount.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+    if (showsGst)
+      DocColumn(
+        'GST',
+        (r) =>
+            r.$2.gstClass == GstClass.exemptHealthcare &&
+                r.$2.taxRatePercent == 0
+            ? 'Exempt'
+            : formatPercent(r.$2.taxRatePercent),
+        align: ColumnAlign.center,
+      ),
+    DocColumn(
       'Total',
-    ],
-    rows: [
-      for (var i = 0; i < estimate.lines.length; i++)
-        [
-          '${i + 1}',
-          estimate.lines[i].description,
-          estimate.lines[i].tooth == null
-              ? '-'
-              : formatTooth(estimate.lines[i].tooth!, notation),
-          '${estimate.lines[i].quantity}',
-          estimate.lines[i].unitFee.format(symbol: false),
-          estimate.lines[i].discount.isZero
-              ? '-'
-              : estimate.lines[i].discount.format(symbol: false),
-          estimate.lines[i].taxRatePercent == 0
-              ? 'Exempt'
-              : formatPercent(estimate.lines[i].taxRatePercent),
-          estimate.lines[i].lineTotal.format(symbol: false),
-        ],
-    ],
-    rightAligned: const {3, 4, 5, 7},
-    centered: const {0, 2, 6},
+      (r) => r.$2.lineTotal.format(symbol: false),
+      align: ColumnAlign.right,
+    ),
+  ];
+
+  pw.Widget _estimateLinesTable() => DocumentWidgets.columnsTable(
+    theme,
+    columns: estimateLineColumns,
+    rows: estimate.lines.indexed,
     columnWidths: const {1: pw.FlexColumnWidth()},
   );
 

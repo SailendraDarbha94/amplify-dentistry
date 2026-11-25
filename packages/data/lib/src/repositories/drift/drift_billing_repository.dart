@@ -72,10 +72,18 @@ class DriftBillingRepository extends DatabaseAccessor<AppDatabase>
     final clinic = await (select(
       attachedDatabase.clinics,
     )..where((t) => t.id.equals(before.clinicId))).getSingleOrNull();
+    // Registration decides the tax, so a missing clinic row is an error,
+    // not an unregistered clinic.
+    if (clinic == null) throw StateError('Clinic ${before.clinicId} not found');
     final lines = [
       for (final l in before.lines)
         l.copyWith(
-          taxRatePercent: table.rateFor(l.gstClass, at: now).ratePercent,
+          taxRatePercent: gstPercentCharged(
+            table,
+            l.gstClass,
+            clinicGstRegistered: clinic.isGstRegistered,
+            at: now,
+          ),
         ),
     ];
     final number = before.number.isEmpty
@@ -89,7 +97,7 @@ class DriftBillingRepository extends DatabaseAccessor<AppDatabase>
             number: number,
             lines: lines,
             documentType: suggestDocumentType(
-              clinicGstRegistered: clinic?.isGstRegistered ?? false,
+              clinicGstRegistered: clinic.isGstRegistered,
               lineClasses: lines.map((l) => l.gstClass),
             ),
             status: InvoiceStatus.issued,

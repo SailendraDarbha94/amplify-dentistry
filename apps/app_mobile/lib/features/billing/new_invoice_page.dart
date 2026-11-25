@@ -16,8 +16,9 @@ import 'invoice_line_editor.dart';
 
 /// New invoice from the patient's unbilled work: completed procedures and the
 /// reached stages of multi-sitting procedures (one instalment each). Totals
-/// use the clinic's GST rate table and `computeInvoiceTotals`; the document
-/// type follows `suggestDocumentType`. Issue saves and issues the draft in
+/// use the GST the clinic charges (`withGstRates`: none when it has no
+/// GSTIN) and `computeInvoiceTotals`; the document type follows
+/// `suggestDocumentType`. Issue saves and issues the draft in
 /// one transaction (minting the `DRAFT-` number) and opens the detail page
 /// with the PDF.
 class NewInvoicePage extends ConsumerStatefulWidget {
@@ -115,6 +116,7 @@ class _NewInvoicePageState extends ConsumerState<NewInvoicePage> {
                     draft: line,
                     notation: notation,
                     keyBase: 'inv-line-${line.keySuffix}',
+                    showGst: gstRegistered,
                     onChanged: (updated) => setState(() {
                       _lines = [...lines]..[i] = updated;
                     }),
@@ -209,6 +211,8 @@ class InvoiceTotalsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    // A receipt that charges no tax shows nothing about GST.
+    final showsGst = invoiceShowsGst(invoice);
     return SectionCard(
       title: BillingStrings.totalsTitle,
       child: Column(
@@ -224,17 +228,19 @@ class InvoiceTotalsCard extends StatelessWidget {
             value: '-${AppFormat.money(invoice.discountTotal)}',
             dense: true,
           ),
-          LabeledValue(
-            label: BillingStrings.taxable,
-            value: AppFormat.money(invoice.taxableTotal),
-            dense: true,
-          ),
-          LabeledValue(
-            key: const ValueKey('invoice-tax-total'),
-            label: s.gst,
-            value: AppFormat.money(invoice.taxTotal),
-            dense: true,
-          ),
+          if (showsGst) ...[
+            LabeledValue(
+              label: BillingStrings.taxable,
+              value: AppFormat.money(invoice.taxableTotal),
+              dense: true,
+            ),
+            LabeledValue(
+              key: const ValueKey('invoice-tax-total'),
+              label: s.gst,
+              value: AppFormat.money(invoice.taxTotal),
+              dense: true,
+            ),
+          ],
           const Divider(),
           LabeledValue(
             label: BillingStrings.grandTotal,

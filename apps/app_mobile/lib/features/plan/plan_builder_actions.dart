@@ -180,6 +180,7 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       now: now,
       exporter: ref.read(signatureExporterProvider),
       hasEstimate: latestEstimate(estimates) != null,
+      clinicGstRegistered: clinic?.isGstRegistered ?? true,
     );
     if (acceptance == null) return;
     final plan = await _guard(

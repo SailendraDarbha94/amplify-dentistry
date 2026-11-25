@@ -3,8 +3,60 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'document_theme.dart';
 
+/// Where a table column's header and cells sit.
+enum ColumnAlign {
+  /// Text and descriptions.
+  left,
+
+  /// Short codes and labels.
+  center,
+
+  /// Money and quantities.
+  right,
+}
+
+/// One column of [DocumentWidgets.columnsTable]: its header, alignment and
+/// the text of its cell for each row.
+class DocColumn<T> {
+  /// Creates a column.
+  const DocColumn(this.header, this.cell, {this.align = ColumnAlign.left});
+
+  /// Header text.
+  final String header;
+
+  /// Cell text for a row.
+  final String Function(T row) cell;
+
+  /// Alignment of the header and the cells.
+  final ColumnAlign align;
+}
+
 /// Small reusable widgets that keep the builders short and consistent.
 abstract final class DocumentWidgets {
+  /// [table] described by [columns], so headers, cells and alignments stay
+  /// in step when a builder leaves a column out.
+  static pw.Widget columnsTable<T>(
+    DocumentTheme theme, {
+    required List<DocColumn<T>> columns,
+    required Iterable<T> rows,
+    Map<int, pw.TableColumnWidth>? columnWidths,
+  }) => table(
+    theme,
+    headers: [for (final c in columns) c.header],
+    rows: [
+      for (final r in rows) [for (final c in columns) c.cell(r)],
+    ],
+    rightAligned: {
+      for (final (i, c) in columns.indexed)
+        if (c.align == ColumnAlign.right) i,
+    },
+    centered: {
+      for (final (i, c) in columns.indexed)
+        if (c.align == ColumnAlign.center) i,
+    },
+    columnWidths: columnWidths,
+  );
+
   /// Section heading with a thin rule underneath.
   static pw.Widget section(DocumentTheme theme, String title) => pw.Padding(
     padding: const pw.EdgeInsets.only(top: 10, bottom: 4),

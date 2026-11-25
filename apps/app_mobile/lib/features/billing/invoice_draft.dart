@@ -240,14 +240,25 @@ bool _isBilled(Set<int?>? billed, BillableStage stage) {
   return billed.contains(stage.stageIndex);
 }
 
-/// Applies the clinic's GST rate in force at [at] to every line.
+/// Gives every line the GST percent the clinic charges at [at]
+/// (`gstPercentCharged`): the rate in force in [rates] when it is GST
+/// registered, 0 when it is not. The same rule fixes the rates at issue, so
+/// the preview shows what the issued invoice charges.
 List<InvoiceLine> withGstRates(
   Iterable<InvoiceLine> lines,
   GstRateTable rates,
-  DateTime at,
-) => [
+  DateTime at, {
+  required bool clinicGstRegistered,
+}) => [
   for (final l in lines)
-    l.copyWith(taxRatePercent: rates.rateFor(l.gstClass, at: at).ratePercent),
+    l.copyWith(
+      taxRatePercent: gstPercentCharged(
+        rates,
+        l.gstClass,
+        clinicGstRegistered: clinicGstRegistered,
+        at: at,
+      ),
+    ),
 ];
 
 /// Assembles a draft [Invoice] from the selected lines with totals and the
@@ -265,7 +276,12 @@ Invoice buildDraftInvoice({
   String? notes,
 }) {
   final selected = [for (final l in lines.where((l) => l.selected)) l.line];
-  final rated = withGstRates(selected, rates, now);
+  final rated = withGstRates(
+    selected,
+    rates,
+    now,
+    clinicGstRegistered: clinicGstRegistered,
+  );
   return computeInvoiceTotals(
     Invoice(
       id: id,

@@ -56,7 +56,8 @@ class GstSummary {
 }
 
 /// Groups the invoice lines by GST rate. A line is exempt when its class is
-/// [GstClass.exemptHealthcare] or its rate is zero. Uses the per-line
+/// [GstClass.exemptHealthcare] at 0%; another class at 0% is a 0% band, not
+/// exempt health care. Uses the per-line
 /// `taxableValue` and `taxAmount` already computed by `computeInvoiceTotals`,
 /// so the summary always reconciles with the line table.
 GstSummary summariseInvoiceGst(Invoice invoice) {
@@ -65,7 +66,7 @@ GstSummary summariseInvoiceGst(Invoice invoice) {
   final taxByRate = <num, Money>{};
   for (final line in invoice.lines) {
     final isExempt =
-        line.gstClass == GstClass.exemptHealthcare || line.taxRatePercent == 0;
+        line.gstClass == GstClass.exemptHealthcare && line.taxRatePercent == 0;
     if (isExempt) {
       exempt += line.taxableValue;
       continue;

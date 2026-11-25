@@ -247,11 +247,14 @@ final Provider<ToothNotation> notationProvider = Provider<ToothNotation>(
 );
 
 /// The clinic's GST rate table, live from the `gst.rates` setting through
-/// `gstRateTableFromSetting`. The GST settings page, the plan builder and
-/// the new-invoice page all watch this one table, so the rate a screen
-/// shows is the rate billing charges. Watch it in build: a provider nobody
-/// listens to is paused and can be stale, so writes go through
-/// `ClinicRepository.setGstRate`, which reads the stored history itself.
+/// `gstRateTableFromSetting`: the rate history a registered clinic charges
+/// from. The GST settings page shows it as configured; the plan builder and
+/// the new-invoice page read the rate charged through `gstPercentCharged`
+/// (none for a clinic without a GSTIN), as invoices and estimates are
+/// issued, so the rate a screen previews is the rate billing charges.
+/// Watch it in build: a provider nobody listens to is paused and can be
+/// stale, so writes go through `ClinicRepository.setGstRate`, which reads
+/// the stored history itself.
 final StreamProvider<GstRateTable> gstRateTableProvider =
     StreamProvider<GstRateTable>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);

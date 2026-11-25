@@ -74,6 +74,8 @@ void main() {
     );
     await settle(tester);
     expect(find.textContaining('Cosmetic, GST 5%'), findsOneWidget);
+    expect(find.textContaining(PlanStrings.preTaxEstimate), findsOneWidget);
+    expect(find.textContaining('not GST registered'), findsNothing);
     expect(
       env.container
           .read(gstRateTableProvider)
@@ -116,7 +118,34 @@ void main() {
     await settle(tester, frames: 12);
     expect(tester.takeException(), isNull);
     expect(find.byType(PlanLineTile), findsOneWidget);
-    expect(find.textContaining('Goods, GST'), findsNothing);
+    // The class alone: neither a rate nor `no GST`.
+    expect(find.textContaining(RegExp(r'\|  Goods$')), findsOneWidget);
+  });
+
+  testWidgets('an unregistered clinic plans without GST', (tester) async {
+    await env.close();
+    env = await FeatureTestEnv.open(gstRegistered: false);
+    final plan = await env.container
+        .read(planServiceProvider)
+        .createPlan(patientId: testPatientId, now: testNow);
+    final whitening = (await env.repos.catalog.byCode(
+      testClinicId,
+      'WHITENING-OFFICE',
+    ))!;
+    await env.repos.treatmentPlans.savePlan(testCtx, plan, [
+      lineFromCatalogItem(whitening, plan: plan),
+    ]);
+    await env.pumpApp(tester);
+    await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+    await settle(tester, frames: 12);
+    expect(find.textContaining('Cosmetic, no GST'), findsOneWidget);
+    expect(find.textContaining('Cosmetic, GST'), findsNothing);
+    expect(find.textContaining(PlanStrings.estimateWithoutGst), findsOneWidget);
+    expect(find.textContaining('Pre-tax'), findsNothing);
+    // The accept sheet calls the total what it is: not pre-tax.
+    await openMenu(tester, 'plan-menu-accept');
+    expect(find.textContaining('procedures, '), findsOneWidget);
+    expect(find.textContaining('(pre-tax)'), findsNothing);
   });
 
   testWidgets(
@@ -168,6 +197,7 @@ void main() {
       expect(find.textContaining('Presented'), findsWidgets);
 
       await openMenu(tester, 'plan-menu-accept');
+      expect(find.textContaining('(pre-tax)'), findsOneWidget);
       // No estimate was issued: the sheet says so and the confirm button
       // stays disabled until the patient's refusal is recorded.
       expect(

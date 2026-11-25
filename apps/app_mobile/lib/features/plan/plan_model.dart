@@ -26,6 +26,19 @@ abstract final class PlanStrings {
   /// Accepted lines no longer match the frozen snapshot.
   static const String snapshotMismatch =
       'Plan lines differ from the snapshot frozen at acceptance';
+
+  /// Totals card subtitle for a clinic that charges GST.
+  static const String preTaxEstimate =
+      'Pre-tax patient estimate. GST, where a line is taxable, is shown per '
+      'line and on the estimate.';
+
+  /// Totals card subtitle for a clinic without a GSTIN.
+  static const String estimateWithoutGst =
+      'Patient estimate. The clinic is not GST registered, so no GST is '
+      'added.';
+
+  /// A line's class when the clinic charges it no GST.
+  static String noGst(String classLabel) => '$classLabel, no GST';
 }
 
 /// The latest estimate issued for a plan (highest version), or null.
@@ -66,15 +79,18 @@ const String pendingPortalLink = 'https://link.pending';
 /// `Phase 1`, `Phase 2`, ...
 String defaultPhaseName(int index) => 'Phase ${index + 1}';
 
-/// Short label for a line's GST class with the rate from the clinic table.
+/// Short label for a line's GST class with [ratePercent], the rate the
+/// clinic charges (`gstPercentChargedOrNull`): `Cosmetic, GST 18%`, or
+/// `Cosmetic, no GST` when it charges none (a clinic without a GSTIN).
 String gstClassLabel(GstClass gstClass, {num? ratePercent}) {
   final base = switch (gstClass) {
     GstClass.exemptHealthcare => 'GST exempt',
     GstClass.cosmeticTaxable => 'Cosmetic',
     GstClass.goods => 'Goods',
-    GstClass.standardTaxable => 'Taxable',
+    GstClass.standardTaxable => 'Standard',
   };
   if (gstClass == GstClass.exemptHealthcare || ratePercent == null) return base;
+  if (ratePercent == 0) return PlanStrings.noGst(base);
   return '$base, GST ${AppFormat.percent(ratePercent)}';
 }
 

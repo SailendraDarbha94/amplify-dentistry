@@ -88,7 +88,8 @@ String _dateLabel(DateTime value) {
 
 /// Issues and voids invoices through the [BillingRepository]. Issuing saves
 /// and issues the draft in one repository transaction (minting the `DRAFT-`
-/// number, resolving GST rates from the clinic table at issue time, posting
+/// number, fixing each line's GST with `gstPercentCharged` at issue time,
+/// posting
 /// the ledger charge and the audit/outbox rows), so a failure can never leave
 /// a stranded draft whose procedures disappear from billing.
 class InvoiceIssuer {

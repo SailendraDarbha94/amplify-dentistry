@@ -240,13 +240,22 @@ class PlanLineTile extends StatelessWidget {
   }
 }
 
-/// Totals card: per-phase subtotals, alternatives and the pre-tax total.
+/// Totals card: per-phase subtotals, alternatives and the total before any
+/// GST.
 class PlanTotalsCard extends StatelessWidget {
   /// Creates the card.
-  const PlanTotalsCard({super.key, required this.editor});
+  const PlanTotalsCard({
+    super.key,
+    required this.editor,
+    this.clinicGstRegistered = true,
+  });
 
   /// The plan being shown.
   final PlanEditor editor;
+
+  /// Whether the clinic charges GST; one without a GSTIN charges none, so
+  /// the total is what the patient pays.
+  final bool clinicGstRegistered;
 
   @override
   Widget build(BuildContext context) {
@@ -255,9 +264,9 @@ class PlanTotalsCard extends StatelessWidget {
     final subtotals = editor.subtotals;
     return SectionCard(
       title: s.total,
-      subtitle:
-          'Pre-tax patient estimate. GST, where a line is taxable, is '
-          'shown per line and on the estimate.',
+      subtitle: clinicGstRegistered
+          ? PlanStrings.preTaxEstimate
+          : PlanStrings.estimateWithoutGst,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

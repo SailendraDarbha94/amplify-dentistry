@@ -28,6 +28,13 @@ abstract class DocumentBuilder {
   Signatory? get signatory =>
       dentist == null ? null : Signatory.member(dentist!);
 
+  /// The GSTIN printed in the letterhead: the clinic's current one when it
+  /// is GST registered. Builders of documents that record whether GST
+  /// applied override this to print none on a document without GST (a
+  /// receipt, an estimate without a rate), whatever the clinic's
+  /// registration today. The GSTIN itself is not frozen at issue.
+  String? get supplierGstin => clinic.isGstRegistered ? clinic.gstin : null;
+
   /// Page chrome and fonts.
   final DocumentTheme theme;
 
@@ -68,6 +75,7 @@ abstract class DocumentBuilder {
         dentist: signatory,
         title: title,
         subtitle: subtitle,
+        gstin: supplierGstin,
       ),
       footer: (context) =>
           theme.footer(context, documentHash: documentHash, note: footerNote),
