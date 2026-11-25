@@ -21,7 +21,7 @@ void main() {
     fake = FakeSupabase();
     env = await openCloudEnv(fake, withPatient: true);
     await signIn(env.container, fake);
-    expect((await runLink(env.container)).phase, LinkPhase.linked);
+    expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
   });
   tearDown(() => env.close());
 

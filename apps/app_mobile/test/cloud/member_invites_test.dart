@@ -115,7 +115,7 @@ void main() {
       tester,
     ) async {
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       // The member row reached the server (as the outbox push would do).
       fake.seed('clinic_members', {
         'id': staffId,
@@ -164,7 +164,7 @@ void main() {
       tester,
     ) async {
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       // Staff row already bound to an account.
       fake.seed('clinic_members', {
         'id': staffId,
@@ -210,7 +210,7 @@ void main() {
       'can then be minted',
       (tester) async {
         await signIn(env.container, fake);
-        expect((await runLink(env.container)).phase, LinkPhase.linked);
+        expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
         fake.seed('clinic_members', {
           'id': staffId,
           'clinic_id': testClinicId,
@@ -261,7 +261,7 @@ void main() {
       tester,
     ) async {
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       fake.seed('clinic_members', {
         'id': staffId,
         'clinic_id': testClinicId,

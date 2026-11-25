@@ -70,7 +70,7 @@ void main() {
         'phoneNumberId': '123456789012345',
       };
       await signIn(env.container, fake);
-      expect((await runLink(env.container)).phase, LinkPhase.linked);
+      expect((await linkAsOwner(env.container)).phase, LinkPhase.linked);
       final status = await env.container.read(whatsappStatusProvider.future);
       expect(status?.isActive, isTrue);
       expect(env.container.read(messagingModeProvider), MessagingMode.cloudApi);
@@ -120,7 +120,7 @@ void main() {
       'enabled': true,
     };
     await signIn(env.container, fake);
-    await runLink(env.container);
+    await linkAsOwner(env.container);
     await env.container.read(whatsappStatusProvider.future);
     final minor = await env.addPatient(
       testPatient(

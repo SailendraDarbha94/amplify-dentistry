@@ -444,7 +444,16 @@ quarantined.
    clinic (the server fills `created_by`) and the owner member with
    `user_id = userId`, the one insert the bootstrap policy allows, then
    records the link. The outbox then drains normally; its replay of the same
-   two rows is harmless.
+   two rows is harmless. That makes the signed-in account the clinic's
+   owner for good (only the owner invites or unlinks members, never its own
+   account), so the app's `ClinicLinkController` asks first
+   (`LinkConflict.createOnServer`: create the clinic with this account as
+   the owner member it names, or sign out) and sends nothing until the
+   account says yes (`confirmCreate`). Only the account that has just set
+   the clinic up in onboarding while signed in (`afterOnboarding`) is not
+   asked. The yes is kept in memory for that account and clinic until it
+   signs out, so a Retry after a failed push does not ask again; an app
+   start does.
 3. **Second device** (a membership exists, the device holds no clinic and no
    pending writes): `adoptRemoteClinic(membership)` records the remote
    clinic and member ids. The app builds its `ActorContext(clinicId:

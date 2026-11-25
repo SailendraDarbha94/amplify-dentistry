@@ -266,6 +266,11 @@ flag is the only switch.
    **pushes the local clinic**: `clinics` (RLS stamps `created_by`) and the owner's `clinic_members` row
    with `user_id` set, the only bootstrap insert the policies allow. Then the outbox drains and the first
    full pull runs.
+   A phone set up offline is pushed when someone first signs in on it (Settings > Account > *Sign in*).
+   That account becomes the clinic's owner on the server for good, so the app first asks *Create
+   <clinic> on the server with <account> as <owner>?* and sends nothing until it is answered: the owner
+   says yes; anyone else taps *Sign out instead* (the clinic stays on the phone) and lets the owner sign
+   in first. Only the account that has just gone through onboarding while signed in is not asked.
 3. The phone registers itself in `public.devices` (`id` = its device id, `platform`, `app_version`,
    `last_seen_at`, `is_primary` when the clinic's `device.primary` setting names it). Settings > Account
    lists the clinic's devices.
