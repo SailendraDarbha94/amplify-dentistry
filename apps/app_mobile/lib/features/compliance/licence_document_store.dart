@@ -1,14 +1,14 @@
 import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/app_store.dart';
 import 'package:ampdent_mobile/core/stored_file_path.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// Captures or picks a photo of a licence document and copies it into the
-/// app's documents directory. The licence row stores the store-relative
-/// path (`licences/<licenceId>-<timestamp>.<ext>`), resolved against the
-/// documents directory at read time so the scan survives an app-container
+/// app store folder (`core/app_store.dart`). The licence row stores the
+/// store-relative path (`licences/<licenceId>-<timestamp>.<ext>`), resolved
+/// against that folder at read time so the scan survives an app-container
 /// move; absolute paths from earlier builds are re-rooted by [resolve].
 class LicenceDocumentStore {
   /// Creates the store. [picker] and [baseDirectory] are injectable for
@@ -18,7 +18,7 @@ class LicenceDocumentStore {
     Future<Directory> Function()? baseDirectory,
     this.clock = DateTime.now,
   }) : _picker = picker ?? ImagePicker(),
-       _baseDirectory = baseDirectory ?? getApplicationDocumentsDirectory;
+       _baseDirectory = baseDirectory ?? appStoreDirectory;
 
   final ImagePicker _picker;
   final Future<Directory> Function() _baseDirectory;

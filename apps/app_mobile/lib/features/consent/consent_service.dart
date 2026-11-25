@@ -3,10 +3,10 @@ import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
+import 'package:ampdent_mobile/core/app_store.dart';
 import 'package:ampdent_mobile/core/stored_file_path.dart';
 import 'package:ampdent_terminology/ampdent_terminology.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'consent_model.dart';
 
@@ -55,20 +55,20 @@ class InMemorySignatureStore implements SignatureStore {
   Future<Uint8List?> read(String path) async => _files[path];
 }
 
-/// Writes signatures under the app documents directory and hands out
-/// store-relative paths. Absolute paths written by earlier builds
+/// Writes signatures under the app store folder (`core/app_store.dart`) and
+/// hands out store-relative paths. Absolute paths written by earlier builds
 /// (`<documents>/signatures/<consentId>.png`) are still readable: they are
-/// re-rooted at the current documents directory when the old container is
-/// gone (see [resolveStoredFile]).
+/// re-rooted at the store folder once the old file is gone, and the store
+/// takes over an earlier build's `signatures/` folder on first launch (see
+/// [resolveStoredFile] and [openAppStore]).
 class FileSignatureStore implements SignatureStore {
-  /// Creates the store; [directory] overrides the platform documents dir.
+  /// Creates the store; [directory] overrides the app store folder.
   FileSignatureStore({this.directory});
 
-  /// Base directory; the platform documents directory when null.
+  /// Base directory; the app store folder when null.
   final Directory? directory;
 
-  Future<Directory> _root() async =>
-      directory ?? await getApplicationDocumentsDirectory();
+  Future<Directory> _root() async => directory ?? await appStoreDirectory();
 
   /// Absolute file for a stored path (relative or legacy absolute).
   Future<File> resolve(String path) =>

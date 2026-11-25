@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_documents/ampdent_documents.dart' show sha256Hex;
+import 'package:ampdent_mobile/core/stored_file_path.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// Writes a compressed copy of [source] at [targetPath] and returns it.
 typedef PhotoCompressor = Future<File> Function(File source, String targetPath);
@@ -46,10 +46,6 @@ abstract class PhotoStore {
   Future<File> resolve(String filePath);
 }
 
-/// The app documents directory (default store root on device).
-Future<Directory> applicationDocumentsRoot() =>
-    getApplicationDocumentsDirectory();
-
 /// JPEG compression that keeps EXIF (capture time, orientation); falls back
 /// to a plain copy when the native compressor is unavailable (tests,
 /// unsupported formats).
@@ -74,8 +70,8 @@ Future<File> compressKeepingExif(File source, String targetPath) async {
 Future<File> copyUncompressed(File source, String targetPath) =>
     source.copy(targetPath);
 
-/// Store rooted at a directory (the app documents directory on device, a
-/// temp directory in tests).
+/// Store rooted at a directory (the app store folder on device, see
+/// `core/app_store.dart`; a temp directory in tests).
 class LocalPhotoStore implements PhotoStore {
   /// Creates the store; [compressor] defaults to [compressKeepingExif].
   LocalPhotoStore({required this.root, PhotoCompressor? compressor})
@@ -113,12 +109,12 @@ class LocalPhotoStore implements PhotoStore {
     );
   }
 
+  /// Absolute file for a stored path. An absolute path from an earlier build
+  /// is used while it exists and is otherwise re-rooted by its `clinics/`
+  /// tail, so a photo moved into the store folder is still found.
   @override
-  Future<File> resolve(String filePath) async {
-    if (filePath.startsWith('/')) return File(filePath);
-    final dir = await root();
-    return File('${dir.path}/$filePath');
-  }
+  Future<File> resolve(String filePath) =>
+      resolveStoredFile(filePath, root: root, folder: 'clinics');
 }
 
 /// Stores a picked file and writes its [ImageRecord] with tooth tags, kind,

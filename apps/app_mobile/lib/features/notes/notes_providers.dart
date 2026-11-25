@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/app_store.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -87,7 +88,7 @@ final linkableProceduresProvider =
 
 /// Where photo files live; overridden in tests with a temp directory.
 final Provider<PhotoStore> photoStoreProvider = Provider<PhotoStore>(
-  (ref) => LocalPhotoStore(root: applicationDocumentsRoot),
+  (ref) => LocalPhotoStore(root: appStoreDirectory),
 );
 
 /// Camera / gallery picker; overridden in tests with a fake.

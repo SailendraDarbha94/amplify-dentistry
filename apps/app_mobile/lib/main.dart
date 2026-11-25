@@ -8,23 +8,27 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import 'core/app_shell.dart';
+import 'core/app_store.dart';
 import 'core/cloud_auth.dart';
 import 'core/cloud_lifecycle.dart';
 import 'core/logging.dart';
+import 'core/orphaned_session.dart';
 import 'core/providers.dart';
 import 'core/router.dart';
 import 'core/session.dart';
-
-/// Database file name on the device.
-const String databaseName = 'ampdent.db';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installLogging();
   await initializeDateFormatting('en_IN');
-  final db = AppDatabase.open(databaseName);
+  // The store folder first: it moves an older build's files out of the
+  // documents directory before anything opens them (README.md, "Phone
+  // backups").
+  final store = await resolveAppStore();
+  final db = AppDatabase.open(databaseName, directory: appStoreDirectory);
   final session = await bootstrapSession(db);
   const config = CloudConfig.fromEnvironment();
+  await guardRestoredSession(config, databaseExisted: store.databaseExisted);
   final client = await connectCloud(config);
   final continueOffline = await readContinueOffline(db);
   runApp(

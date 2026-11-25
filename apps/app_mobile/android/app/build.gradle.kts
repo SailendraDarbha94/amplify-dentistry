@@ -36,6 +36,14 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    lint {
+        // Dropping android:dataExtractionRules or android:fullBackupContent fails the release build
+        // instead of warning (README.md, "Phone backups"). Lint never checks android:allowBackup;
+        // test/platform/backup_policy_test.dart guards that. Invalid rule files are already fatal
+        // (FullBackupContent).
+        fatal += "DataExtractionRules"
+    }
 }
 
 kotlin {

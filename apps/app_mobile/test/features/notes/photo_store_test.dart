@@ -58,6 +58,27 @@ void main() {
     },
   );
 
+  test('an earlier build\'s absolute path is re-rooted by its clinics/ tail '
+      'once the old file is gone', () async {
+    final stored = await store().save(
+      fake,
+      clinicId: 'c1',
+      patientId: 'p1',
+      imageId: 'img2',
+    );
+    const oldContainer =
+        '/var/mobile/Containers/Data/Application/OLD-UUID/Documents';
+
+    final file = await store().resolve('$oldContainer/${stored.filePath}');
+
+    expect(file.path, '${tmp.path}/docs/${stored.filePath}');
+    expect(file.existsSync(), isTrue);
+  });
+
+  test('an absolute path that still exists is used as it is', () async {
+    expect((await store().resolve(fake.path)).path, fake.path);
+  });
+
   group('PhotoSaver', () {
     late AppTestEnv env;
 
