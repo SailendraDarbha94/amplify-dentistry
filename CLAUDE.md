@@ -29,6 +29,7 @@ dart run melos run test         # test every package with a test/ dir
 dart run melos run gen          # build_runner where needed (packages/data)
 cd packages/<p> && flutter test # one package
 cd apps/app_mobile && flutter run -d "iPhone 17"
+apps/app_mobile/tool/figma_export/export.sh --serve  # every screen as Figma layers; see its README
 ```
 
 Adding a dependency: edit the member `pubspec.yaml`, then run `flutter pub get` from the repo root. Prefer the dependencies already declared; do not add state-management, routing or codegen libraries beyond `flutter_riverpod`, `go_router`, `drift`/`drift_dev`/`build_runner`.
