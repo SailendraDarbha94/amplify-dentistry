@@ -63,8 +63,16 @@ class OutboxPusher {
     this.batchSize = 200,
     this.pendingLimit = 5000,
     this.maxPasses = 50,
+    this.authorized,
     Future<void> Function(Duration)? sleep,
   }) : _sleep = sleep ?? _defaultSleep;
+
+  /// Checked before every request, retries and row-by-row sends included,
+  /// and before a refusal is quarantined: false (the signed-in account is
+  /// no longer the one the run started with or the link was made for, or
+  /// nobody is signed in) stops the push as [SyncFailureKind.notReady],
+  /// with nothing more sent or quarantined. Null: no check.
+  final Future<bool> Function()? authorized;
 
   static const Logger _log = Logger('OutboxPusher');
 
@@ -250,6 +258,9 @@ class OutboxPusher {
       return payload.length;
     } on SyncFailure catch (f) {
       if (!f.isPermanent) rethrow;
+      // A refusal that came back after the account changed says nothing
+      // about the rows: stop instead of quarantining them.
+      await _requireAuthorized();
       if (payload.length == 1) {
         await _quarantine(table, payload.keys.single, f, byTable, counters);
         return 0;
@@ -265,6 +276,7 @@ class OutboxPusher {
         accepted++;
       } on SyncFailure catch (f) {
         if (!f.isPermanent) rethrow;
+        await _requireAuthorized();
         await _quarantine(table, rowId, f, byTable, counters);
       }
     }
@@ -373,6 +385,7 @@ class OutboxPusher {
     List<String> entryIds,
   ) async {
     for (var attempt = 1; ; attempt++) {
+      await _requireAuthorized();
       try {
         await client
             .from(table.name)
@@ -397,6 +410,19 @@ class OutboxPusher {
         }
         await _sleep(backoff.delayFor(attempt));
       }
+    }
+  }
+
+  /// Throws [SyncFailureKind.notReady] when [authorized] says the account
+  /// changed: before every request (retries and row-by-row sends too) and
+  /// before a refusal is turned into a quarantine.
+  Future<void> _requireAuthorized() async {
+    final check = authorized;
+    if (check != null && !await check()) {
+      throw const SyncFailure(
+        SyncFailureKind.notReady,
+        'the account changed while sending; nothing more was sent',
+      );
     }
   }
 

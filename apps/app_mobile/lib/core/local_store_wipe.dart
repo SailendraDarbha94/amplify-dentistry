@@ -9,9 +9,10 @@
 /// discarded row pointed to there.
 ///
 /// This is the one place the app deletes rows. It is reachable only from
-/// the sign-in conflict chooser after a destructive confirmation, and it
-/// concerns data that has never left the device (the linker refuses to
-/// adopt while an outbox is pending, so a synced clinic is never wiped).
+/// the sign-in conflict chooser after a destructive confirmation, for a
+/// local clinic that was never linked to the server: `replaceLocalWith`
+/// refuses a clinic this phone has linked, whose data may include changes
+/// not yet sent and photo, signature and scan files that do not sync.
 /// Files go only after the rows are gone, so a failed wipe never leaves a
 /// row pointing at a missing file, and nothing outside the store's file
 /// folders ([appStoreFileFolders]) is touched, the database least of all.
@@ -55,10 +56,7 @@ Future<void> wipeLocalStore(
   final syncState = DriftSyncStateRepository(db);
   await syncState.resetWatermarks();
   for (final key in [
-    SyncStateKeys.linkedClinicId,
-    SyncStateKeys.linkedMemberId,
-    SyncStateKeys.linkMode,
-    SyncStateKeys.linkedAt,
+    ...SyncStateKeys.linkKeys,
     AppStateKeys.activeMemberId,
     SyncStateKeys.lastPushAt,
     SyncStateKeys.lastPullAt,

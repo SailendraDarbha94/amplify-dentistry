@@ -35,6 +35,7 @@ export 'cloud_providers.dart'
         LoggedMessagingProvider,
         messagingModeProvider,
         messagingProvider,
+        signOutProvider,
         syncEngineProvider,
         syncNowProvider,
         syncSchedulerProvider,

@@ -25,6 +25,20 @@ abstract final class SyncStateKeys {
   /// Member id of the signed-in user in the linked clinic.
   static const String linkedMemberId = 'linked_member_id';
 
+  /// Supabase auth user id the link was made for, so a sign-in by another
+  /// account is noticed (absent on links recorded by older builds; empty
+  /// once an account signed in on such a link before it could be checked).
+  static const String linkedUserId = 'linked_user_id';
+
+  /// Every key of the clinic link, which a local wipe clears together.
+  static const List<String> linkKeys = [
+    linkedClinicId,
+    linkedMemberId,
+    linkedUserId,
+    linkMode,
+    linkedAt,
+  ];
+
   /// How the link was made (`pushedLocal` or `adoptedRemote`).
   static const String linkMode = 'link_mode';
 

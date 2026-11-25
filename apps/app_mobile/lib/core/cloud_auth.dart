@@ -156,11 +156,19 @@ class CloudAuthController extends Notifier<CloudAuthState> {
   /// Forgets a pending code request.
   void cancelOtp() => state = state.copyWith(clearPendingOtp: true);
 
-  /// Signs out on this device only. Local data is kept.
+  /// Signs out on this device only. Local data is kept. The app signs out
+  /// through `signOutProvider`, which first sends this account's waiting
+  /// changes.
   Future<void> signOut() async {
     final client = ref.read(cloudClientProvider);
     if (client == null) return;
-    await client.auth.signOut();
+    try {
+      await client.auth.signOut();
+    } on Object catch (e) {
+      // gotrue drops the local session before it calls the server, so an
+      // offline sign-out still signs out here.
+      _log.warning('server sign-out failed (${e.runtimeType})');
+    }
     _apply(null);
     state = const CloudAuthState();
     _log.info('signed out');

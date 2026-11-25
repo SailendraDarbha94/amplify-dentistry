@@ -23,14 +23,20 @@ class AccountPage extends ConsumerWidget {
     final ok = await ConfirmSheet.show(
       context,
       title: 'Sign out of this phone?',
-      message:
-          'Patient records stay on this phone and keep working offline. '
-          'Changes queue up and sync again after you sign back in.',
+      message: MobileStrings.signOutMessage,
       confirmLabel: 'Sign out',
       icon: Icons.logout,
     );
     if (!ok) return;
-    await ref.read(cloudAuthProvider.notifier).signOut();
+    final sends =
+        ref.read(syncEngineProvider) is SupabaseSyncEngine &&
+        (ref.read(syncSchedulerProvider)?.isOnline ?? true);
+    if (sends && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(MobileStrings.sendingBeforeSignOut)),
+      );
+    }
+    await ref.read(signOutProvider)();
   }
 
   @override
@@ -173,6 +179,10 @@ class _LinkCard extends ConsumerWidget {
     final (label, tone) = switch (link.phase) {
       LinkPhase.linked => ('Linked', BadgeTone.success),
       LinkPhase.checking || LinkPhase.pulling => ('Working', BadgeTone.info),
+      LinkPhase.choosing when link.conflict == LinkConflict.notAMember => (
+        MobileStrings.notAMemberBadge,
+        BadgeTone.danger,
+      ),
       LinkPhase.choosing => ('Needs a choice', BadgeTone.warning),
       LinkPhase.failed => ('Failed', BadgeTone.danger),
       LinkPhase.unlinked => ('No clinic yet', BadgeTone.warning),
@@ -212,7 +222,11 @@ class _LinkCard extends ConsumerWidget {
             FilledButton.tonal(
               key: const ValueKey('account-resolve-link'),
               onPressed: () => context.push(signInLocation),
-              child: const Text('Choose a clinic'),
+              child: Text(
+                link.conflict == LinkConflict.notAMember
+                    ? MobileStrings.notAMemberAction
+                    : 'Choose a clinic',
+              ),
             ),
           if (link.phase == LinkPhase.failed ||
               link.phase == LinkPhase.idle ||

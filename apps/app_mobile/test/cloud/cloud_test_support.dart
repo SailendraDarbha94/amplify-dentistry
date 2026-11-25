@@ -46,6 +46,20 @@ Future<void> signIn(ProviderContainer container, FakeSupabase fake) => container
     .read(cloudAuthProvider.notifier)
     .signInWithPassword(email: fake.email, password: fake.password);
 
+/// Signs in with another account of [fake] (added to
+/// [FakeSupabase.otherAccounts] with [userId] and a password).
+Future<void> signInAs(
+  ProviderContainer container,
+  FakeSupabase fake, {
+  required String email,
+  required String userId,
+}) {
+  fake.otherAccounts[email] = (id: userId, password: 'pw-$userId');
+  return container
+      .read(cloudAuthProvider.notifier)
+      .signInWithPassword(email: email, password: 'pw-$userId');
+}
+
 /// Runs the link flow once (it completes, adopt pull included, before the
 /// future resolves) and returns the resulting state. No timers: this also
 /// runs inside `testWidgets`' fake async zone.
@@ -134,6 +148,41 @@ Future<void> seedRemoteClinic(
       scratch,
       memberUserIds: {owner.id: ownerUserId ?? fake.userId},
     );
+  } finally {
+    await scratch.close();
+  }
+}
+
+/// Puts [member] of [clinic] on [fake]'s server bound to [userId], as the
+/// sync would have pushed it (every column, through the row codec).
+Future<void> seedRemoteMember(
+  FakeSupabase fake, {
+  required Clinic clinic,
+  required ClinicMember member,
+  required String userId,
+}) async {
+  final scratch = AppDatabase.inMemory(seedOnOpen: false);
+  try {
+    final repos = DriftRepositories(scratch);
+    final ctx = ActorContext(
+      clinicId: clinic.id,
+      actorId: member.id,
+      deviceId: 'device-other',
+    );
+    await repos.clinics.createClinic(ctx, clinic);
+    await repos.clinics.upsertMember(ctx, member);
+    final sync = syncTablesByName['clinic_members']!;
+    final info = scratch.allTables.firstWhere(
+      (t) => t.actualTableName == 'clinic_members',
+    );
+    final codec = SyncRowCodec(info, jsonTextColumns: sync.jsonTextColumns);
+    final row =
+        (await scratch.customSelect('SELECT * FROM clinic_members').get())
+            .singleWhere((r) => r.data['id'] == member.id);
+    fake.seed('clinic_members', {
+      ...codec.toServer(row.data),
+      'user_id': userId,
+    });
   } finally {
     await scratch.close();
   }
