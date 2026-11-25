@@ -187,29 +187,29 @@ void main() {
       },
     );
 
-    test(
-      'a clinic without a recorded primary is claimed by the first minter',
-      () async {
-        final clinics = env.repos.clinics;
-        // Simulate a clinic created before the setting existed.
-        await env.db.customStatement(
-          "DELETE FROM settings WHERE setting_key = 'device.primary'",
-        );
-        expect(await clinics.primaryDeviceId(clinicId), isNull);
-        const other = ActorContext(
-          clinicId: clinicId,
-          actorId: dentistId,
-          deviceId: 'b2c4-second-phone',
-        );
-        expect(await clinics.nextPatientNumber(other), 'P-00001');
-        expect(await clinics.primaryDeviceId(clinicId), 'b2c4-second-phone');
-        // The original device is now secondary.
-        expect(await clinics.nextPatientNumber(ctx), 'P-DEVI-00001');
-        // The owner can move the primary role explicitly.
-        await clinics.setPrimaryDevice(ctx, deviceId);
-        expect(await clinics.nextPatientNumber(ctx), 'P-00002');
-      },
-    );
+    test('a clinic without a recorded primary is numbered plainly only by its creator', () async {
+      final clinics = env.repos.clinics;
+      // Simulate a clinic created before the setting existed.
+      await env.db.customStatement(
+        "DELETE FROM settings WHERE setting_key = 'device.primary'",
+      );
+      expect(await clinics.primaryDeviceId(clinicId), isNull);
+      const other = ActorContext(
+        clinicId: clinicId,
+        actorId: dentistId,
+        deviceId: 'b2c4-second-phone',
+      );
+      // A phone that did not create the clinic stays secondary.
+      expect(await clinics.nextPatientNumber(other), 'P-B2C4-00001');
+      expect(await clinics.primaryDeviceId(clinicId), isNull);
+      // The creating phone acts as primary (recorded after a pull).
+      expect(await clinics.nextPatientNumber(ctx), 'P-00001');
+      expect(await clinics.primaryDeviceId(clinicId), isNull);
+      // The owner can move the primary role explicitly.
+      await clinics.setPrimaryDevice(ctx, 'b2c4-second-phone');
+      expect(await clinics.nextPatientNumber(other), 'P-00002');
+      expect(await clinics.nextPatientNumber(ctx), 'P-DEVI-00001');
+    });
 
     test('rejects writes for another clinic', () async {
       const other = ActorContext(
@@ -244,12 +244,17 @@ void main() {
         await clinics.getSetting(clinicId, SettingKeys.patientNumberCounter),
         counterToJson(0),
       );
+      // One event for the default written at creation, one for the change.
       final events = await env.repos.audit.forEntity(
         clinicId,
         'Setting',
         '$clinicId:${SettingKeys.notation}',
       );
-      expect(events.single.action, AuditAction.settingsChange);
+      expect(events, hasLength(2));
+      expect(
+        events.every((e) => e.action == AuditAction.settingsChange),
+        isTrue,
+      );
     });
 
     test('chairs and members', () async {

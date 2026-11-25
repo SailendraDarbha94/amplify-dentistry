@@ -141,9 +141,9 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | What | Where | Notes |
 |---|---|---|
 | Clinic, patients, clinical rows, invoices, audit log, sync outbox | `ampdent.db.sqlite` in the store folder, via `drift_flutter` | opened by `AppDatabase.open(databaseName, directory: appStoreDirectory)` in `main.dart`; SQLite's default rollback journal, so the only other file is a short-lived `ampdent.db.sqlite-journal`; clinical rows are append-only (status transitions, never row deletes) |
-| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, `sync_state` does not; a launch that finds a copied database mints a new one first (install check, below) |
+| Device id | `sync_state` table (`device_id`), with the clinic setting `device.id` as a legacy fallback | resolved by `bootstrapSession` on launch; the clinic setting syncs between devices, so it is read only on an install that predates `sync_state` and never written; a launch that finds a copied database mints a new one first (install check, below) |
 | Install nonce | `sync_state` table (`install_nonce`) and the device vault (`install-nonce`) | a UUID written to both on a new, upgraded or copied database (`stampInstall`, `lib/core/install_check.dart`); a database whose nonce the vault does not hold is a copy from another phone or install |
-| Active member | `settings` table of the clinic (`session.activeMemberId`) | resolved by `bootstrapSession` on launch |
+| Active member | `sync_state` table (`app.active_member_id`) | written on activation and by Settings > Members > *Act as this member* (each records a `login` audit event); `bootstrapSession` falls back to the member the clinic link was made for, then the owner. Older builds kept it in the clinic setting `session.activeMemberId`, which syncs between phones: a phone carries over its own last choice from its audit log, never the setting's value, and never writes the setting |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
@@ -236,7 +236,8 @@ What it means for a clinic:
   attention), sign in on the new phone, wait for the download, and check the patient list before
   resetting the old phone. The records come down from Supabase. Clinical photos, consent signature
   images, licence scans and the old phone's audit log do not: their bytes are not synced yet, so they
-  stay on the old phone (docs/SETUP-CLOUD.md, section 13).
+  stay on the old phone (docs/SETUP-CLOUD.md, section 13). If the old phone created the clinic, the new
+  one numbers new patients `P-<code>-...`, not `P-00001` (packages/data/README.md, "Numbering").
 - **Offline-only**: the phone holds the only copy. A lost, broken or reset phone loses every record,
   and a phone change moves nothing. The exports are copies for reading and for patients' record
   requests, not backups: nothing imports them, and the clinic JSON carries no photos, signatures or

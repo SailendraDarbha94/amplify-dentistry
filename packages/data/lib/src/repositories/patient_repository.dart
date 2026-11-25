@@ -21,7 +21,8 @@ abstract class PatientRepository {
   /// Stream of the given patients (any order), for lists that resolve ids.
   Stream<List<Patient>> watchByIds(Iterable<String> ids);
 
-  /// Creates or updates a patient (audited).
+  /// Creates or updates a patient (audited). A patient without a patient
+  /// number is given the next one (README.md, "Numbering").
   Future<Patient> upsert(ActorContext ctx, Patient patient);
 
   /// Searches active patients by name, phone or patient number.

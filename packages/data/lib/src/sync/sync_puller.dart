@@ -10,6 +10,7 @@ import '../db/app_database.dart';
 import '../db/converters.dart';
 import '../repositories/drift/drift_perio_repository.dart';
 import 'outbox_repository.dart';
+import 'patient_number_repair.dart';
 import 'row_codec.dart';
 import 'sync_errors.dart';
 import 'sync_state_repository.dart';
@@ -77,6 +78,7 @@ class TablePuller {
     required this.clinicId,
     this.pageSize = 1000,
     this.includeServerAuthored = false,
+    this.numberRepair,
   });
 
   static const Logger _log = Logger('TablePuller');
@@ -98,6 +100,10 @@ class TablePuller {
 
   /// Rows per page.
   final int pageSize;
+
+  /// Frees a pulled patient's number when another local patient holds it,
+  /// so the pull never trips the local unique index (null: no repair).
+  final PatientNumberRepair? numberRepair;
 
   /// Whether tables flagged `SyncTable.skipServerAuthored` (`audit_events`)
   /// also pull the rows the server wrote itself (`device_id = 'server'` or
@@ -143,9 +149,20 @@ class TablePuller {
       }
       report.fetched += rows.length;
       if (rows.isEmpty) break;
+      // A patient renumbered to free a pulled number must clear the whole
+      // page, not only the row that collided.
+      final pageNumbers = table.name == 'patients'
+          ? [for (final r in rows) '${r['patient_number']}']
+          : const <String>[];
       await db.transaction(() async {
         for (final row in rows) {
-          await _apply(table, codec, row.cast<String, Object?>(), report);
+          await _apply(
+            table,
+            codec,
+            row.cast<String, Object?>(),
+            report,
+            pageNumbers,
+          );
         }
       });
       final last = rows.last;
@@ -185,6 +202,7 @@ class TablePuller {
     SyncRowCodec codec,
     Map<String, Object?> server,
     TablePullReport report,
+    List<String> pageNumbers,
   ) async {
     final values = codec.fromServer(server);
     final keyValues = [for (final c in table.keyColumns) '${values[c]}'];
@@ -198,6 +216,7 @@ class TablePuller {
         .getSingleOrNull();
     final info = codec.table;
     if (local == null) {
+      await _freeNumber(table, values, pageNumbers);
       final (sql, vars) = codec.insertSql(values);
       await db.customInsert(sql, variables: vars, updates: {info});
       await _afterInsert(table, keyValues);
@@ -220,9 +239,21 @@ class TablePuller {
         return;
       }
     }
+    await _freeNumber(table, values, pageNumbers);
     final (sql, vars) = codec.updateSql(values, table.keyColumns);
     await db.customUpdate(sql, variables: vars, updates: {info});
     report.updated++;
+  }
+
+  /// The server owns a pulled patient's number: a local patient that holds
+  /// it is renumbered first ([PatientNumberRepair]).
+  Future<void> _freeNumber(
+    SyncTable table,
+    Map<String, Object?> values,
+    List<String> pageNumbers,
+  ) async {
+    if (table.name != 'patients') return;
+    await numberRepair?.freeNumber(values, alsoTaken: pageNumbers);
   }
 
   /// Local-only derived data that a pulled row must bring with it. The

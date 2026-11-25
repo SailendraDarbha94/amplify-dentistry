@@ -5,15 +5,27 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'providers.dart' show databaseProvider;
+import 'providers.dart' show auditRepositoryProvider, databaseProvider;
 
-/// App-level setting keys stored in the per-clinic `settings` table.
+/// Legacy keys of device-specific values that older builds kept in the
+/// per-clinic `settings` table, which syncs between the clinic's phones.
+/// Both now live in the device-local `sync_state` table
+/// (`SyncStateKeys.deviceId`, [AppStateKeys.activeMemberId]); these are
+/// read only to carry an older install over, and never written.
 abstract final class AppSettingKeys {
-  /// Stable id of this device, generated on first run and never changed.
+  /// This device's id, before `sync_state` held it.
   static const String deviceId = 'device.id';
 
-  /// Member the app acts as (single-user device; switchable in settings).
+  /// The member the app acted as, before `sync_state` held it. Another
+  /// phone of a synced clinic could overwrite it.
   static const String activeMemberId = 'session.activeMemberId';
+}
+
+/// Keys of the app's own device-local values in the `sync_state` table,
+/// which never syncs (like `app.continue_offline`).
+abstract final class AppStateKeys {
+  /// Member id the app acts as on this device.
+  static const String activeMemberId = 'app.active_member_id';
 }
 
 /// Who the app is acting as on this device. [clinicId] is null until the
@@ -23,8 +35,8 @@ class AppSession {
   /// Creates a session.
   const AppSession({required this.deviceId, this.clinicId, this.memberId});
 
-  /// Device id (persisted under [AppSettingKeys.deviceId] once a clinic
-  /// exists; before that it lives in memory and is written by onboarding).
+  /// Device id, kept in the device-local `sync_state` table
+  /// (`SyncStateKeys.deviceId`) from the first run.
   final String deviceId;
 
   /// Current clinic, or null on a fresh install.
@@ -65,14 +77,13 @@ Future<List<Clinic>> listLocalClinics(AppDatabase db) =>
     db.select(db.clinics).get();
 
 /// Resolves the session for this device from the local database: the first
-/// clinic, this device's id and the active member (persisted choice, else
-/// the owner dentist, else the first active member).
+/// clinic, this device's id and the member it acts as
+/// ([resolveActiveMemberId]).
 ///
 /// The device id lives in the device-local `sync_state` table
 /// (`SyncStateKeys.deviceId`); the clinic-scoped `device.id` setting is read
-/// as a fallback for installs that predate `sync_state`, because that
-/// setting syncs between devices and would otherwise swap ids once a second
-/// device joins the clinic.
+/// as a fallback for installs that predate `sync_state` and is no longer
+/// written, because that setting syncs between devices.
 Future<AppSession> bootstrapSession(AppDatabase db) async {
   const log = Logger('session');
   final syncState = DriftSyncStateRepository(db);
@@ -83,8 +94,6 @@ Future<AppSession> bootstrapSession(AppDatabase db) async {
   }
   final clinic = clinics.first;
   final repo = DriftClinicRepository(db);
-  final members = await repo.members(clinic.id);
-  final memberId = await _resolveMemberId(repo, clinic.id, members);
   var deviceId = await syncState.read(SyncStateKeys.deviceId);
   if (deviceId == null || deviceId.isEmpty) {
     deviceId = decodeStringSetting(
@@ -93,20 +102,13 @@ Future<AppSession> bootstrapSession(AppDatabase db) async {
     if (deviceId == null || deviceId.isEmpty) deviceId = newId();
     await syncState.write(SyncStateKeys.deviceId, deviceId);
   }
-  final setting = decodeStringSetting(
-    await repo.getSetting(clinic.id, AppSettingKeys.deviceId),
+  final memberId = await resolveActiveMemberId(
+    clinicId: clinic.id,
+    deviceId: deviceId,
+    members: await repo.members(clinic.id),
+    syncState: syncState,
+    audit: DriftAuditRepository(db),
   );
-  if (setting == null || setting.isEmpty) {
-    await repo.setSetting(
-      ActorContext(
-        clinicId: clinic.id,
-        actorId: memberId ?? 'system',
-        deviceId: deviceId,
-      ),
-      AppSettingKeys.deviceId,
-      encodeStringSetting(deviceId),
-    );
-  }
   return AppSession(
     deviceId: deviceId,
     clinicId: clinic.id,
@@ -114,19 +116,66 @@ Future<AppSession> bootstrapSession(AppDatabase db) async {
   );
 }
 
-Future<String?> _resolveMemberId(
-  ClinicRepository repo,
-  String clinicId,
-  List<ClinicMember> members,
-) async {
-  final stored = decodeStringSetting(
-    await repo.getSetting(clinicId, AppSettingKeys.activeMemberId),
-  );
-  if (stored != null && members.any((m) => m.id == stored)) return stored;
+/// The member [deviceId] acts as in [clinicId], from [members] (the
+/// clinic's active members): the choice stored on this device; else this
+/// device's own last choice under an older build; else the member its
+/// clinic link was made for; else the owner dentist; else the first member.
+///
+/// Older builds kept the choice in the clinic setting
+/// `session.activeMemberId`, which syncs, so its current value may be
+/// another phone's. This device's own writes of it are in its audit log
+/// (audit events never leave the phone, and pulled settings carry none), so
+/// on an install that has never stored a choice here the newest of them is
+/// carried over into `sync_state`. Once a choice is stored, later ones come
+/// only from activation and switching, so a choice that goes stale (the
+/// member left) falls back to the linked member, never to the old setting.
+Future<String?> resolveActiveMemberId({
+  required String clinicId,
+  required String deviceId,
+  required List<ClinicMember> members,
+  required SyncStateRepository syncState,
+  required AuditRepository audit,
+}) async {
+  bool current(String? id) => id != null && members.any((m) => m.id == id);
+  final chosen = await syncState.read(AppStateKeys.activeMemberId);
+  if (current(chosen)) return chosen;
+  if (chosen == null) {
+    final own = await _ownLegacyChoice(audit, clinicId, deviceId);
+    if (current(own)) {
+      await syncState.write(AppStateKeys.activeMemberId, own);
+      return own;
+    }
+  }
+  if (await syncState.read(SyncStateKeys.linkedClinicId) == clinicId) {
+    final linked = await syncState.read(SyncStateKeys.linkedMemberId);
+    if (current(linked)) return linked;
+  }
   for (final m in members) {
     if (m.role == ClinicRole.ownerDentist) return m.id;
   }
   return members.isEmpty ? null : members.first.id;
+}
+
+/// The member named by [deviceId]'s newest audited write of the legacy
+/// `session.activeMemberId` setting, or null.
+Future<String?> _ownLegacyChoice(
+  AuditRepository audit,
+  String clinicId,
+  String deviceId,
+) async {
+  final events = await audit.forEntity(
+    clinicId,
+    'Setting',
+    '$clinicId:${AppSettingKeys.activeMemberId}',
+  );
+  for (final e in events.reversed) {
+    if (e.deviceId != deviceId || e.action != AuditAction.settingsChange) {
+      continue;
+    }
+    final value = e.after?['value'];
+    return value is String ? decodeStringSetting(value) : null;
+  }
+  return null;
 }
 
 /// Encodes a plain string for the JSON-valued settings table.
@@ -156,53 +205,58 @@ final Provider<AppSession> initialSessionProvider = Provider<AppSession>(
 final NotifierProvider<AppSessionNotifier, AppSession> appSessionProvider =
     NotifierProvider<AppSessionNotifier, AppSession>(AppSessionNotifier.new);
 
-/// Holds the [AppSession] and persists changes to it.
+/// Holds the [AppSession] and persists changes to it, in the device-local
+/// `sync_state` table only: the member one phone acts as never changes
+/// another phone's.
 class AppSessionNotifier extends Notifier<AppSession> {
   @override
   AppSession build() => ref.watch(initialSessionProvider);
 
-  /// Marks onboarding complete and persists device id and active member.
+  DriftSyncStateRepository get _syncState =>
+      DriftSyncStateRepository(ref.read(databaseProvider));
+
+  /// Marks onboarding (or adopting a clinic) complete: persists the device
+  /// id and the member this device acts as, and records the start of that
+  /// member's session in the audit log.
   Future<void> activate({
-    required ClinicRepository clinics,
     required String clinicId,
     required String memberId,
   }) async {
-    final ctx = ActorContext(
-      clinicId: clinicId,
-      actorId: memberId,
-      deviceId: state.deviceId,
-    );
-    await clinics.setSetting(
-      ctx,
-      AppSettingKeys.deviceId,
-      encodeStringSetting(state.deviceId),
-    );
-    await clinics.setSetting(
-      ctx,
-      AppSettingKeys.activeMemberId,
-      encodeStringSetting(memberId),
-    );
-    final syncState = DriftSyncStateRepository(ref.read(databaseProvider));
+    final syncState = _syncState;
     if (await syncState.read(SyncStateKeys.deviceId) == null) {
       await syncState.write(SyncStateKeys.deviceId, state.deviceId);
     }
-    state = state.copyWith(clinicId: clinicId, memberId: memberId);
+    await syncState.write(AppStateKeys.activeMemberId, memberId);
+    final next = state.copyWith(clinicId: clinicId, memberId: memberId);
+    await _recordActing(next.actor, previous: null);
+    state = next;
   }
 
   /// Forgets the clinic and member (the local store was wiped); the device
   /// id is kept.
   void reset() => state = AppSession(deviceId: state.deviceId);
 
-  /// Switches the member the device acts as and persists the choice.
-  Future<void> switchMember({
-    required ClinicRepository clinics,
-    required String memberId,
-  }) async {
-    await clinics.setSetting(
-      state.actor,
-      AppSettingKeys.activeMemberId,
-      encodeStringSetting(memberId),
-    );
-    state = state.copyWith(memberId: memberId);
+  /// Switches the member this device acts as, persists the choice on this
+  /// device and records the switch in the audit log.
+  Future<void> switchMember({required String memberId}) async {
+    final previous = state.memberId;
+    await _syncState.write(AppStateKeys.activeMemberId, memberId);
+    final next = state.copyWith(memberId: memberId);
+    await _recordActing(next.actor, previous: previous);
+    state = next;
   }
+
+  /// A `login` event: [actor] starts acting on this device, after
+  /// [previous] (null on activation). Audit events stay on the device.
+  Future<void> _recordActing(ActorContext actor, {required String? previous}) =>
+      ref
+          .read(auditRepositoryProvider)
+          .append(
+            actor,
+            action: AuditAction.login,
+            entityType: 'ClinicMember',
+            entityId: actor.actorId,
+            before: previous == null ? null : {'memberId': previous},
+            after: {'memberId': actor.actorId},
+          );
 }

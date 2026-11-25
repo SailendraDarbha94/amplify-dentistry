@@ -1,11 +1,12 @@
 /// Discards everything in the local store so an empty device can adopt a
 /// server clinic. Only the device-local `sync_state` rows survive (device
-/// id, "continue offline" choice); the clinic link, watermarks, heartbeat
-/// time and rejected-row notes there are cleared, the rows staying with no
-/// value, so the adopt starts clean. The global catalogue and drug master
-/// are re-seeded. Then the discarded clinic's files leave the store folder
-/// (`app_store.dart`): `clinics/<clinicId>/` (photos and signatures) and
-/// every licence scan, photo or signature a discarded row pointed to there.
+/// id, "continue offline" choice); the clinic link, the acting member,
+/// watermarks, heartbeat time and rejected-row notes there are cleared, the
+/// rows staying with no value, so the adopt starts clean. The global
+/// catalogue and drug master are re-seeded. Then the discarded clinic's
+/// files leave the store folder (`app_store.dart`): `clinics/<clinicId>/`
+/// (photos and signatures) and every licence scan, photo or signature a
+/// discarded row pointed to there.
 ///
 /// This is the one place the app deletes rows. It is reachable only from
 /// the sign-in conflict chooser after a destructive confirmation, and it
@@ -22,16 +23,17 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 
 import 'app_store.dart';
+import 'session.dart' show AppStateKeys;
 import 'stored_file_path.dart';
 import 'temp_files.dart';
 
 const Logger _log = Logger('local-store-wipe');
 
 /// Deletes every row of every table except `sync_state`, clears the link,
-/// watermarks, heartbeat and rejected-row notes, re-seeds the global
-/// catalogue, and deletes the discarded clinic's files under
-/// [storeDirectory]. The folder of [keepClinicId] (the clinic about to be
-/// adopted) is kept even if a discarded row pointed into it.
+/// the acting member, watermarks, heartbeat and rejected-row notes,
+/// re-seeds the global catalogue, and deletes the discarded clinic's files
+/// under [storeDirectory]. The folder of [keepClinicId] (the clinic about to
+/// be adopted) is kept even if a discarded row pointed into it.
 Future<void> wipeLocalStore(
   AppDatabase db, {
   Future<Directory> Function() storeDirectory = appStoreDirectory,
@@ -57,6 +59,7 @@ Future<void> wipeLocalStore(
     SyncStateKeys.linkedMemberId,
     SyncStateKeys.linkMode,
     SyncStateKeys.linkedAt,
+    AppStateKeys.activeMemberId,
     SyncStateKeys.lastPushAt,
     SyncStateKeys.lastPullAt,
     SyncStateKeys.lastFullSyncAt,

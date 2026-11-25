@@ -54,8 +54,14 @@ String sterilisationLogText({
   if (address.isNotEmpty) b.writeln(address);
   b.writeln('Ph: ${clinic.phone}');
   b.writeln();
+  // Wide enough for the longest load number (`SC-7F3A-00012` on a phone
+  // other than the primary), plus a space.
+  final noWidth = cycles.fold(
+    9,
+    (w, c) => c.cycleNumber.length + 1 > w ? c.cycleNumber.length + 1 : w,
+  );
   final header =
-      '${_pad('No.', 9)}${_pad('Date & time', 19)}${_pad('Autoclave', 14)}'
+      '${_pad('No.', noWidth)}${_pad('Date & time', 19)}${_pad('Autoclave', 14)}'
       '${_pad('Type', 9)}${_pad('Temp', 7)}${_pad('kPa', 6)}${_pad('Hold', 6)}'
       '${_pad('CI', 5)}${_pad('BI', 9)}Operator';
   b.writeln(header);
@@ -65,7 +71,7 @@ String sterilisationLogText({
   }
   for (final c in cycles) {
     b.writeln(
-      '${_pad(c.cycleNumber, 9)}'
+      '${_pad(c.cycleNumber, noWidth)}'
       '${_pad(AppFormat.dateTime(c.cycledAt), 19)}'
       '${_pad(c.autoclaveName, 14)}'
       '${_pad(cycleTypeLabel(c.cycleType), 9)}'

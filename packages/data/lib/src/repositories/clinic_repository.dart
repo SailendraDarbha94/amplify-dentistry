@@ -11,8 +11,10 @@ abstract class ClinicRepository {
   /// Stream of the clinic row.
   Stream<Clinic?> watchClinic(String clinicId);
 
-  /// Creates the clinic and seeds its default settings (GST rates, notation,
-  /// counters) in one transaction. [ctx.clinicId] must equal [clinic.id].
+  /// Creates the clinic and its default settings in one transaction: GST
+  /// rates, notation and this device as the primary device through the
+  /// audited writer (queued for the server), zeroed counters locally only.
+  /// [ctx.clinicId] must equal [clinic.id].
   Future<Clinic> createClinic(ActorContext ctx, Clinic clinic);
 
   /// Updates the clinic row.
@@ -70,13 +72,15 @@ abstract class ClinicRepository {
   /// GST rate history as a table (India defaults when unset).
   Future<GstRateTable> loadGstRateTable(String clinicId);
 
-  /// GST rate history rows (empty when unset).
+  /// GST rate history rows; the India defaults (as `createClinic` seeds
+  /// them) when unset, which a clinic created by an older build shows on
+  /// every phone but the one that created it.
   Future<List<GstRate>> loadGstRates(String clinicId);
 
   /// Replaces the GST rate history.
   Future<void> saveGstRates(ActorContext ctx, List<GstRate> rates);
 
-  /// Display notation (FDI when unset).
+  /// Display notation; the clinic's own default notation when unset.
   Future<ToothNotation> loadNotation(String clinicId);
 
   /// Saves the display notation.
@@ -89,10 +93,19 @@ abstract class ClinicRepository {
   /// Makes [deviceId] the clinic's primary device.
   Future<void> setPrimaryDevice(ActorContext ctx, String deviceId);
 
+  /// Records this device as the primary (audited, queued for the server)
+  /// when it created the clinic and the role is unrecorded or only seeded
+  /// here. Call only when the server holds no `device.primary`: the sync
+  /// engine checks after each pull. Returns whether it wrote; idempotent.
+  Future<bool> publishPrimaryDevice(ActorContext ctx);
+
   /// Mints the next patient number: `P-00001`, `P-00002`, ... on the primary
   /// device; `P-<code>-00001` on any other device, where `code` is the first
   /// four characters of the device id, so numbers minted offline on several
-  /// phones never collide on the server's unique index.
+  /// phones never collide on the server's unique index. Each sequence
+  /// starts above the highest number of its form already in the clinic's
+  /// patients. With no primary recorded, only the device that created the
+  /// clinic takes the role.
   Future<String> nextPatientNumber(ActorContext ctx);
 
   /// Mints the next local draft invoice number

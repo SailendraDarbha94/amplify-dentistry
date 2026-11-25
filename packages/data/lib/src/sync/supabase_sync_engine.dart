@@ -7,11 +7,16 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:supabase/supabase.dart';
 
 import '../db/app_database.dart';
+import '../db/settings_codec.dart';
+import '../repositories/actor_context.dart';
 import '../repositories/audit_repository.dart';
 import '../repositories/drift/drift_audit_repository.dart';
+import '../repositories/drift/drift_clinic_repository.dart';
 import 'async_mutex.dart';
 import 'device_heartbeat.dart';
 import 'outbox_repository.dart';
+import 'patient_number_repair.dart';
+import 'row_codec.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
 import 'sync_puller.dart';
@@ -81,6 +86,12 @@ class SupabaseSyncEngine implements SyncEngine {
       clinicId: clinicId,
       pageSize: pullPageSize,
       includeServerAuthored: includeServerAudit,
+      numberRepair: PatientNumberRepair(
+        db,
+        syncState: this.syncState,
+        outbox: this.outbox,
+        retryHeld: (id) => repair.retry(id),
+      ),
     );
     final info = deviceInfo;
     _heartbeat = info == null
@@ -250,6 +261,56 @@ class SupabaseSyncEngine implements SyncEngine {
     final at = _clock();
     await syncState.writeInstant(SyncStateKeys.lastPullAt, at);
     _emit(_current.copyWith(lastPulledAt: at));
+    await _publishPrimaryDevice();
+  }
+
+  /// After a completed pull the creating phone records the clinic's
+  /// primary device when the server holds none: it claims a role nobody
+  /// recorded, or queues one an older build only seeded
+  /// (`publishPrimaryDevice`, README.md "Numbering"). When the server
+  /// already holds one, that one wins: a seeded value that survived the
+  /// pull (this phone's clock ran ahead of the server's) is replaced by it.
+  /// Asks the server only while a write is due, so once the role is
+  /// recorded this is a local check. A failure is logged and never fails
+  /// the pull; the next pull tries again.
+  Future<void> _publishPrimaryDevice() async {
+    try {
+      final deviceId = await syncState.read(SyncStateKeys.deviceId);
+      if (deviceId == null || deviceId.isEmpty) return;
+      final member = await syncState.read(SyncStateKeys.linkedMemberId);
+      final ctx = ActorContext(
+        clinicId: clinicId,
+        actorId: member == null || member.isEmpty ? 'system' : member,
+        deviceId: deviceId,
+      );
+      final clinics = DriftClinicRepository(db);
+      if (!await clinics.wouldPublishPrimaryDevice(ctx)) return;
+      final rows = await client
+          .from('settings')
+          .select('value_json,updated_at')
+          .eq('clinic_id', clinicId)
+          .eq('setting_key', SettingKeys.primaryDeviceId)
+          .limit(1);
+      if (rows.isEmpty) {
+        if (await clinics.publishPrimaryDevice(ctx)) {
+          _log.info('primary device setting queued for the server');
+        }
+        return;
+      }
+      final value = rows.first['value_json'];
+      final server = value is String ? value : null;
+      if (server == null || server == await clinics.primaryDeviceId(clinicId)) {
+        return;
+      }
+      await clinics.acceptPrimaryDevice(
+        clinicId,
+        server,
+        updatedAt: parseInstant('${rows.first['updated_at']}'),
+      );
+      _log.info('primary device taken from the server');
+    } on Object catch (e) {
+      _log.warning('primary device check failed: ${e.runtimeType}');
+    }
   }
 
   @override

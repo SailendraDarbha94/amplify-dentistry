@@ -216,21 +216,27 @@ final Provider<OutboxRepository> outboxRepositoryProvider =
 final FutureProvider<DocumentFonts> documentFontsProvider =
     FutureProvider<DocumentFonts>((ref) => DocumentFonts.load());
 
-/// Tooth notation chosen in clinic settings, as a live stream.
+/// Tooth notation chosen in clinic settings, as a live stream; the
+/// clinic's own default when unset (a clinic created by an older build
+/// kept the setting on the creating phone only).
 final StreamProvider<ToothNotation> notationSettingProvider =
     StreamProvider<ToothNotation>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(ToothNotation.fdi);
-      return ref
-          .watch(clinicRepositoryProvider)
-          .watchSetting(clinicId, SettingKeys.notation)
-          .map(
-            (json) => enumSettingFromJson(
-              ToothNotation.values,
-              json,
-              ToothNotation.fdi,
-            ),
+      final clinics = ref.watch(clinicRepositoryProvider);
+      return clinics.watchSetting(clinicId, SettingKeys.notation).asyncMap((
+        json,
+      ) async {
+        if (json != null) {
+          return enumSettingFromJson(
+            ToothNotation.values,
+            json,
+            ToothNotation.fdi,
           );
+        }
+        return (await clinics.getClinic(clinicId))?.defaultNotation ??
+            ToothNotation.fdi;
+      });
     });
 
 /// Tooth notation for display; FDI until the setting has loaded.

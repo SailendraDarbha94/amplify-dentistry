@@ -44,7 +44,6 @@ class DriftClinicRepository extends DatabaseAccessor<AppDatabase>
         throw StateError('Clinic ${clinic.id} already exists');
       }
       await into(_clinics).insert(clinic.toInsertable());
-      await Seeder(attachedDatabase).seedClinicDefaults(ctx, clinic);
       await recordWrite(
         ctx: ctx,
         action: AuditAction.create,
@@ -53,6 +52,16 @@ class DriftClinicRepository extends DatabaseAccessor<AppDatabase>
         table: _clinics,
         after: clinic.toJson(),
       );
+      // Clinic-wide defaults are queued for the server like any settings
+      // change, so a phone that adopts the clinic learns its primary device;
+      // counters stay on this device.
+      final defaults = Seeder.sharedClinicDefaults(ctx, clinic);
+      for (final e in defaults.entries) {
+        if (await readSetting(clinic.id, e.key) == null) {
+          await writeSetting(ctx, e.key, e.value);
+        }
+      }
+      await Seeder(attachedDatabase).seedClinicCounters(ctx, clinic);
       return clinic;
     });
   }
@@ -216,7 +225,7 @@ class DriftClinicRepository extends DatabaseAccessor<AppDatabase>
   @override
   Future<List<GstRate>> loadGstRates(String clinicId) async {
     final json = await readSetting(clinicId, SettingKeys.gstRates);
-    return json == null ? const [] : gstRatesFromJson(json);
+    return json == null ? defaultGstRates() : gstRatesFromJson(json);
   }
 
   @override
@@ -224,12 +233,13 @@ class DriftClinicRepository extends DatabaseAccessor<AppDatabase>
       writeSetting(ctx, SettingKeys.gstRates, gstRatesToJson(rates));
 
   @override
-  Future<ToothNotation> loadNotation(String clinicId) async =>
-      enumSettingFromJson(
-        ToothNotation.values,
-        await readSetting(clinicId, SettingKeys.notation),
-        ToothNotation.fdi,
-      );
+  Future<ToothNotation> loadNotation(String clinicId) async {
+    final json = await readSetting(clinicId, SettingKeys.notation);
+    if (json != null) {
+      return enumSettingFromJson(ToothNotation.values, json, ToothNotation.fdi);
+    }
+    return (await getClinic(clinicId))?.defaultNotation ?? ToothNotation.fdi;
+  }
 
   @override
   Future<void> saveNotation(ActorContext ctx, ToothNotation notation) =>

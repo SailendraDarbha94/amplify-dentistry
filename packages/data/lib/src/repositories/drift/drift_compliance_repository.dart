@@ -3,7 +3,6 @@ import 'package:drift/drift.dart';
 
 import '../../db/app_database.dart';
 import '../../db/converters.dart';
-import '../../db/settings_codec.dart';
 import '../actor_context.dart';
 import '../compliance_repository.dart';
 import 'audited_writer.dart';
@@ -34,11 +33,10 @@ class DriftComplianceRepository extends DatabaseAccessor<AppDatabase>
       }
       var row = cycle;
       if (cycle.cycleNumber.isEmpty) {
-        final n = await nextCounter(ctx, SettingKeys.sterilisationCycleCounter);
         row = SterilisationCycle(
           id: cycle.id,
           clinicId: cycle.clinicId,
-          cycleNumber: 'SC-${n.toString().padLeft(5, '0')}',
+          cycleNumber: await mintCycleNumber(ctx),
           autoclaveName: cycle.autoclaveName,
           cycledAt: cycle.cycledAt,
           cycleType: cycle.cycleType,

@@ -107,7 +107,9 @@ Tenant (clinic_id not null): `patients`, `appointments`, `visits`, `tooth_state_
 `prescriptions`, `image_records`, `lab_cases`, `implant_records`, `recalls`, `message_logs`,
 `sterilisation_cycles`, `licences`, `audit_events`, `settings` (key/value per clinic, primary key
 `(clinic_id, setting_key)`, `value_json jsonb`; the device's `settings` table, so outbox rows targeting it have a
-server table. It is not audited by trigger because it has no `id`; the client audits settings changes itself).
+server table. It is not audited by trigger because it has no `id`; the client audits settings changes in its
+own log. Only settings the client writes through its audited writer reach it: `gst.rates`, `display.notation`,
+`device.primary` and later edits; the `counter.*` numbering counters stay on each phone).
 
 Server-side only (no Drift table; `packages/data/test/schema_parity_test.dart` lists them under
 `serverOnlyTables`): `profiles`, `gst_rates`, `devices` (0008), `clinic_whatsapp_configs` (0008).

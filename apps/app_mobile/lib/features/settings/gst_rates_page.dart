@@ -7,7 +7,10 @@ import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Live GST rate history of the current clinic.
+/// Live GST rate history of the current clinic. Unset means the defaults
+/// `createClinic` seeds: a clinic created by an older build kept them on
+/// the creating phone only, and an edit made from an empty history on
+/// another phone would replace them with that single rate.
 final StreamProvider<List<GstRate>> gstRatesProvider =
     StreamProvider<List<GstRate>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
@@ -16,7 +19,7 @@ final StreamProvider<List<GstRate>> gstRatesProvider =
           .watch(clinicRepositoryProvider)
           .watchSetting(clinicId, SettingKeys.gstRates)
           .map(
-            (json) => json == null ? const <GstRate>[] : gstRatesFromJson(json),
+            (json) => json == null ? defaultGstRates() : gstRatesFromJson(json),
           );
     });
 

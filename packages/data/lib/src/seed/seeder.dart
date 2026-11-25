@@ -182,28 +182,39 @@ class Seeder {
     return SeedReport(catalogItemsInserted: catalogue, drugsInserted: drugs);
   }
 
-  /// Writes the default settings for a freshly created clinic: GST rate
-  /// history, display notation, zeroed numbering counters and the creating
-  /// device as the primary device. Existing keys are left untouched.
-  Future<void> seedClinicDefaults(ActorContext ctx, Clinic clinic) async {
+  /// Clinic-wide defaults for a freshly created clinic: GST rate history,
+  /// display notation and the creating device as the primary device.
+  /// `createClinic` writes them through the audited settings writer, so
+  /// they reach the server and every phone that adopts the clinic.
+  static Map<String, String> sharedClinicDefaults(
+    ActorContext ctx,
+    Clinic clinic,
+  ) => {
+    SettingKeys.gstRates: gstRatesToJson(defaultGstRates()),
+    SettingKeys.notation: enumSettingToJson(clinic.defaultNotation),
+    SettingKeys.primaryDeviceId: stringSettingToJson(ctx.deviceId),
+  };
+
+  /// Writes zeroed numbering counters for a freshly created clinic, locally
+  /// only: counters are device bookkeeping, never audited or synced, and
+  /// minting also starts above the highest number already taken
+  /// (README.md, "Numbering"). Existing keys are left untouched.
+  Future<void> seedClinicCounters(ActorContext ctx, Clinic clinic) async {
     final now = DateTime.now().toUtc();
-    final defaults = <String, String>{
-      SettingKeys.gstRates: gstRatesToJson(defaultGstRates()),
-      SettingKeys.notation: enumSettingToJson(clinic.defaultNotation),
-      SettingKeys.patientNumberCounter: counterToJson(0),
-      SettingKeys.draftInvoiceCounter: counterToJson(0),
-      SettingKeys.draftEstimateCounter: counterToJson(0),
-      SettingKeys.sterilisationCycleCounter: counterToJson(0),
-      SettingKeys.primaryDeviceId: stringSettingToJson(ctx.deviceId),
-    };
+    const counters = [
+      SettingKeys.patientNumberCounter,
+      SettingKeys.draftInvoiceCounter,
+      SettingKeys.draftEstimateCounter,
+      SettingKeys.sterilisationCycleCounter,
+    ];
     await db.batch((b) {
-      for (final e in defaults.entries) {
+      for (final key in counters) {
         b.insert(
           db.settings,
           SettingsCompanion.insert(
             clinicId: ctx.clinicId,
-            settingKey: e.key,
-            valueJson: e.value,
+            settingKey: key,
+            valueJson: counterToJson(0),
             updatedAt: now,
           ),
           mode: InsertMode.insertOrIgnore,
