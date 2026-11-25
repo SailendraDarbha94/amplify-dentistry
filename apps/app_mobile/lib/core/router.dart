@@ -41,6 +41,9 @@ const String onboardingLocation = '/onboarding';
 /// also reachable later from Settings > Account).
 const String signInLocation = '/sign-in';
 
+/// Settings > Account & sync: who is signed in, the clinic link, sync.
+const String accountLocation = '/settings/account';
+
 /// Repair screen for changes the server rejected (Settings > Account &
 /// sync, and the shell banner's target).
 const String syncRepairLocation = '/settings/account/sync-repair';

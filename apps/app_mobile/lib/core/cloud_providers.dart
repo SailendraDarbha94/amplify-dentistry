@@ -53,7 +53,18 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
     // a run that started before the change.
     sessionUserId: () => client.auth.currentUser?.id,
   );
+  // The server refused this account's writes and no longer lists it as an
+  // active member of the clinic: the link is checked again at once, which
+  // turns the sync off and shows the not-a-member card.
+  var accessLost = false;
+  final accessSub = engine.state.listen((s) {
+    if (s.accessLost && !accessLost && ref.mounted) {
+      unawaited(ref.read(clinicLinkProvider.notifier).recheckMembership());
+    }
+    accessLost = s.accessLost;
+  });
   unawaited(engine.restoreLastSyncTimes());
+  ref.onDispose(accessSub.cancel);
   ref.onDispose(engine.dispose);
   return engine;
 });

@@ -1,3 +1,4 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:drift/drift.dart' show Insertable, Variable;
 import 'package:supabase/supabase.dart';
@@ -47,6 +48,7 @@ class SyncTestEnv {
     BackoffPolicy backoff = const BackoffPolicy(maxAttempts: 3),
     bool requireLink = true,
     String clinic = clinicId,
+    String? Function()? sessionUserId,
   }) => SupabaseSyncEngine(
     client: client,
     db: db,
@@ -56,8 +58,24 @@ class SyncTestEnv {
     pushBatchSize: batchSize,
     pullPageSize: pageSize,
     requireLink: requireLink,
+    sessionUserId: sessionUserId,
     sleep: (d) async => sleeps.add(d),
   );
+
+  /// Records the clinic link for [memberId] and the auth account [userId],
+  /// as `RemoteClinicLinker` does.
+  Future<void> linkAs(String memberId, String userId) async {
+    await state.write(SyncStateKeys.linkedMemberId, memberId);
+    await state.write(SyncStateKeys.linkedUserId, userId);
+  }
+
+  /// Binds the server's `clinic_members` row [memberId] to [userId] (as a
+  /// sign-in with an invite code does), with [role] when given.
+  void bindOnServer(String memberId, String userId, {ClinicRole? role}) {
+    final row = fake.row('clinic_members', memberId)!;
+    row['user_id'] = userId;
+    if (role != null) row['role'] = role.name;
+  }
 
   Future<void> close() async {
     await client.dispose();

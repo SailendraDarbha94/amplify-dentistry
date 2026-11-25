@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/app_shell.dart';
+import 'package:ampdent_mobile/core/app_strings.dart' show MobileStrings;
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/sync_banner.dart';
@@ -112,6 +114,63 @@ void main() {
       expect(held.canRetry, isFalse);
     });
 
+    test('an account that can no longer sync is said first, with the sync '
+        'on or off', () {
+      final lost = spec(
+        const SyncState(
+          status: SyncStatus.error,
+          error: 'this account can no longer sync this clinic',
+          accessLost: true,
+          quarantinedCount: 2,
+        ),
+      )!;
+      expect(lost.kind, SyncBannerKind.noAccess);
+      expect(lost.text, MobileStrings.accountCannotSync);
+      expect(lost.opensSignIn, isTrue);
+      expect(lost.canRetry, isFalse);
+      // The link check found it: the sync is off, the banner stays.
+      final off = syncBannerSpec(
+        const SyncState(status: SyncStatus.disabled, pendingCount: 3),
+        strings: strings,
+        now: now,
+        accessLost: true,
+      )!;
+      expect(off.kind, SyncBannerKind.noAccess);
+    });
+
+    test('changes waiting for another role show when idle with nothing to '
+        'send, in place of synced', () {
+      const holds = [
+        RoleHold(writers: SyncWriters.billing, rows: 3, entries: 4),
+        RoleHold(writers: SyncWriters.owner, rows: 1, entries: 1),
+      ];
+      SyncBannerSpec? withHolds(SyncState s) =>
+          syncBannerSpec(s, strings: strings, now: now, roleHolds: holds);
+      final idle = withHolds(SyncState(lastPushedAt: now))!;
+      expect(idle.kind, SyncBannerKind.awaitingRole);
+      expect(
+        idle.text,
+        '3 billing changes are waiting for an owner or receptionist account',
+      );
+      expect(idle.opensAccount, isTrue);
+      expect(
+        withHolds(const SyncState(pendingCount: 2))!.kind,
+        SyncBannerKind.waiting,
+      );
+      expect(
+        withHolds(const SyncState(status: SyncStatus.pushing))!.kind,
+        SyncBannerKind.syncing,
+      );
+      expect(
+        withHolds(const SyncState(quarantinedCount: 1))!.kind,
+        SyncBannerKind.attention,
+      );
+      expect(
+        MobileStrings.changesWaitingForRole(holds.last),
+        '1 clinic setup change is waiting for an owner account',
+      );
+    });
+
     test('synced at hh:mm only right after a run, else nothing', () {
       final recent = SyncState(
         lastPulledAt: now.subtract(const Duration(seconds: 10)),
@@ -208,6 +267,63 @@ void main() {
       await settle(tester, frames: 12);
       expect(env.location, '/settings/account/sync-repair');
       expect(engine.pushes, 1, reason: 'attention taps open the page');
+    });
+
+    testWidgets('changes waiting for another role open the account page; an '
+        'account that can no longer sync opens sign-in', (tester) async {
+      // An advance payment the server refused for this account's role.
+      await tester.runAsync(() async {
+        await env.addPatient(testPatient());
+        await env.repos.billing.recordPayment(
+          testCtx,
+          Payment(
+            id: 'pay-1',
+            clinicId: testClinicId,
+            patientId: testPatientId,
+            amount: const Money.rupees(500),
+            method: PaymentMethod.cash,
+            receivedAt: now.toUtc(),
+            receivedBy: testDentistId,
+            createdAt: now.toUtc(),
+          ),
+        );
+        for (final table in ['payments', 'ledger_entries']) {
+          await env.repos.outbox.holdForRole(
+            testClinicId,
+            table,
+            error: 'PostgrestException 42501 on $table',
+            statusCode: 403,
+          );
+        }
+      });
+      await env.pumpApp(tester);
+      engine.emit(const SyncState());
+      await settle(tester);
+      expect(
+        find.text(
+          '2 billing changes are waiting for an owner or receptionist account',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(banner());
+      await settle(tester, frames: 12);
+      expect(env.location, '/settings/account');
+
+      env.router.go('/today');
+      await settle(tester);
+      engine.emit(
+        const SyncState(
+          status: SyncStatus.error,
+          error: 'this account can no longer sync this clinic',
+          accessLost: true,
+        ),
+      );
+      await settle(tester);
+      expect(find.text(MobileStrings.accountCannotSync), findsOneWidget);
+      await tester.tap(banner());
+      await settle(tester, frames: 12);
+      expect(env.location, '/sign-in');
+      expect(engine.pushes, 0, reason: 'neither banner retries');
     });
   });
 }

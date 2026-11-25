@@ -347,6 +347,18 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
     await _runAfterInFlight();
   }
 
+  /// The sync engine stopped because the server refused this account's
+  /// writes and no longer lists it as an active member of the linked
+  /// clinic (`SyncState.accessLost`: an owner unlinked or deactivated it
+  /// while it stayed signed in). Lists the memberships again, as a sign-in
+  /// does: the not-a-member card shows and the sync stays off, or another
+  /// membership of the account in the clinic is switched to.
+  Future<void> recheckMembership() async {
+    if (_user == null || state.phase != LinkPhase.linked) return;
+    _log.warning('the server refused this account; checking the link again');
+    await run();
+  }
+
   Future<void> _finishLinked(
     SupabaseClient client,
     ClinicLink link,

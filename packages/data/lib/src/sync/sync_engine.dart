@@ -32,10 +32,19 @@ class SyncState {
     this.lastPushedAt,
     this.lastPulledAt,
     this.error,
+    this.accessLost = false,
   });
 
   /// Current status.
   final SyncStatus status;
+
+  /// The last run stopped because the server refused this account's writes
+  /// and no longer lists it as an active member of the clinic (an owner
+  /// unlinked or deactivated it while it stayed signed in). Nothing more
+  /// was sent and nothing was quarantined; the entries stay pending for an
+  /// account of the clinic. [status] is [SyncStatus.error]; the next run
+  /// clears it with [error].
+  final bool accessLost;
 
   /// Outbox rows awaiting upload.
   final int pendingCount;
@@ -67,7 +76,7 @@ class SyncState {
       status == SyncStatus.pushing || status == SyncStatus.pulling;
 
   /// Returns a copy with the given fields replaced; [clearError] drops the
-  /// error message.
+  /// error message and [accessLost] with it.
   SyncState copyWith({
     SyncStatus? status,
     int? pendingCount,
@@ -75,6 +84,7 @@ class SyncState {
     DateTime? lastPushedAt,
     DateTime? lastPulledAt,
     String? error,
+    bool? accessLost,
     bool clearError = false,
   }) => SyncState(
     status: status ?? this.status,
@@ -83,12 +93,13 @@ class SyncState {
     lastPushedAt: lastPushedAt ?? this.lastPushedAt,
     lastPulledAt: lastPulledAt ?? this.lastPulledAt,
     error: clearError ? null : (error ?? this.error),
+    accessLost: accessLost ?? (!clearError && this.accessLost),
   );
 
   @override
   String toString() =>
       'SyncState($status, pending: $pendingCount, '
-      'quarantined: $quarantinedCount)';
+      'quarantined: $quarantinedCount${accessLost ? ', access lost' : ''})';
 }
 
 /// Replicates the local store with a server. `SupabaseSyncEngine` is the

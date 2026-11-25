@@ -62,6 +62,7 @@ Future<void> wipeLocalStore(
     SyncStateKeys.lastPullAt,
     SyncStateKeys.lastFullSyncAt,
     SyncStateKeys.lastHeartbeatAt,
+    SyncStateKeys.roleHoldCheck,
     ...(await syncState.rejectedNotes()).keys,
   ]) {
     await syncState.write(key, null);

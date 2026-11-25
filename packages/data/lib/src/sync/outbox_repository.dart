@@ -2,13 +2,17 @@ import 'package:drift/drift.dart';
 
 import '../db/app_database.dart';
 import '../db/tables_clinic.dart';
+import 'outbox_role_holds.dart';
+
+export 'outbox_role_holds.dart' show RoleHold;
 
 /// Reads, holds and acknowledges `sync_outbox` rows. Rows are never deleted
 /// here; `ack` stamps `ackedAt` and pending queries exclude acknowledged
 /// rows. Besides `pending`, an unacknowledged row can be `quarantined`
 /// (rejected by the server for good), `blockedBy` (waiting on a quarantined
-/// parent) or `discarded` (dropped by the repair service); only `pending`
-/// rows are pushed.
+/// parent), `awaitingRole` (refused for the signed-in account's role,
+/// waiting for an account whose role may write it) or `discarded` (dropped
+/// by the repair service); only `pending` rows are pushed.
 abstract class OutboxRepository {
   /// Pending (unacknowledged, status `pending`) rows, oldest first.
   Future<List<OutboxEntry>> pending(String clinicId, {int limit = 200});
@@ -47,9 +51,9 @@ abstract class OutboxRepository {
   /// Marks rows as acknowledged by the server.
   Future<void> ack(Iterable<String> ids, {DateTime? at});
 
-  /// Acknowledges the held (`quarantined` / `blockedBy`) entries of the
-  /// given rows of [targetTable]: a later write of the same row reached the
-  /// server, so the older rejected state is obsolete.
+  /// Acknowledges the held (`quarantined` / `blockedBy` / `awaitingRole`)
+  /// entries of the given rows of [targetTable]: a later write of the same
+  /// row reached the server, so the older held state is obsolete.
   Future<int> ackHeldRows(
     String targetTable,
     Iterable<String> rowIds, {
@@ -76,6 +80,28 @@ abstract class OutboxRepository {
   /// Holds [ids] as `blockedBy` the quarantined entry [parentId].
   Future<void> block(Iterable<String> ids, {required String parentId});
 
+  /// Holds every `pending` entry of [targetTable] for the clinic as
+  /// `awaitingRole` (the signed-in account's role may not write the table),
+  /// with the error class and the server's status code, and counts one
+  /// attempt. Returns how many entries were held.
+  Future<int> holdForRole(
+    String clinicId,
+    String targetTable, {
+    required String error,
+    int? statusCode,
+  });
+
+  /// Returns the `awaitingRole` entries of [targetTables] to `pending`
+  /// (an account whose role may write them is linked); returns how many.
+  Future<int> releaseRoleHolds(String clinicId, Iterable<String> targetTables);
+
+  /// Entries held for a role, per group of tables (`SyncWriters` order);
+  /// empty when none are held.
+  Future<List<RoleHold>> roleHolds(String clinicId);
+
+  /// Stream of [roleHolds].
+  Stream<List<RoleHold>> watchRoleHolds(String clinicId);
+
   /// Returns [ids] to `pending` (clears `blockedBy`).
   Future<void> requeue(Iterable<String> ids);
 
@@ -94,6 +120,7 @@ abstract class OutboxRepository {
 
 /// Drift implementation of [OutboxRepository].
 class DriftOutboxRepository extends DatabaseAccessor<AppDatabase>
+    with OutboxRoleHoldQueries
     implements OutboxRepository {
   /// Creates the repository over [db].
   DriftOutboxRepository(super.db);
@@ -103,6 +130,12 @@ class DriftOutboxRepository extends DatabaseAccessor<AppDatabase>
   static const List<OutboxStatus> _heldStatuses = [
     OutboxStatus.quarantined,
     OutboxStatus.blockedBy,
+  ];
+
+  /// Every hold a later accepted write of the same row makes obsolete.
+  static const List<OutboxStatus> _supersededStatuses = [
+    ..._heldStatuses,
+    OutboxStatus.awaitingRole,
   ];
 
   Expression<bool> _unacked($SyncOutboxTable t, String clinicId) =>
@@ -219,7 +252,7 @@ class DriftOutboxRepository extends DatabaseAccessor<AppDatabase>
               t.targetTable.equals(targetTable) &
               t.rowId.isIn(list) &
               t.ackedAt.isNull() &
-              t.status.isInValues(_heldStatuses),
+              t.status.isInValues(_supersededStatuses),
         ))
         .write(
           SyncOutboxCompanion(ackedAt: Value((at ?? DateTime.now()).toUtc())),

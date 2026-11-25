@@ -18,6 +18,13 @@ enum SyncFailureKind {
 
   /// No access token (signed out) or the clinic is not linked yet.
   notReady,
+
+  /// The server refused a write by row-level security and no longer lists
+  /// the signed-in account as an active member of the clinic (unlinked or
+  /// deactivated while it stayed signed in): nothing more is sent, every
+  /// entry stays pending for an account of the clinic, and the app checks
+  /// the clinic link again.
+  noAccess,
 }
 
 /// A sync step failed. [message] is safe to show and log.
@@ -55,6 +62,13 @@ class SyncFailure implements Exception {
   /// 401/408/429, or a Postgres constraint / policy error. Such rows are
   /// quarantined by the pusher instead of retried.
   bool get isPermanent => kind == SyncFailureKind.rejected;
+
+  /// Whether the server refused the request by row-level security (Postgres
+  /// `42501`, HTTP 403). Every member policy only asks for an active
+  /// membership and the billing and owner policies for a role, so such a
+  /// refusal is usually about the account rather than the row; the pusher
+  /// asks the server which (`SyncAccess.verdictFor`) before quarantining.
+  bool get isAccessRefusal => isPermanent && statusCode == 403;
 
   /// The server's own error text, trimmed, without `details` (which can
   /// quote the row's values). Null for non-PostgREST failures.

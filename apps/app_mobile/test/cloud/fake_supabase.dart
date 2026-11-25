@@ -236,6 +236,36 @@ class FakeSupabase {
             m['is_active'] != false,
       );
 
+  /// When true, a write the account's role may not make is refused the way
+  /// RLS refuses it (403, 42501; supabase/migrations/0002_rls.sql): billing
+  /// for every role but owner and receptionist, clinic and staff edits for
+  /// every role but owner.
+  bool rejectRoleWrites = false;
+
+  static const Map<String, Set<String>> _roleWriters = {
+    'clinics': {'ownerDentist'},
+    'clinic_members': {'ownerDentist'},
+    'invoices': {'ownerDentist', 'receptionist'},
+    'payments': {'ownerDentist', 'receptionist'},
+    'adjustments': {'ownerDentist', 'receptionist'},
+    'ledger_entries': {'ownerDentist', 'receptionist'},
+  };
+
+  /// Whether [userId]'s active membership in the clinic of [row] (a row of
+  /// [table]) may write that table.
+  bool _roleMayWrite(String? userId, String table, Object? row) {
+    final writers = _roleWriters[table];
+    if (writers == null || row is! Map) return true;
+    final clinicId = table == 'clinics' ? row['id'] : row['clinic_id'];
+    return rows('clinic_members').any(
+      (m) =>
+          m['clinic_id'] == clinicId &&
+          m['user_id'] == userId &&
+          m['is_active'] != false &&
+          writers.contains(m['role']),
+    );
+  }
+
   Future<http.Response> handle(http.Request req) async {
     final segments = req.url.pathSegments;
     Object? body;
@@ -272,15 +302,18 @@ class FakeSupabase {
       } else {
         final writes = body is List ? body : [body];
         final refused =
-            rejectNonMemberWrites &&
-            req.method == 'POST' &&
-            path != 'clinics' &&
-            writes.any(
-              (r) =>
-                  r is Map &&
-                  r.containsKey('clinic_id') &&
-                  !_isMemberOf(call.userId, r['clinic_id']),
-            );
+            (rejectNonMemberWrites &&
+                req.method == 'POST' &&
+                path != 'clinics' &&
+                writes.any(
+                  (r) =>
+                      r is Map &&
+                      r.containsKey('clinic_id') &&
+                      !_isMemberOf(call.userId, r['clinic_id']),
+                )) ||
+            (rejectRoleWrites &&
+                req.method == 'POST' &&
+                writes.any((r) => !_roleMayWrite(call.userId, path, r)));
         res = refused
             ? _pgError(
                 403,

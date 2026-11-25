@@ -69,7 +69,9 @@ class SyncRepairPage extends ConsumerWidget {
       text = await action();
     } on SyncFailure catch (e) {
       _log.warning('$step failed: ${e.message}');
-      text = e.isTransient
+      text = e.kind == SyncFailureKind.noAccess
+          ? MobileStrings.accountCannotSync
+          : e.isTransient
           ? 'Could not reach the server; try again when online'
           : e.message;
     } on Object catch (e, st) {
