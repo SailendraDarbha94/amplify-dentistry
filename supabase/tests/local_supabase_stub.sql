@@ -1,7 +1,8 @@
 -- local_supabase_stub.sql
 -- Minimal shims so the AmpDent migrations run against a plain PostgreSQL 15+ cluster
--- (no Supabase platform). Creates the roles, the auth schema with auth.users and auth.uid(),
--- the storage schema with buckets/objects/foldername(), and Supabase's default grants.
+-- (no Supabase platform). Creates the roles, the auth schema with auth.users, auth.sessions,
+-- auth.refresh_tokens and auth.uid(), the storage schema with buckets/objects/foldername(), and
+-- Supabase's default grants.
 -- Never apply this to a real Supabase project: the platform already provides all of it.
 
 do $$
@@ -42,6 +43,34 @@ $$;
 
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
+
+-- Supabase Auth's session tables, the columns this repo touches plus their neighbours: app.unlink_member
+-- (0014) deletes the unlinked account's rows. As in Supabase, refresh_tokens.user_id is varchar, a
+-- token's session cascades to it, and API roles get no privileges on either table.
+create table if not exists auth.sessions (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  created_at    timestamptz default now(),
+  updated_at    timestamptz default now(),
+  not_after     timestamptz,
+  refreshed_at  timestamp,
+  user_agent    text,
+  ip            inet,
+  tag           text
+);
+create index if not exists sessions_user_id_idx on auth.sessions (user_id);
+
+create table if not exists auth.refresh_tokens (
+  instance_id  uuid,
+  id           bigserial primary key,
+  token        varchar(255) unique,
+  user_id      varchar(255),
+  revoked      boolean,
+  created_at   timestamptz default now(),
+  updated_at   timestamptz default now(),
+  parent       varchar(255),
+  session_id   uuid references auth.sessions (id) on delete cascade
+);
 
 -- storage ------------------------------------------------------------------
 create schema if not exists storage;

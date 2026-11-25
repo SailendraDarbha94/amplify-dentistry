@@ -19,6 +19,10 @@ migrations/0009_whatsapp_cron.sql  app.runtime_config, pg_cron + pg_net, app.inv
 migrations/0010_member_invites.sql  staff invite codes: member_invites table (owner select/insert), create_member_invite / claim_member_invite RPCs
 migrations/0011_message_log_opt_in_reason.sql  message_logs.opt_in_reason (DPDP rule that allowed the send), backfilled from variables._opt_in_reason
 migrations/0012_unlink_member.sql  unlink_member RPC: the owner clears a member's account binding (lost phone/number) so a new code can be minted
+migrations/0013_register_device.sql  register_device RPC: device registration and heartbeat by any active member of the row's clinic (the row follows
+                               the signed-in account, the primary flag is the owner's, another clinic's row is refused)
+migrations/0014_unlink_member_ends_sessions.sql  unlink_member also ends the unlinked account's sessions (auth.sessions, auth.refresh_tokens);
+                               stops the push when the migration role may not delete there
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart
@@ -29,6 +33,8 @@ seed.sql                       intentionally empty (catalogue/drug seeds ship in
 tests/local_supabase_stub.sql  auth/storage/vault/pg_net shims so the migrations run on plain PostgreSQL
 tests/smoke.sql                behavioural checks (isolation, roles, numbering, append-only, bootstrap, parity columns, audit)
 tests/smoke_sync_whatsapp.sql  sync columns, devices, WhatsApp config/queue/webhook RPCs, replay guards
+tests/smoke_member_invites.sql  invite codes (mint, claim, expiry, mismatch), owner unlink and the sessions it ends
+tests/smoke_register_device.sql  register_device: takeover within a clinic, primary flag rules, non-members refused
 tests/run_local.sh             initdb a scratch cluster, run everything above, then the Deno tests when deno is installed
 ```
 
@@ -51,10 +57,11 @@ prefixes, rename the files (`20261018000001_schema.sql`, ...) without changing t
 
 Local verification without Docker (what `tests/run_local.sh` does): it starts a throwaway PostgreSQL 17
 cluster on port 54329, applies `tests/local_supabase_stub.sql` (roles `anon`/`authenticated`/`service_role`,
-`auth.users`, `auth.uid()`, `storage.buckets`/`storage.objects`/`storage.foldername()`, a plaintext stand-in
+`auth.users`, `auth.sessions`, `auth.refresh_tokens`, `auth.uid()`, `storage.buckets`/`storage.objects`/`storage.foldername()`, a plaintext stand-in
 for Supabase Vault (`vault.secrets`, `vault.decrypted_secrets`, `vault.create_secret/update_secret`), a
 recording stand-in for `net.http_post`, and Supabase's default grants), then the migrations, `seed.sql`,
-`tests/smoke.sql` and `tests/smoke_sync_whatsapp.sql`, and finally `deno test` under `functions/` when
+`tests/smoke.sql`, `tests/smoke_sync_whatsapp.sql`, `tests/smoke_member_invites.sql` and
+`tests/smoke_register_device.sql`, and finally `deno test` under `functions/` when
 `deno` is on PATH (`brew install deno`; `AMPDENT_SKIP_DENO=1` skips it). pg_cron and pg_net are not
 available on a plain cluster: 0009 prints a NOTICE and skips the extension and the cron job; the invoker
 function is still tested through the pg_net shim. Never apply the stub to a real project.
@@ -159,13 +166,17 @@ patient-scoped table and `clinic_members (user_id)` for the RLS lookup.
 - `profiles`: self only.
 - `devices` (0008): members read their clinic's devices; a member inserts only a row with their own
   `user_id`; the device's user or an owner updates it; no delete. One `is_primary` row per clinic (partial
-  unique index).
+  unique index). The app writes it only through `register_device` (0013, SECURITY DEFINER): any active
+  member of the row's clinic may register or refresh it, `user_id` becomes the caller (so a phone another
+  member signs in on moves to that account), `is_primary` changes only for the owner, and a row of another
+  clinic is refused. The table policies stay for older builds.
 - `clinic_whatsapp_configs` (0008): owners may select; there is no insert/update/delete policy at all. Writes
   go through `set_whatsapp_config` / `set_whatsapp_enabled` (SECURITY DEFINER, owner check inside).
 - `member_invites` (0010): owners select and insert their clinic's invites (`created_by` must be the caller);
   no update/delete policy. Claims go through `claim_member_invite` (SECURITY DEFINER), which never writes the
   code to the audit trail (an explicit `member_invites` audit row carries member and claimer only). The owner
-  undoes a binding with `unlink_member` (0012), which also retires the member's live code.
+  undoes a binding with `unlink_member` (0012), which also retires the member's live code and, since
+  0014, ends every session of the unlinked account.
 - Role names in policies are the Dart `ClinicRole.name` values (`ownerDentist`, not `owner_dentist`).
 
 ## Triggers and functions (0003)
@@ -207,9 +218,10 @@ server guarantees:
 - **Push is an upsert** (`on conflict (id)`) of the local row; RLS decides who may write what, triggers
   mint invoice numbers, assign `updated_at`, audit, and apply the replay guards above. Append-only tables
   have no UPDATE policy, so a replayed upsert of an existing row there affects nothing.
-- **Devices:** the app registers its device in `public.devices` (`id` = the `device_id` it writes into
-  `audit_events` and sets as `app.device_id`), heartbeats `last_seen_at` / `app_version`, and the owner
-  flags the clinic's primary device.
+- **Devices:** the app registers its device in `public.devices` and heartbeats it through
+  `register_device` (0013): `id` = the `device_id` it writes into `audit_events` and sets as
+  `app.device_id`, `user_id` = the signed-in account, `last_seen_at` = the server clock; the owner's
+  registration flags the clinic's primary device.
 - **Conflict policy** (research table): last-writer-wins by server `updated_at` for demographics and notes;
   append-only elsewhere; server-minted invoice numbers; and now server-owned WhatsApp delivery state and
   webhook confirmations.
@@ -262,7 +274,8 @@ phone (CloudQueueMessagingProvider)            server                           
 | `whatsapp_verify_token_matches(p_token)` | service role | boolean |
 | `create_member_invite(p_member)` | owner of the member's clinic | text: an 8-character code (alphabet without 0/O, 1/I, L), valid 72 h; retires the member's earlier live code; refuses a member who already has an account |
 | `claim_member_invite(p_code)` | any signed-in user | clinic uuid; binds `clinic_members.user_id` to the caller (that binding is the membership RLS reads), marks the invite claimed; refuses unknown, expired, used or mismatched codes (`invalid_parameter_value` / `insufficient_privilege`) |
-| `unlink_member(p_member)` | owner of the member's clinic | boolean; sets `clinic_members.user_id` to null (the account stops seeing the clinic), retires the member's live code, leaves a `clinic_members` / `statusChange` audit row; refuses an unbound member and the caller's own row (`invalid_parameter_value`) |
+| `unlink_member(p_member)` | owner of the member's clinic | boolean; sets `clinic_members.user_id` to null (the account stops seeing the clinic), retires the member's live code, deletes the account's `auth.sessions` and `auth.refresh_tokens` rows (0014: every phone signed in with it is signed out when its access token expires), leaves a `clinic_members` / `statusChange` audit row with `sessions_ended`; refuses an unbound member and the caller's own row (`invalid_parameter_value`) |
+| `register_device(p_id, p_clinic, p_platform, p_app_version default '', p_is_primary default null)` | active member of `p_clinic` | the `devices` row; inserts or refreshes it with `user_id` = the caller and `last_seen_at = now()`; `p_is_primary` applies for the owner only (null keeps the flag; a second primary is a `unique_violation`), anyone else's new row starts without it; refuses a non-member and a row of another clinic (`insufficient_privilege`) |
 
 Function secrets and deployment steps: `docs/SETUP-CLOUD.md`.
 

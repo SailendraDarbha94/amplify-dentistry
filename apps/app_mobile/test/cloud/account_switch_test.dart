@@ -120,6 +120,33 @@ void main() {
     },
   );
 
+  test('same clinic: the phone\'s devices row moves to the new account and '
+      'stays primary', () async {
+    // The owner's link registered this phone, the clinic's primary device.
+    expect(fake.row('devices', testDeviceId)!['user_id'], fake.userId);
+    expect(fake.row('devices', testDeviceId)!['is_primary'], isTrue);
+    await addPriya();
+    final state = await signInAsPriya();
+    expect(state.phase, LinkPhase.linked, reason: state.error);
+
+    // register_device (0013) takes the account from the token: the
+    // receptionist's registration is accepted, not refused as an upsert of
+    // another account's row was, and only the owner may move the flag.
+    final (account, params) = fake.deviceRegistrations.last;
+    expect(account, priyaUser);
+    expect(params['p_id'], testDeviceId);
+    expect(params['p_clinic'], testClinicId);
+    expect(params.keys, isNot(contains('p_user_id')));
+    expect(fake.rows('devices'), hasLength(1));
+    final device = fake.row('devices', testDeviceId)!;
+    expect(device['user_id'], priyaUser);
+    expect(device['is_primary'], isTrue);
+    // Registration and heartbeats never write the table directly.
+    await env.container.read(syncNowProvider)();
+    expect(fake.callsTo('devices', method: 'POST'), isEmpty);
+    expect(fake.row('devices', testDeviceId)!['user_id'], priyaUser);
+  });
+
   test(
     'same clinic, the new member only on the server: it is pulled first',
     () async {

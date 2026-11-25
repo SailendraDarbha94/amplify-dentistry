@@ -1,5 +1,6 @@
 -- smoke_member_invites.sql
--- Behavioural checks for 0010 (staff invite codes). Runs after smoke.sql and reuses its fixtures:
+-- Behavioural checks for 0010 (staff invite codes), 0012 (owner unlink) and 0014 (the unlink ends the
+-- account's sessions). Runs after smoke.sql and reuses its fixtures:
 -- clinic A (owner user 1, associate user 3), clinic B (owner user 2). Adds two staff accounts (users 4
 -- and 5) that have no membership yet, and two member rows created on the owner's phone without user_id.
 
@@ -309,6 +310,20 @@ $$;
 commit;
 
 -- 0012: the owner unlinks a bound member; the account loses the clinic and a new code can be minted --
+-- 0014: the unlink also ends the account's sessions. User 4 is signed in on two phones and holds a token
+-- from before sessions existed (no session id); the owner's and the associate's sessions must survive.
+insert into auth.sessions (id, user_id, user_agent) values
+  ('aaaaaaaa-0000-0000-0000-0000000005a1', '44444444-4444-4444-4444-444444444444', 'lost phone'),
+  ('aaaaaaaa-0000-0000-0000-0000000005a2', '44444444-4444-4444-4444-444444444444', 'tablet'),
+  ('aaaaaaaa-0000-0000-0000-0000000005b1', '11111111-1111-1111-1111-111111111111', 'owner phone'),
+  ('aaaaaaaa-0000-0000-0000-0000000005b3', '33333333-3333-3333-3333-333333333333', 'associate phone');
+insert into auth.refresh_tokens (token, user_id, revoked, session_id) values
+  ('rt-u4-lost', '44444444-4444-4444-4444-444444444444', false, 'aaaaaaaa-0000-0000-0000-0000000005a1'),
+  ('rt-u4-tablet', '44444444-4444-4444-4444-444444444444', false, 'aaaaaaaa-0000-0000-0000-0000000005a2'),
+  ('rt-u4-legacy', '44444444-4444-4444-4444-444444444444', false, null),
+  ('rt-u1', '11111111-1111-1111-1111-111111111111', false, 'aaaaaaaa-0000-0000-0000-0000000005b1'),
+  ('rt-u3', '33333333-3333-3333-3333-333333333333', false, 'aaaaaaaa-0000-0000-0000-0000000005b3');
+
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
@@ -319,7 +334,23 @@ begin
 exception when insufficient_privilege then null;
 end
 $$;
+-- The API roles cannot end sessions themselves: only the RPC, as its owner, can.
+do $$
+begin
+  delete from auth.sessions where user_id = '44444444-4444-4444-4444-444444444444';
+  raise exception 'authenticated must not delete from auth.sessions';
+exception when insufficient_privilege then null;
+end
+$$;
 commit;
+
+do $$
+begin
+  if (select count(*) from auth.sessions) <> 4 or (select count(*) from auth.refresh_tokens) <> 5 then
+    raise exception 'a refused unlink must not end any session';
+  end if;
+end
+$$;
 
 begin;
 set local role authenticated;
@@ -346,9 +377,9 @@ begin
   if v is not null then raise exception 'user_id should be null after unlink, got %', v; end if;
   select count(*) into n from public.audit_events
   where entity_type = 'clinic_members' and entity_id = 'aaaaaaaa-0000-0000-0000-00000000000c'
-    and action = 'statusChange' and after ->> 'status' = 'unlinked'
+    and action = 'statusChange' and after ->> 'status' = 'unlinked' and after ->> 'sessions_ended' = '2'
     and actor_id = '11111111-1111-1111-1111-111111111111' and device_id = 'phone-u1';
-  if n <> 1 then raise exception 'the unlink should leave one statusChange audit row, got %', n; end if;
+  if n <> 1 then raise exception 'the unlink should leave one statusChange audit row with 2 sessions, got %', n; end if;
   select count(*) into n from public.member_invites
   where member_id = 'aaaaaaaa-0000-0000-0000-00000000000c' and claimed_at is null and expires_at > now();
   if n <> 0 then raise exception 'no live code may survive an unlink, found %', n; end if;
@@ -366,6 +397,23 @@ $$;
 insert into invite_codes (label, code)
 values ('priya-again', public.create_member_invite('aaaaaaaa-0000-0000-0000-00000000000c'));
 commit;
+
+-- User 4 is signed out everywhere (no session, no refresh token, the legacy one included); nobody else is.
+do $$
+declare
+  n integer;
+begin
+  select count(*) into n from auth.sessions where user_id = '44444444-4444-4444-4444-444444444444';
+  if n <> 0 then raise exception 'the unlinked account should have no session left, found %', n; end if;
+  select count(*) into n from auth.refresh_tokens where user_id = '44444444-4444-4444-4444-444444444444';
+  if n <> 0 then raise exception 'the unlinked account should have no refresh token left, found %', n; end if;
+  select count(*) into n from auth.sessions where user_id in ('11111111-1111-1111-1111-111111111111',
+                                                             '33333333-3333-3333-3333-333333333333');
+  if n <> 2 then raise exception 'the owner''s and the associate''s sessions must survive, found %', n; end if;
+  select count(*) into n from auth.refresh_tokens where token in ('rt-u1', 'rt-u3');
+  if n <> 2 then raise exception 'the owner''s and the associate''s refresh tokens must survive, found %', n; end if;
+end
+$$;
 
 -- User 4 no longer sees clinic A.
 begin;

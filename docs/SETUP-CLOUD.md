@@ -13,7 +13,7 @@ conflict policy; Integrations: WhatsApp) and the server contract in `supabase/RE
 
 ```
 phone A (owner)  ──push/pull (PostgREST, anon key + user JWT)──>  Supabase project, ap-south-1
-phone B (staff)  ──push/pull────────────────────────────────────>    Postgres + RLS (0001..0012)
+phone B (staff)  ──push/pull────────────────────────────────────>    Postgres + RLS (0001..0014)
                                                                      pg_cron, every minute
                                                                        -> app.invoke_whatsapp_send()
                                                                        -> Edge Function whatsapp-send ──> graph.facebook.com (Meta Cloud API)
@@ -55,7 +55,7 @@ by the platform; you never set those three as function secrets.
   WhatsApp number; Meta's test number works before verification (step 8.7).
 - Optional, to validate the SQL and the Edge Functions on this Mac before touching the project:
   Homebrew `postgresql@17` and `deno` (`brew install postgresql@17 deno`), then
-  `supabase/tests/run_local.sh`. It initdbs a throwaway cluster, applies every migration, runs the two
+  `supabase/tests/run_local.sh`. It initdbs a throwaway cluster, applies every migration, runs the
   smoke files and the Deno tests, and prints `ok: 39 public tables, ... migrations + smoke tests passed`
   and `ok: edge function tests passed`. No Docker.
 - The app builds: `flutter pub get && dart run melos run gen` at the repo root (see `apps/app_mobile/README.md`).
@@ -82,11 +82,18 @@ fallbacks below apply).
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
 supabase link --project-ref <project-ref>       # asks for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0012_unlink_member.sql
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0014_unlink_member_ends_sessions.sql
 supabase db push
 ```
 
-If the CLI insists on 14-digit timestamp prefixes, rename the ten files in order
+Migration 0014 first checks that the role applying it may delete rows from `auth.sessions` and
+`auth.refresh_tokens` (`unlink_member` ends the unlinked account's sessions, section 9.3) and stops the
+push with `role ... may not delete from auth.sessions / auth.refresh_tokens` when it may not, rather than
+letting the owner's first unlink fail. `supabase db push` applies migrations as `postgres`, which is the
+role that needs it. If the push stops there, leave 0014 unapplied (everything before it is in place) and
+see section 13.
+
+If the CLI insists on 14-digit timestamp prefixes, rename the files in order
 (`20261018000001_schema.sql`, ...) without changing their sequence; `supabase db push` records each file
 in `supabase_migrations.schema_migrations` and never re-runs it, so later changes are new files, never
 edits to applied ones.
@@ -272,8 +279,10 @@ flag is the only switch.
    says yes; anyone else taps *Sign out instead* (the clinic stays on the phone) and lets the owner sign
    in first. Only the account that has just gone through onboarding while signed in is not asked.
 3. The phone registers itself in `public.devices` (`id` = its device id, `platform`, `app_version`,
-   `last_seen_at`, `is_primary` when the clinic's `device.primary` setting names it). Settings > Account
-   lists the clinic's devices.
+   the signed-in account, the server's clock as `last_seen_at`, `is_primary` when the clinic's
+   `device.primary` setting names it; only the owner's registration sets or clears that flag) through the
+   `register_device` RPC (migration `0013_register_device.sql`). The heartbeat after a push, at most every
+   15 minutes, refreshes the same row. Settings > Account lists the clinic's devices.
 4. Settings > Account shows the link mode (*pushed local*), the sync status, the last push/pull and a
    *Sync now* button. The shell banner shows offline / N waiting / syncing / synced at hh:mm / error (tap
    retries).
@@ -319,10 +328,22 @@ A phone that already holds a different clinic is not merged automatically: the a
 and sign out* or *discard local data and adopt*.
 
 Lost phone or new number: on the owner's phone, Settings > Members > the member's menu > **Unlink
-account** (confirmed) calls `unlink_member` (migration `0012_unlink_member.sql`): `clinic_members.user_id`
-is cleared, the member's live code is retired, the old account stops seeing the clinic at its next request,
-nothing that account recorded is touched, and *Invite to sign in* works for that member again. The owner's
-own row cannot be unlinked.
+account** (confirmed) calls `unlink_member` (migrations `0012_unlink_member.sql` and
+`0014_unlink_member_ends_sessions.sql`): `clinic_members.user_id` is cleared, the member's live code is
+retired, and every session of that account ends (its rows in `auth.sessions` and `auth.refresh_tokens` are
+deleted). The old account stops seeing the clinic at its next request, and no phone signed in with it can
+renew its sign-in: each one is signed out when its current access token expires (the project's JWT expiry,
+one hour by default) and needs the password or a code to sign in again. Nothing that account recorded is
+touched, and *Invite to sign in* works for that member again. For a lost phone, let that hour pass before
+the member claims a new code with the same account: a token issued before the unlink would see the clinic
+again until it expires. Sessions belong to the account, not to a clinic, so an account that is also a
+member of another clinic is signed out of that clinic's phones as well and signs in again there. The
+owner's own row cannot be unlinked; the unlink's audit row (`clinic_members` / `statusChange`) records how
+many sessions ended.
+
+```sql
+select count(*) from auth.sessions where user_id = '<the unlinked account uuid>';  -- 0 after the unlink
+```
 
 A replacement phone gets the clinic by signing in and adopting it: phone backups and phone-to-phone
 transfer copy no clinic data and no sign-in session (apps/app_mobile/README.md, "Phone backups"), and an
@@ -337,8 +358,9 @@ A phone can be shared: sign out on it and another member signs in. Sign-out firs
 waiting under the departing account (up to about 12 seconds, and only while the phone is online). The
 next sign-in checks the account against the clinic on the phone before anything syncs: a member of that
 clinic takes the phone over (the app acts as that member from then on and records the change in its audit
-log), and an account of another clinic, or of none, is told so and can only sign out or enter an invite
-code; the phone's clinic is never replaced from there.
+log, and the phone's row in the device list moves to that member's account; the primary flag stays where
+the owner put it), and an account of another clinic, or of none, is told so and can only sign out or enter
+an invite code; the phone's clinic is never replaced from there.
 
 Role matters: only `ownerDentist` may mint invites or save WhatsApp settings; billing tables are readable
 by owner, receptionist and accountant only (RLS in `0002`).
@@ -479,15 +501,18 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - A launch that cannot reach the vault (an iPhone not unlocked since it started, an Android Keystore
   failure) keeps sync off for that launch and tries again on the next.
 - Update every phone of a clinic, and open the creating phone online once, before adding a phone. A phone
-  still on an older build takes the primary role at its first new patient when none is recorded and
-  shares its *Act as this member* choice with the other phones. A clinic whose second phone already took
-  the role under an older build keeps that phone as primary.
+  still on an older build takes the primary role at its first new patient when none is recorded, shares
+  its *Act as this member* choice with the other phones, and writes its `devices` row directly, which the
+  server refuses on a phone another account registered (logged, harmless). A clinic whose second phone
+  already took the role under an older build keeps that phone as primary.
 - A shared phone keeps what the departing account could not send (offline at sign-out): the next member
   who signs in sends it under their account. If their role may not write those rows (an associate after
   the owner's invoices, for example), the server refuses them and they show under *changes need
-  attention*. The phone's `devices` row also stays with the account that registered it, unless the
-  clinic owner signs in there (an owner may update any device row); another member's registration and
-  heartbeats on it are refused (logged, harmless). Unlinking a member does not end the sessions of that
-  account.
+  attention*.
+- Unlinking a member ends that account's sessions, but an access token issued before the unlink keeps
+  working until it expires (one hour by default); while the member is unlinked it sees nothing of the
+  clinic. Sessions cannot be ended for one clinic only: an account that belongs to two clinics is signed
+  out of both. If `supabase db push` stopped at 0014 (section 4), unlinking does not end sessions at all
+  until the migration applies.
 - There is no screen to move the primary role: after the creating phone is replaced, the new phone numbers
   patients `P-<code>-...` and loads `SC-<code>-...`.
