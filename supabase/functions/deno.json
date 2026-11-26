@@ -1,11 +1,14 @@
 {
   "imports": {
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2.49.4",
-    "@std/assert": "jsr:@std/assert@1.0.13"
+    "@std/assert": "jsr:@std/assert@1.0.13",
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.14.0",
+    "@anthropic-ai/sdk/": "npm:/@anthropic-ai/sdk@1.14.0/",
+    "zod": "npm:zod@4.6.7"
   },
   "tasks": {
     "test": "deno test --allow-read",
-    "check": "deno check whatsapp-send/index.ts whatsapp-webhook/index.ts"
+    "check": "deno check whatsapp-send/index.ts whatsapp-webhook/index.ts dantai-transcribe/index.ts dantai-draft/index.ts"
   },
   "fmt": {
     "lineWidth": 100,

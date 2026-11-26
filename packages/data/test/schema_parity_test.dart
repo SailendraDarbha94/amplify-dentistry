@@ -30,6 +30,12 @@ const Set<String> serverOnlyTables = {
   // Staff invite codes (0010): minted and claimed through RPCs, never
   // replicated to a phone (the code is a capability).
   'member_invites',
+  // Paid add-ons switched on for a clinic (0015): written by the service role
+  // only; the app reads the switch through `get_dantai_status`.
+  'clinic_addons',
+  // dantAI usage meter (0015): one row per billable call, inserted by the
+  // Edge Functions; read through `get_dantai_status`, never replicated.
+  'dantai_usage',
 };
 
 void main() {
