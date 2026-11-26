@@ -65,6 +65,13 @@ class FakePostgrest {
   /// rows the same values fails whole with 409 / 23505, as Postgres does.
   final Map<String, List<List<String>>> uniqueIndexes = {};
 
+  /// Whether the server's rule for a clinic nobody has joined yet applies:
+  /// an upsert into `clinics` or `clinic_members` of such a clinic is
+  /// refused (403 / 42501), because Postgres applies the read policy to a
+  /// row written with `ON CONFLICT` and only members read a clinic. Plain
+  /// inserts pass. On in an env opened unlinked (`SyncTestEnv.open`).
+  bool bootstrapRules = false;
+
   /// Number of upsert requests answered per table (diagnostics).
   final Map<String, int> upserts = {};
 
@@ -255,7 +262,18 @@ class FakePostgrest {
       }
     }
     final store = tables[table] ??= [];
-    final duplicate = _uniqueViolation(table, keys, store, body);
+    final upsert = prefer.contains('resolution=');
+    if (bootstrapRules && upsert && _beforeFirstMember(table, body)) {
+      return _error(
+        403,
+        'new row violates row-level security policy for table "$table"',
+        pgCode: '42501',
+      );
+    }
+    // A plain insert of a stored key fails, as it does without ON CONFLICT.
+    final duplicate = upsert || !body.any((raw) => _stored(store, keys, raw))
+        ? _uniqueViolation(table, keys, store, body)
+        : '${table}_pkey';
     if (duplicate != null) {
       return _error(
         409,
@@ -290,6 +308,24 @@ class FakePostgrest {
       }
     }
     return http.Response('', 201);
+  }
+
+  bool _stored(
+    List<Map<String, Object?>> store,
+    List<String> keys,
+    Object? r,
+  ) => store.any((s) => keys.every((k) => s[k] == (r as Map)[k]));
+
+  /// Whether [body] holds a row of `clinics` or `clinic_members` for a
+  /// clinic no account is a member of yet.
+  bool _beforeFirstMember(String table, List body) {
+    if (table != 'clinics' && table != 'clinic_members') return false;
+    final column = table == 'clinics' ? 'id' : 'clinic_id';
+    return body.any(
+      (raw) => !rows('clinic_members').any(
+        (m) => m['clinic_id'] == (raw as Map)[column] && m['user_id'] != null,
+      ),
+    );
   }
 
   /// Name of the first [uniqueIndexes] entry of [table] that [body] would

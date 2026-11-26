@@ -614,12 +614,38 @@ class FakeSupabase {
   http.Response _upsert(String table, http.Request req, List body) {
     final keys = (req.url.queryParameters['on_conflict'] ?? 'id').split(',');
     final store = tables[table] ??= [];
+    final prefer = req.headers['Prefer'] ?? req.headers['prefer'] ?? '';
+    final upsert = prefer.contains('resolution=');
+    // As Postgres does: ON CONFLICT applies the read policy to the row, and
+    // nobody reads a clinic that has no member with an account yet.
+    if (upsert && (table == 'clinics' || table == 'clinic_members')) {
+      final column = table == 'clinics' ? 'id' : 'clinic_id';
+      final joined = body.every(
+        (raw) => rows('clinic_members').any(
+          (m) => m['clinic_id'] == (raw as Map)[column] && m['user_id'] != null,
+        ),
+      );
+      if (!joined) {
+        return _pgError(
+          403,
+          'new row violates row-level security policy for table "$table"',
+          code: '42501',
+        );
+      }
+    }
     for (final raw in body) {
       final row = (raw as Map).cast<String, Object?>();
       final existing = store.cast<Map<String, Object?>?>().firstWhere(
         (r) => keys.every((k) => r![k] == row[k]),
         orElse: () => null,
       );
+      if (existing != null && !upsert) {
+        return _pgError(
+          409,
+          'duplicate key value violates unique constraint "${table}_pkey"',
+          code: '23505',
+        );
+      }
       if (existing == null) {
         seed(table, row);
       } else {

@@ -58,6 +58,11 @@ void main() {
       expect(link.mode, ClinicLinkMode.pushedLocal);
       final posts = s.fake.requests.where((r) => r.method == 'POST').toList();
       expect(posts.map((r) => r.table), ['clinics', 'clinic_members']);
+      // Plain inserts: the server refuses an upsert from a non-member.
+      for (final post in posts) {
+        expect(post.prefer, isNot(contains('resolution')));
+        expect(post.query.containsKey('on_conflict'), isFalse);
+      }
       final clinicRow = posts.first.rows.single;
       expect(clinicRow['name'], 'Smile Dental');
       expect(clinicRow.containsKey('created_by'), isFalse);
@@ -74,6 +79,62 @@ void main() {
       await engine.pushPending();
       expect(engine.current.status, SyncStatus.idle);
       expect(s.fake.row('clinic_members', dentistId)!['user_id'], 'user-1');
+    });
+
+    test('a link that failed after the clinic insert finishes on the next '
+        'try', () async {
+      final s = await SyncTestEnv.open(link: false, withPatient: false);
+      addTearDown(s.close);
+      final linker = RemoteClinicLinker(client: s.client, db: s.db);
+      Future<ClinicLink> push() => linker.pushLocalClinic(
+        localClinicId: clinicId,
+        ownerMemberId: dentistId,
+        userId: 'user-1',
+      );
+      s.fake.rejectTables['clinic_members'] = 403;
+      await expectLater(
+        push(),
+        throwsA(
+          isA<SyncFailure>()
+              .having((f) => f.table, 'table', 'clinic_members')
+              .having((f) => f.isAccessRefusal, 'refused', isTrue),
+        ),
+      );
+      expect(s.fake.row('clinics', clinicId), isNotNull);
+      expect(s.fake.rows('clinic_members'), isEmpty);
+      expect(await s.state.linkedClinicId(), isNull);
+
+      s.fake.rejectTables.clear();
+      final link = await push();
+      expect(link.memberId, dentistId);
+      expect(s.fake.rows('clinics'), hasLength(1));
+      expect(s.fake.row('clinic_members', dentistId)!['user_id'], 'user-1');
+      expect(await s.state.linkedClinicId(), clinicId);
+    });
+
+    test('an owner member already on the server under another account is '
+        'not taken over', () async {
+      final s = await SyncTestEnv.open(link: false, withPatient: false);
+      addTearDown(s.close);
+      s.fake.seed('clinic_members', {
+        'id': dentistId,
+        'clinic_id': clinicId,
+        'user_id': 'user-2',
+        'role': 'ownerDentist',
+        'display_name': 'Dr. A. Rao',
+        'is_active': true,
+      });
+      final linker = RemoteClinicLinker(client: s.client, db: s.db);
+      await expectLater(
+        linker.pushLocalClinic(
+          localClinicId: clinicId,
+          ownerMemberId: dentistId,
+          userId: 'user-1',
+        ),
+        throwsA(isA<SyncFailure>().having((f) => f.isPermanent, 'kept', true)),
+      );
+      expect(s.fake.row('clinic_members', dentistId)!['user_id'], 'user-2');
+      expect(await s.state.linkedClinicId(), isNull);
     });
 
     test('re-linking an existing membership only records the link', () async {
