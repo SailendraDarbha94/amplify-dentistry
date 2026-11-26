@@ -9,6 +9,13 @@ class ChartTextCache {
   final int capacity;
   final Map<String, TextPainter> _entries = {};
 
+  /// Font family for a label whose style names none. Null, the default,
+  /// leaves the choice to the platform (Roboto on Android, San Francisco on
+  /// iOS). A test engine draws such a label in its placeholder font, as
+  /// boxes, so a tool that renders screens for people to look at
+  /// (`apps/app_mobile/tool/figma_export`) sets this to a font it loaded.
+  static String? fallbackFontFamily;
+
   /// Number of cached painters.
   int get length => _entries.length;
 
@@ -20,8 +27,9 @@ class ChartTextCache {
     FontWeight weight = FontWeight.w500,
     String? fontFamily,
   }) {
+    final family = fontFamily ?? fallbackFontFamily;
     final key =
-        '$text|${fontSize.toStringAsFixed(1)}|${color.toARGB32()}|${weight.value}|$fontFamily';
+        '$text|${fontSize.toStringAsFixed(1)}|${color.toARGB32()}|${weight.value}|$family';
     final cached = _entries[key];
     if (cached != null) return cached;
     final painter = TextPainter(
@@ -31,7 +39,7 @@ class ChartTextCache {
           fontSize: fontSize,
           color: color,
           fontWeight: weight,
-          fontFamily: fontFamily,
+          fontFamily: family,
         ),
       ),
       textDirection: TextDirection.ltr,
