@@ -1,0 +1,19 @@
+name: ampdent_dantai
+description: "dantAI: dictation to a draft case file. Draft model, speech segmenter, question rules, drug matching and the backend interface. Pure Dart, no network code."
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+
+  ampdent_core:
+    path: ../core
+  meta: ^1.16.0
+dev_dependencies:
+  ampdent_terminology:
+    path: ../terminology
+  test: ^1.25.0
+  flutter_lints: ^6.0.0
