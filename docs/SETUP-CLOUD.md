@@ -39,6 +39,8 @@ Keep this table in your password manager. The right-hand column is the only plac
 | `WHATSAPP_VERIFY_TOKEN` | a random string you invent (32+ chars) | `supabase secrets set` and Meta's webhook form (steps 6, 8.5) |
 | `WHATSAPP_SEND_BEARER` | optional random string; only when the project has no legacy JWT keys | `supabase secrets set` and Vault `ampdent_cron_bearer` (step 5, variant) |
 | `WHATSAPP_BATCH_SIZE` | optional, default 25 | `supabase secrets set` |
+| `SARVAM_API_KEY` | Sarvam dashboard > API keys (dantAI speech recognition) | `supabase secrets set` (step 14); never in the app |
+| `ANTHROPIC_API_KEY` | Claude Console > API keys (dantAI drafts) | `supabase secrets set` (step 14); never in the app |
 | `app.runtime_config.functions_base_url` | `https://<project-ref>.supabase.co/functions/v1` | SQL, step 5 |
 | Meta permanent access token | system-user token with `whatsapp_business_messaging` + `whatsapp_business_management` | typed by the clinic owner into the app (Settings > WhatsApp); stored in Vault as `whatsapp_access_token:<clinic_id>` by the `set_whatsapp_config` RPC; never on the phone |
 | Phone number id, WABA id | Meta App > WhatsApp > API setup | typed into the app; stored in `clinic_whatsapp_configs` |
@@ -459,7 +461,7 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 ## 12. Checklist
 
 - [ ] Project in ap-south-1, Postgres 17, database password stored
-- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 39 public tables; `cron.job` has `ampdent-whatsapp-send`
+- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 41 public tables; `cron.job` has `ampdent-whatsapp-send`
 - [ ] `app.runtime_config.functions_base_url` set; Vault secret `ampdent_cron_bearer` created
 - [ ] `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` set; both functions deployed; `curl` to `whatsapp-send` returns the zero report
 - [ ] Owner and staff accounts created and auto-confirmed; UUIDs noted
@@ -468,6 +470,7 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - [ ] `env.json` on the build machine; owner signed in; clinic pushed; device listed
 - [ ] Each staff member invited from Settings > Members and signed in with the code; staff phone adopted the clinic
 - [ ] Owner saved the WhatsApp settings; test message delivered; reply `1` confirmed an appointment
+- [ ] dantAI (optional, step 14): both keys set, both functions deployed, add-on switched on for the clinic, a test dictation drafted
 
 ## 13. Not yet built (known gaps you will meet)
 
@@ -516,3 +519,114 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   until the migration applies.
 - There is no screen to move the primary role: after the creating phone is replaced, the new phone numbers
   patients `P-<code>-...` and loads `SC-<code>-...`.
+
+## 14. dantAI add-on (optional)
+
+dantAI lets a dentist dictate a visit and review a draft of the case file. It needs two outside
+services and is charged by use, so it is off until you switch it on for a clinic.
+
+```
+phone ── WAV clip (max 30 s) ──> Edge Function dantai-transcribe ──> Sarvam speech-to-text
+phone ── transcript + context ─> Edge Function dantai-draft ──────> Claude (JSON schema)
+                                   both: app.dantai_gate (caller's JWT), then app.record_dantai_usage
+```
+
+Nothing is stored on the server: no audio, transcript or draft. The functions log ids, lengths, token
+counts and error codes only. The draft lives on the phone until the dentist approves it.
+
+### 14.1 Keys and deployment
+
+Create an API key in Sarvam's dashboard and one in the Claude Console (https://platform.claude.com).
+Then:
+
+```bash
+supabase secrets set SARVAM_API_KEY='<Sarvam key>'
+supabase secrets set ANTHROPIC_API_KEY='<Claude key>'
+supabase functions deploy dantai-transcribe
+supabase functions deploy dantai-draft
+```
+
+Both functions keep `verify_jwt = true` (config.toml): the app calls them with the dentist's session.
+
+Optional settings, all with defaults:
+
+| Secret | Default | What it changes |
+| --- | --- | --- |
+| `DANTAI_STT_MODEL` | `saaras:v4` | Sarvam model. Key terms (drug names, dental terms) are sent to `saaras:v4` only. |
+| `DANTAI_STT_MODE` | `codemix` | English words in English, Hindi/Telugu words in their own script. `translate` gives English only. |
+| `DANTAI_STT_LANGUAGE` | `unknown` | Let Sarvam detect the language, or pin `en-IN`, `hi-IN`, `te-IN`. |
+| `DANTAI_MODEL` | `claude-opus-5-5` | The Claude model that writes the draft. This is the main cost lever (step 14.4). |
+| `DANTAI_EFFORT` | `low` | Claude's effort level (`low` to `max`). Higher is slower and costs more. |
+| `DANTAI_FALLBACKS` | `on` | When Claude's safety classifiers decline a request, the API re-runs it on another model (a beta feature). `off` disables it, which a HIPAA-enabled Claude organisation needs. |
+
+### 14.2 Switch it on for a clinic
+
+There is no self-service switch: you turn the add-on on, per clinic, in the SQL editor.
+
+```sql
+insert into public.clinic_addons (clinic_id, addon, note)
+values ('<clinic uuid>', 'dantai', 'pilot from 2026-12-01')
+on conflict (clinic_id, addon) do update set is_enabled = true;
+
+-- off again (usage stays on record)
+update public.clinic_addons set is_enabled = false where clinic_id = '<clinic uuid>' and addon = 'dantai';
+```
+
+The clinic id is in `public.clinics`. In the app, Settings > dantAI shows the switch and the month's use.
+
+### 14.3 Who can use it
+
+`app.dantai_gate` lets through an active member of the clinic whose role is owner dentist, associate
+dentist or visiting specialist, when the add-on is on. The phone must be signed in and linked to the
+clinic (step 9); an offline-only phone shows why dantAI cannot start.
+
+### 14.4 Usage and what it costs you
+
+Every billable call is a row in `public.dantai_usage`: a speech clip (`audio_ms`) or a draft
+(`input_tokens`, `output_tokens`, cache tokens, `model`), with the member who made it and a
+`session_id` per dictation. The owner sees the clinic's rows, a dentist their own.
+
+```sql
+-- this month by dentist (Indian time); the app shows the same through get_dantai_status
+select cm.display_name,
+       count(distinct u.session_id)                                   as dictations,
+       round(sum(u.audio_ms) filter (where u.kind = 'speech') / 60000.0, 1) as speech_minutes,
+       count(*) filter (where u.kind = 'draft')                       as drafts,
+       sum(u.input_tokens)       as input_tokens,
+       sum(u.cache_read_tokens)  as cache_read_tokens,
+       sum(u.cache_write_tokens) as cache_write_tokens,
+       sum(u.output_tokens)      as output_tokens
+from public.dantai_usage u
+join public.clinic_members cm on cm.id = u.member_id
+where u.clinic_id = '<clinic uuid>'
+  and u.created_at >= date_trunc('month', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'
+group by cm.display_name;
+```
+
+Your own cost is Sarvam's per-minute rate times the speech minutes, plus Claude's per-token rates times
+the tokens (cache reads and writes are priced differently from plain input; all four counts are kept).
+What you charge the clinic is not in the code: there is no rate table and no invoice for the add-on
+yet. Price it from these rows.
+
+### 14.5 First test
+
+Sign in on a linked phone as a dentist, open a patient, tap dantAI, dictate a sentence and tap the
+microphone again. You should see the text, then a draft. If you see "not switched on", step 14.2 is
+missing; "for the clinic's dentists" means the account's role; "busy" means Sarvam or Claude refused
+the call for now. `supabase functions logs dantai-transcribe` and `dantai-draft` show the upstream
+status and error code of each failure.
+
+### 14.6 Not yet built
+
+- The speech segmenter's thresholds are untested on real surgery recordings (packages/dantai/README.md).
+- A dictation is held in memory: closing the app before approval loses it.
+- The first slice covers an existing patient's note, medical history and prescription. New patients,
+  chart findings and treatment plans are not drafted.
+- A "no" to a history question is recorded only against a "yes" on file; with no history on file it is
+  not saved.
+- No per-clinic drug or key-term list is sent to the speech service; the built-in list is used
+  (`supabase/functions/_shared/dantai_keyterms.ts`).
+- No rate table, spend cap or invoice for the add-on.
+- The patient notice and the data-processing terms for sending speech to Sarvam and text to Anthropic
+  are yours to settle before a clinic uses this on patients.
+

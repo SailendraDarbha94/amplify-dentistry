@@ -13,12 +13,13 @@ packages/data/          ampdent_data        Drift/SQLite local store, repositori
 packages/documents/     ampdent_documents   PDF generation (pdf/printing): invoice, estimate, Rx, consent, lab slip, record export
 packages/ui/            ampdent_ui          theme + shared widgets
 packages/messaging/     ampdent_messaging   WhatsApp/SMS templates, opt-in ledger, outbox, provider interfaces
-supabase/               SQL migrations, RLS policies, audit triggers (mirror of the Drift schema)
+packages/dantai/        ampdent_dantai      dantAI dictation: draft model, speech segmenter, question rules, drug matching, backend interface (pure Dart)
+supabase/               SQL migrations, RLS policies, audit triggers (mirror of the Drift schema); Edge Functions (WhatsApp, dantAI)
 services/               later: NestJS webhooks (WhatsApp, payments, ABDM), Windows capture bridge
 docs/research/          the research corpus; cite it, do not duplicate it
 ```
 
-Dependency direction: `core` <- `terminology` <- `data`/`documents`/`chart_engine`/`messaging` <- `app_mobile`. Never import a sibling package's `src/` directly; use its barrel file (`package:ampdent_core/ampdent_core.dart`).
+Dependency direction: `core` <- `terminology` <- `data`/`documents`/`chart_engine`/`messaging`/`dantai` <- `app_mobile`. Never import a sibling package's `src/` directly; use its barrel file (`package:ampdent_core/ampdent_core.dart`).
 
 ## Commands
 
@@ -45,6 +46,7 @@ Adding a dependency: edit the member `pubspec.yaml`, then run `flutter pub get` 
 - **Two unrelated consents:** `ConsentRecord` (procedure consent with tooth numbers, risks, signer capacity, signature hash) and `DataConsent` (DPDP purpose-scoped). Never merge them.
 - **Guardian required for under-18 patients.** All messaging routes to the guardian.
 - **No clinical content in WhatsApp message bodies**: send a notification plus an authenticated link. Never write "AI detects" anywhere.
+- **dantAI drafts, the dentist approves.** A dictation becomes a `CaseDraft` held in memory; nothing reaches the clinical tables until the review page is approved, and the approval is audited (`DantaiApprover`). dantAI writes down what was dictated and never proposes a diagnosis, treatment or drug: keep that true in the prompt (`supabase/functions/_shared/dantai_prompt.ts`) and in any code that fills a draft. A prescription is only issued from the prescription page; a dictated line is carried there only when its drug and strength are in the drug list and no recorded allergy matches (`RxProposal`). Questions are shown, never spoken; the safety ones (`requiredQuestions`) are worked out on the phone. Requests carry age, sex and medical-history flags, never a name, phone number, address or patient number (`PatientContext`). The Sarvam and Claude keys live only in the Edge Functions' secrets; the server stores no audio, transcript or draft, only the usage meter (`dantai_usage`). The add-on is switched on per clinic by the service role (`clinic_addons`), never by the app.
 - **Never store card numbers.** Gateway token, last four digits and brand only. Never hold patient money.
 - **Numbers minted offline are kept apart by device.** Plain `P-00001` / `SC-00001` only on the clinic's primary device (the phone that created it); every other phone uses its device code (`P-<code>-00001`), and drafts always do. Every mint starts above the highest number already in the local rows (`number_floor.dart`); counters never sync and an offline mint never writes `device.primary`. Two phones sharing a device code can still collide: patients are renumbered on the losing phone's next pull, load and draft numbers are not. A new numbered document follows the same scheme (packages/data/README.md, "Numbering").
 - **Offline-first.** Every write must succeed with no network; IDs are client-generated UUID v4 strings; invoice numbers are minted server-side on first sync (local draft numbers are prefixed `DRAFT-`).
@@ -64,6 +66,6 @@ Adding a dependency: edit the member `pubspec.yaml`, then run `flutter pub get` 
 
 ## Scope guardrails
 
-In scope now: patients, appointment book, odontogram, findings, procedures, treatment plan with estimate, consent + e-sign, clinical notes + photos, prescriptions, invoice/receipt/ledger with GST, procedure-triggered recall, lab cases, export + audit, sterilisation/licence log. Local SQLite only; sync and WhatsApp send go through interfaces with local outbox implementations.
+In scope now: patients, appointment book, odontogram, findings, procedures, treatment plan with estimate, consent + e-sign, clinical notes + photos, prescriptions, invoice/receipt/ledger with GST, procedure-triggered recall, lab cases, export + audit, sterilisation/licence log. Local SQLite only; sync and WhatsApp send go through interfaces with local outbox implementations. dantAI (dictation to a draft note, medical history and prescription for an existing patient) is a usage-metered add-on and the one feature that needs the network; everything else must keep working without it.
 
 Out of scope: insurance/CDT, ABDM production calls, AI radiograph analysis, patient app, Flutter web front desk, multi-branch, inventory, payroll, video, memberships, marketing broadcasts.

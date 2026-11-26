@@ -27,6 +27,8 @@ dependencies:
     path: ../../packages/ui
   ampdent_messaging:
     path: ../../packages/messaging
+  ampdent_dantai:
+    path: ../../packages/dantai
   flutter_riverpod: ^3.4.0
   go_router: ^18.0.0
   intl: ^0.20.0
@@ -41,6 +43,7 @@ dependencies:
   url_launcher: ^6.3.1
   supabase_flutter: ^2.18.0
   cupertino_icons: ^1.0.8
+  record: ^7.2.0
 
 dev_dependencies:
   flutter_test:

@@ -355,7 +355,9 @@ lib/core/                     providers (database, repositories, messaging, font
                               check, launch guard)
 lib/features/<feature>/       routes.dart + pages, providers, models and services per feature
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
-                              member invite sheet; export: audit log with the server toggle)
+                              member invite sheet; export: audit log with the server toggle;
+                              dantai: dictation page, review page, add-on status, the microphone
+                              and the Edge Function client; logic in packages/dantai)
 integration_test/             on-device smoke test
 test/                         widget and unit tests (see above); test/cloud/ runs against the fake Supabase
 ```

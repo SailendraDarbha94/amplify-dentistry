@@ -2,6 +2,9 @@
     <!-- Release builds need this for Supabase sync and the reachability probe. The debug and profile
          manifests declare it only for the Dart VM service, so debug builds never showed it missing. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- dantAI dictation: the microphone is on only while the dentist dictates, and the audio is streamed
+         to the clinic's server for recognition; nothing is recorded to a file. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="ampdent_mobile"
         android:name="${applicationName}"
