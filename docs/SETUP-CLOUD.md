@@ -58,7 +58,7 @@ by the platform; you never set those three as function secrets.
 - Optional, to validate the SQL and the Edge Functions on this Mac before touching the project:
   Homebrew `postgresql@17` and `deno` (`brew install postgresql@17 deno`), then
   `supabase/tests/run_local.sh`. It initdbs a throwaway cluster, applies every migration, runs the
-  smoke files and the Deno tests, and prints `ok: 39 public tables, ... migrations + smoke tests passed`
+  smoke files and the Deno tests, and prints `ok: 41 public tables, ... migrations + smoke tests passed`
   and `ok: edge function tests passed`. No Docker.
 - The app builds: `flutter pub get && dart run melos run gen` at the repo root (see `apps/app_mobile/README.md`).
 
@@ -75,7 +75,8 @@ by the platform; you never set those three as function secrets.
 ## 4. Enable the extensions, then push the schema
 
 Dashboard > Database > Extensions: enable `pg_cron` (schema `pg_catalog`) and `pg_net` (schema
-`extensions`). Dashboard > Integrations > Vault > Enable (installs `supabase_vault`). Do this before the
+`extensions`). Vault (`supabase_vault`) comes installed on a new project: Integrations > Vault shows
+*Installed* and has no enable button; enable it there only if it is missing. Do this before the
 push: migration 0009 schedules the cron job only when `pg_cron` already exists, and 0008 adds the
 foreign key into `vault.secrets` only when Vault is reachable (otherwise both print a NOTICE and the
 fallbacks below apply).
@@ -83,8 +84,8 @@ fallbacks below apply).
 ```bash
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
-supabase link --project-ref <project-ref>       # asks for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0014_unlink_member_ends_sessions.sql
+supabase link --project-ref <project-ref>       # CLI 2.116 links and pushes through your login; older ones ask for the database password
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0015_dantai.sql
 supabase db push
 ```
 
@@ -103,7 +104,7 @@ edits to applied ones.
 Check in the SQL editor:
 
 ```sql
-select count(*) from pg_tables where schemaname = 'public';                      -- 39
+select count(*) from pg_tables where schemaname = 'public';                      -- 41
 select jobname, schedule, command from cron.job;                                 -- ampdent-whatsapp-send, * * * * *
 select extname from pg_extension where extname in ('pg_cron', 'pg_net', 'supabase_vault');  -- three rows
 ```
@@ -117,7 +118,8 @@ select cron.schedule('ampdent-whatsapp-send', '* * * * *', 'select app.invoke_wh
 The Drift schema on the phone and the SQL schema are kept in step by
 `packages/data/test/schema_parity_test.dart` (every Drift table has a server table and vice versa, with
 the named exceptions `sync_outbox`, `sync_state`, `perio_site_readings` locally and `profiles`,
-`gst_rates`, `devices`, `clinic_whatsapp_configs` on the server). Run `cd packages/data && flutter test`
+`gst_rates`, `devices`, `clinic_whatsapp_configs`, `member_invites`, `clinic_addons`, `dantai_usage` on
+the server). Run `cd packages/data && flutter test`
 after any schema change on either side.
 
 ## 5. Settings the cron job reads
