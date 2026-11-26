@@ -597,10 +597,15 @@ quarantined.
 1. **Sign in** (app, Supabase Auth). `listMemberships(userId)` reads the
    user's active `clinic_members` rows.
 2. **First device** (no membership, a local clinic exists):
-   `pushLocalClinic(localClinicId:, ownerMemberId:, userId:)` upserts the
+   `pushLocalClinic(localClinicId:, ownerMemberId:, userId:)` inserts the
    clinic (the server fills `created_by`) and the owner member with
    `user_id = userId`, the one insert the bootstrap policy allows, then
-   records the link. The outbox then drains normally; its replay of the same
+   records the link. Both are plain inserts: until the account is a member
+   the server refuses an upsert of either row (Postgres applies the read
+   policy to a row written with `ON CONFLICT`, and only members read a
+   clinic). A clinic already there (`23505` on its key) is a link that
+   failed before the member went in, and the push goes on to the member.
+   The outbox then drains normally; its replay of the same
    two rows is harmless. That makes the signed-in account the clinic's
    owner for good (only the owner invites or unlinks members, never its own
    account), so the app's `ClinicLinkController` asks first

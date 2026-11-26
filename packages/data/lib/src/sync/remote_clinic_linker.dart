@@ -202,17 +202,17 @@ class RemoteClinicLinker {
         'belongs to another clinic',
       );
     }
-    try {
-      await client
-          .from('clinics')
-          .upsert(_codec('clinics').toServer(clinic), onConflict: 'id');
-      await client.from('clinic_members').upsert({
-        ..._codec('clinic_members').toServer(member),
-        'user_id': userId,
-      }, onConflict: 'id');
-    } catch (e) {
-      throw classifySyncError(e, table: 'clinics');
-    }
+    // The clinic may be there already: a link that failed between the two
+    // inserts left it without members, and only its creator can finish.
+    await _insert(
+      'clinics',
+      _codec('clinics').toServer(clinic),
+      existingIsFine: true,
+    );
+    await _insert('clinic_members', {
+      ..._codec('clinic_members').toServer(member),
+      'user_id': userId,
+    });
     _log.info('clinic pushed; owner member linked');
     return _record(
       localClinicId,
@@ -220,6 +220,29 @@ class RemoteClinicLinker {
       ClinicLinkMode.pushedLocal,
       userId,
     );
+  }
+
+  /// Inserts [row] into [table]: a plain insert, never an upsert. Until the
+  /// account is a member, the server refuses `ON CONFLICT` on `clinics` and
+  /// `clinic_members` (Postgres then applies the read policy to the row
+  /// being written, and only members read a clinic). With [existingIsFine]
+  /// a row already stored under the same id counts as inserted.
+  Future<void> _insert(
+    String table,
+    Map<String, Object?> row, {
+    bool existingIsFine = false,
+  }) async {
+    try {
+      await client.from(table).insert(row);
+    } catch (e) {
+      if (existingIsFine &&
+          e is PostgrestException &&
+          e.code == '23505' &&
+          e.message.contains('${table}_pkey')) {
+        return;
+      }
+      throw classifySyncError(e, table: table);
+    }
   }
 
   /// Second device: records [membership] (of the auth user [userId]) as

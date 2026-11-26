@@ -299,6 +299,29 @@ begin
 end
 $$;
 
+-- The app links a first phone with plain inserts and reads unique_violation on the clinic as "already created"
+-- (a link that failed before its owner member went in). It must stay that answer, not an RLS refusal. An upsert
+-- is no substitute: Postgres applies the read policy to a row written with ON CONFLICT, and only members read a
+-- clinic, so one from the creator is refused until the owner member exists.
+do $$
+begin
+  insert into public.clinics (id, name, city, state_code, pincode, phone)
+  values ('cccccccc-0000-0000-0000-000000000001', 'Coral Dental', 'Kochi', '32', '682001', '+914840000001');
+  raise exception 'a second insert of the same clinic should have been a unique violation';
+exception when unique_violation then null;
+end
+$$;
+
+do $$
+begin
+  insert into public.clinics (id, name, city, state_code, pincode, phone)
+  values (gen_random_uuid(), 'Upsert', 'X', '32', '682001', '+914840000003')
+  on conflict (id) do update set name = excluded.name;
+  raise exception 'an upsert of a new clinic is expected to be refused; if it now passes, the linker may use it';
+exception when insufficient_privilege then null;
+end
+$$;
+
 -- created_by cannot be spoofed.
 do $$
 begin

@@ -30,7 +30,8 @@ class SyncTestEnv {
     bool withPatient = true,
   }) async {
     final env = await TestEnv.open(withPatient: withPatient);
-    final fake = FakePostgrest();
+    // Unlinked: the server has no member of this clinic yet.
+    final fake = FakePostgrest()..bootstrapRules = !link;
     final client = SupabaseClient(
       'http://localhost:54321',
       'test-anon-key',
