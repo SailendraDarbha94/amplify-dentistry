@@ -382,12 +382,16 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
       clearError: true,
     );
     _log.info('linked (${link.mode.name})');
-    await registerDevice(client, link.clinicId);
+    // The devices list was read again when the link appeared, before this
+    // phone was in it.
+    if (await registerDevice(client, link.clinicId) && ref.mounted) {
+      ref.read(deviceRegistrationsProvider.notifier).recorded();
+    }
   }
 
   /// Registers this device in `public.devices` under the signed-in account
-  /// ([registerLinkedDevice]).
-  Future<void> registerDevice(SupabaseClient client, String clinicId) =>
+  /// ([registerLinkedDevice]); whether the server took it.
+  Future<bool> registerDevice(SupabaseClient client, String clinicId) =>
       registerLinkedDevice(
         client: client,
         clinics: _clinics,

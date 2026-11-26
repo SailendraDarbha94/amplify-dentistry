@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'clinic_link.dart';
+import 'device_registration.dart';
 import 'providers.dart';
 
 export 'device_info.dart' show devicePlatformName;
@@ -49,9 +50,12 @@ class RemoteDevice {
   );
 }
 
-/// Devices registered for the current clinic; empty when not linked.
+/// Devices registered for the current clinic; empty when not linked. Read
+/// from the server each time a page starts showing it, and again when this
+/// phone registers itself ([deviceRegistrationsProvider]).
 final FutureProvider<List<RemoteDevice>> remoteDevicesProvider =
-    FutureProvider<List<RemoteDevice>>((ref) async {
+    FutureProvider.autoDispose<List<RemoteDevice>>((ref) async {
+      ref.watch(deviceRegistrationsProvider);
       final client = ref.watch(cloudClientProvider);
       final clinicId = ref.watch(currentClinicIdProvider);
       final linked =
