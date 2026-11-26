@@ -5,12 +5,29 @@ library;
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 import 'cloud_config.dart';
 import 'device_info.dart' show devicePlatformName;
 
 const Logger _log = Logger('clinic-link');
+
+/// How often this phone has registered itself on the server since launch.
+/// The devices list watches it: the registration comes just after the
+/// clinic link is recorded, so a list read when the link appears lacks
+/// this phone.
+final NotifierProvider<DeviceRegistrations, int> deviceRegistrationsProvider =
+    NotifierProvider<DeviceRegistrations, int>(DeviceRegistrations.new);
+
+/// Counter behind [deviceRegistrationsProvider].
+class DeviceRegistrations extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  /// Notes one more registration the server accepted.
+  void recorded() => state++;
+}
 
 /// Registers [deviceId] for [clinicId] through the `register_device` RPC
 /// (migration 0013). The server records the signed-in account and its own
@@ -21,8 +38,9 @@ const Logger _log = Logger('clinic-link');
 /// names this device; the server applies it for the clinic owner only and
 /// keeps it as it is for everyone else. When the server already has another
 /// primary, registers this device as not primary. An unreadable setting
-/// leaves the server's flag untouched. Failures are logged, never thrown.
-Future<void> registerLinkedDevice({
+/// leaves the server's flag untouched. Failures are logged, never thrown;
+/// returns whether the server took the registration.
+Future<bool> registerLinkedDevice({
   required SupabaseClient client,
   required ClinicRepository clinics,
   required String clinicId,
@@ -48,7 +66,7 @@ Future<void> registerLinkedDevice({
           'p_is_primary': claimPrimary,
         },
       );
-      return;
+      return true;
     } on Object catch (e) {
       _log.warning(
         'device registration failed (${e.runtimeType}, '
@@ -56,4 +74,5 @@ Future<void> registerLinkedDevice({
       );
     }
   }
+  return false;
 }

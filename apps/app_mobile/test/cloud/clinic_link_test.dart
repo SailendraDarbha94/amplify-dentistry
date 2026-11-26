@@ -467,29 +467,6 @@ void main() {
       screenEnv = null;
     });
 
-    /// Signs in from Settings > Account, as on a phone set up offline.
-    Future<void> signInFromAccount(
-      WidgetTester tester,
-      AppTestEnv env, {
-      required String email,
-      required String password,
-    }) async {
-      await env.pumpApp(tester);
-      await env.go(tester, '/settings/account');
-      await tester.tap(find.byKey(const ValueKey('account-sign-in')));
-      await settle(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('sign-in-email')),
-        email,
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('sign-in-password')),
-        password,
-      );
-      await tester.tap(find.byKey(const ValueKey('sign-in-submit')));
-      await settle(tester, frames: 20);
-    }
-
     testWidgets('the question names the clinic, the account and the owner; '
         'signing out instead sends nothing', (tester) async {
       final env = screenEnv!;

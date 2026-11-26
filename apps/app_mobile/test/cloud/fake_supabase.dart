@@ -95,6 +95,11 @@ class FakeSupabase {
   /// (for failing one table or query).
   int? Function(FakeCall call)? failWhere;
 
+  /// When set, a REST or RPC request it returns a future for is answered
+  /// only once that future completes (for letting a later request of the
+  /// app overtake it, as on a real network).
+  Future<void>? Function(FakeCall call)? holdWhere;
+
   /// Codes `create_member_invite` hands out, in order (then cycling).
   static const List<String> inviteCodes = [
     'ABCDEFGH',
@@ -294,6 +299,8 @@ class FakeSupabase {
             : null,
       );
       calls.add(call);
+      final hold = holdWhere?.call(call);
+      if (hold != null) await hold;
       final fail = failAllWith ?? failWhere?.call(call);
       if (fail != null) {
         res = _pgError(fail, 'injected failure');

@@ -110,6 +110,7 @@ class AccountPage extends ConsumerWidget {
             _SyncCard(sync: sync, problemCount: problems, roleHolds: roleHolds),
             const SizedBox(height: AppSpacing.lg),
             SectionCard(
+              key: const ValueKey('account-devices'),
               title: 'Devices',
               trailing: IconButton(
                 tooltip: 'Refresh',

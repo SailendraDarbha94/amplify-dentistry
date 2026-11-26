@@ -8,6 +8,7 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -58,6 +59,27 @@ Future<void> signInAs(
   return container
       .read(cloudAuthProvider.notifier)
       .signInWithPassword(email: email, password: 'pw-$userId');
+}
+
+/// Signs in from Settings > Account, as on a phone set up offline. The
+/// sign-in page then lies over the account page, which stays built.
+Future<void> signInFromAccount(
+  WidgetTester tester,
+  AppTestEnv env, {
+  required String email,
+  required String password,
+}) async {
+  await env.pumpApp(tester);
+  await env.go(tester, '/settings/account');
+  await tester.tap(find.byKey(const ValueKey('account-sign-in')));
+  await settle(tester);
+  await tester.enterText(find.byKey(const ValueKey('sign-in-email')), email);
+  await tester.enterText(
+    find.byKey(const ValueKey('sign-in-password')),
+    password,
+  );
+  await tester.tap(find.byKey(const ValueKey('sign-in-submit')));
+  await settle(tester, frames: 20);
 }
 
 /// Runs the link flow once (it completes, adopt pull included, before the
