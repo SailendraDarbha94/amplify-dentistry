@@ -58,6 +58,7 @@ throw away.
 | `capture.dart` | Drives the app through every screen. A widget test in all but name, so `melos run test` does not pick it up. |
 | `screens.dart` | The screens to capture and their order on the board. |
 | `seed.dart` | The demo clinic the screens show. |
+| `dantai_demo.dart` | The scripted dictation the dantAI screens show. |
 | `harness.dart` | Fonts, the phone-sized view, and `shot`, which saves a screen as a picture and as layers. |
 | `dump*.dart` | Walks the render tree into JSON: frames, shapes, text, icons, and a bitmap for anything drawn in code. |
 | `tokens.dart` | The theme as JSON. |
@@ -81,6 +82,9 @@ same scripts need wrapping in a small plugin.
   captures just those ids (`first_run` stands for the onboarding steps), which
   is the quick way to check a change to this tool. A board built from it holds
   only those screens.
+- **A page that shows a session rather than stored records** (dantAI): script
+  the session and capture after it, as `dantai_demo.dart` and the dantAI block
+  of `capture.dart` do.
 - **A sheet, menu or dialog:** add it to `overlayShots` in `screens.dart` with
   the page to open and the key of the widget to tap. A tap that lands on
   something else fails the capture of that overlay instead of saving the wrong

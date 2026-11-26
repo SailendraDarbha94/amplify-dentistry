@@ -13,6 +13,7 @@ import 'package:ampdent_mobile/core/reachability.dart'
     show reachabilityProvider;
 import 'package:ampdent_mobile/core/router.dart';
 import 'package:ampdent_mobile/core/session.dart';
+import 'package:ampdent_mobile/features/dantai/dantai_providers.dart';
 import 'package:ampdent_mobile/features/plan/plan_providers.dart';
 import 'package:ampdent_mobile/main.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import '../../../../packages/data/test/helpers.dart' as fx;
 import '../../integration_test/smoke_support.dart' as smoke;
 import '../../test/helpers/test_env.dart' show AppTestEnv, settle;
+import 'dantai_demo.dart';
 import 'harness.dart';
 import 'screens.dart';
 import 'seed.dart';
@@ -132,6 +134,7 @@ void main() {
       debugDisableShadows = false;
       final data = await fx.TestEnv.open();
       await seedDemoClinic(data);
+      final dantai = DantaiDemo();
       final container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(data.db),
@@ -148,6 +151,10 @@ void main() {
           syncStateProvider.overrideWith((ref) => const Stream.empty()),
           reachabilityProvider.overrideWithValue(null),
           clockProvider.overrideWithValue(() => demoNow),
+          // dantAI runs on a script: no microphone, no server.
+          dantaiBackendProvider.overrideWithValue(dantai.backend),
+          microphoneProvider.overrideWithValue(dantai.microphone),
+          dantaiStatusProvider.overrideWith((ref) async => DantaiDemo.status),
         ],
       );
       closers.add(() async {
@@ -227,6 +234,33 @@ void main() {
             );
           });
           await closeOverlays();
+        }
+
+        // dantAI: one dictation that leaves questions open, a second that
+        // answers them, then the review and the add-on's settings page.
+        if (dantaiScreens.any((s) => wanted(s.$2))) {
+          Future<void> dictate() async {
+            await go('$patientPath/dantai');
+            await tapKey('dantai-mic');
+            dantai.microphone.speak(sentence());
+            await settle(tester, frames: 8);
+            await tapKey('dantai-mic');
+          }
+
+          await attempt('dantAI', () async {
+            for (final (section, id, title, path) in dantaiScreens) {
+              if (id != 'settings_dantai') await dictate();
+              if (!wanted(id)) continue;
+              await go(path);
+              await shot(
+                tester,
+                section: section,
+                id: id,
+                title: title,
+                route: routeOf(path),
+              );
+            }
+          });
         }
 
         // The same screens in the dark theme.

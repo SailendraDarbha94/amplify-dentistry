@@ -95,6 +95,20 @@ List<Screen> workingClinicScreens() {
   ];
 }
 
+/// The dantAI pages. They show a dictation, so the capture runs a scripted
+/// one first (`dantai_demo.dart`): the dictation page is captured with its
+/// questions open, the review after they are answered.
+const List<Screen> dantaiScreens = [
+  ('5 Notes and Rx', 'dantai', 'dantAI: dictation', '$patientPath/dantai'),
+  (
+    '5 Notes and Rx',
+    'dantai_review',
+    'dantAI: review draft',
+    '$patientPath/dantai/review',
+  ),
+  ('10 Settings', 'settings_dantai', 'dantAI add-on', '/settings/dantai'),
+];
+
 /// The screens captured a second time in the dark theme: id, title, location.
 const List<(String, String, String)> darkScreens = [
   ('dark_today', 'Today (dark)', '/today'),
