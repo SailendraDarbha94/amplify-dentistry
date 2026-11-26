@@ -33,3 +33,19 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/deno.json"
 entrypoint = "./functions/whatsapp-webhook/index.ts"
+
+# dantAI (0015): called by the app with the dentist's own JWT. The gateway checks the JWT; the
+# function then asks app.dantai_gate whether that account is a dentist of the clinic and the add-on
+# is switched on. Secrets: SARVAM_API_KEY.
+[functions.dantai-transcribe]
+enabled = true
+verify_jwt = true
+import_map = "./functions/deno.json"
+entrypoint = "./functions/dantai-transcribe/index.ts"
+
+# Secrets: ANTHROPIC_API_KEY.
+[functions.dantai-draft]
+enabled = true
+verify_jwt = true
+import_map = "./functions/deno.json"
+entrypoint = "./functions/dantai-draft/index.ts"

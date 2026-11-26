@@ -1,0 +1,312 @@
+import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
+import {
+  buildMessages,
+  type DraftRequest,
+  finishDraft,
+  ModelBusyError,
+  type ModelReply,
+  parseDraftRequest,
+  writeDraft,
+} from './dantai_draft.ts';
+import {
+  DANTAI_SYSTEM_PROMPT,
+  HISTORY_KEYS,
+  MAX_TRANSCRIPT_LENGTH,
+  NOTE_SECTION_KEYS,
+} from './dantai_prompt.ts';
+
+const CLINIC = 'aaaaaaaa-0000-4000-8000-000000000001';
+const SESSION = 'dddddddd-0000-4000-8000-000000000001';
+
+const body = {
+  clinicId: CLINIC,
+  sessionId: SESSION,
+  transcript: '  pain in lower left back tooth three days, amoxicillin 500 three times a day ',
+  context: {
+    ageYears: 42,
+    sex: 'female',
+    historyOnFile: true,
+    conditions: ['diabetes', 'made-up', 'allergies'],
+    allergies: ['Penicillin'],
+    medications: ['Metformin 500 mg'],
+  },
+  skippedQuestionIds: ['tooth', 'bad id!', 7],
+  drugNames: ['Metronidazole', 'Amoxicillin', 'Amoxicillin', ''],
+};
+
+function request(): DraftRequest {
+  const parsed = parseDraftRequest(body);
+  assert(parsed.ok);
+  return parsed.value;
+}
+
+/** A model answer with every field present, as the schema demands. */
+function answer(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    note: {
+      ...Object.fromEntries(NOTE_SECTION_KEYS.map((k) => [k, null])),
+      chiefComplaint: 'Pain in 36 for 3 days',
+      advice: '   ',
+    },
+    history: { answers: [], allergies: [], noKnownAllergies: false, medications: [] },
+    prescription: [],
+    questions: [],
+    ...overrides,
+  });
+}
+
+function reply(text: string, stopReason = 'end_turn'): ModelReply {
+  return {
+    stopReason,
+    text,
+    model: 'claude-opus-5-5',
+    usage: { inputTokens: 900, outputTokens: 300, cacheReadTokens: 1400, cacheWriteTokens: 0 },
+  };
+}
+
+Deno.test('parseDraftRequest keeps what the server uses, within limits', () => {
+  const r = request();
+  assertEquals(
+    r.transcript,
+    'pain in lower left back tooth three days, amoxicillin 500 three times a day',
+  );
+  assertEquals(r.context, {
+    ageYears: 42,
+    sex: 'female',
+    historyOnFile: true,
+    conditions: ['diabetes', 'allergies'],
+    allergies: ['Penicillin'],
+    medications: ['Metformin 500 mg'],
+  });
+  assertEquals(r.skippedQuestionIds, ['tooth']);
+  assertEquals(r.drugNames, ['Amoxicillin', 'Metronidazole']);
+});
+
+Deno.test('parseDraftRequest drops anything that is not asked for', () => {
+  const parsed = parseDraftRequest({ ...body, patientName: 'Asha', phone: '+919111111111' });
+  assert(parsed.ok);
+  assertEquals(Object.keys(parsed.value).sort(), [
+    'clinicId',
+    'context',
+    'drugNames',
+    'sessionId',
+    'skippedQuestionIds',
+    'transcript',
+  ]);
+  const sent = JSON.stringify(buildMessages(parsed.value));
+  assertFalse(sent.includes('Asha'));
+  assertFalse(sent.includes('9111111111'));
+});
+
+Deno.test('parseDraftRequest refuses a malformed request', () => {
+  const bad = (b: unknown) => {
+    const parsed = parseDraftRequest(b);
+    assert(!parsed.ok);
+    return parsed.message;
+  };
+  bad(null);
+  bad('text');
+  assertStringIncludes(bad({ ...body, clinicId: 'clinic-1' }), 'clinicId');
+  assertStringIncludes(bad({ ...body, sessionId: undefined }), 'sessionId');
+  assertStringIncludes(bad({ ...body, transcript: '   ' }), 'empty');
+  assertStringIncludes(
+    bad({ ...body, transcript: 'x'.repeat(MAX_TRANSCRIPT_LENGTH + 1) }),
+    'longer',
+  );
+});
+
+Deno.test('parseDraftRequest falls back on a missing or odd context', () => {
+  const parsed = parseDraftRequest({ ...body, context: { ageYears: 4.5, sex: 'robot' } });
+  assert(parsed.ok);
+  assertEquals(parsed.value.context, {
+    ageYears: null,
+    sex: 'unspecified',
+    historyOnFile: false,
+    conditions: [],
+    allergies: [],
+    medications: [],
+  });
+  const none = parseDraftRequest({
+    ...body,
+    context: undefined,
+    drugNames: 'x',
+    skippedQuestionIds: null,
+  });
+  assert(none.ok);
+  assertEquals(none.value.drugNames, []);
+  assertEquals(none.value.skippedQuestionIds, []);
+});
+
+Deno.test('buildMessages puts the cached parts first and the patient last', () => {
+  const messages = buildMessages(request());
+  assertEquals(messages.system.length, 1);
+  assertEquals(messages.system[0].text, DANTAI_SYSTEM_PROMPT);
+  assertEquals(messages.system[0].cache_control, { type: 'ephemeral' });
+  assertEquals(messages.user.length, 2);
+  assertStringIncludes(messages.user[0].text, '- Amoxicillin\n- Metronidazole');
+  assertEquals(messages.user[0].cache_control, { type: 'ephemeral' });
+  assertEquals(messages.user[1].cache_control, undefined);
+  const last = JSON.parse(messages.user[1].text);
+  assertEquals(Object.keys(last), ['context', 'skippedQuestionIds', 'transcript']);
+  // The same clinic sends the same cached bytes whatever order the phone listed its drugs in.
+  const shuffled = parseDraftRequest({ ...body, drugNames: ['Amoxicillin', 'Metronidazole'] });
+  assert(shuffled.ok);
+  assertEquals(buildMessages(shuffled.value).user[0].text, messages.user[0].text);
+});
+
+Deno.test('the system prompt names every key of the contract and carries no request data', () => {
+  for (const key of [...NOTE_SECTION_KEYS, ...HISTORY_KEYS]) {
+    assertStringIncludes(DANTAI_SYSTEM_PROMPT, key);
+  }
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'chiefComplaint, allergies, pregnancy');
+  assertFalse(DANTAI_SYSTEM_PROMPT.includes('undefined'));
+});
+
+Deno.test('finishDraft keeps what was said and drops blanks', () => {
+  const finished = finishDraft(
+    answer({
+      history: {
+        answers: [{ key: 'diabetes', yes: true, detail: ' HbA1c 7.2 ' }],
+        allergies: [{ substance: ' Sulfa ', reaction: '' }, { substance: '  ', reaction: 'rash' }],
+        noKnownAllergies: true,
+        medications: [' Aspirin 75 mg ', ''],
+      },
+      prescription: [
+        {
+          drug: ' Amoxicillin ',
+          strength: '500 mg',
+          form: null,
+          dose: '1 capsule',
+          frequency: '1-1-1',
+          durationDays: 5,
+          instructions: ' ',
+        },
+        {
+          drug: 'Ibuprofen',
+          strength: null,
+          form: null,
+          dose: null,
+          frequency: null,
+          durationDays: 400,
+          instructions: null,
+        },
+        {
+          drug: 'Paracetamol',
+          strength: null,
+          form: null,
+          dose: null,
+          frequency: null,
+          durationDays: 2.5,
+          instructions: null,
+        },
+        {
+          drug: '  ',
+          strength: null,
+          form: null,
+          dose: null,
+          frequency: null,
+          durationDays: 3,
+          instructions: null,
+        },
+      ],
+    }),
+    [],
+  );
+  assert(finished.ok);
+  const { draft } = finished.value;
+  assertEquals(draft.note, { chiefComplaint: 'Pain in 36 for 3 days' });
+  assertEquals(draft.history.answers, [{ key: 'diabetes', yes: true, detail: 'HbA1c 7.2' }]);
+  assertEquals(draft.history.allergies, [{ substance: 'Sulfa', reaction: null }]);
+  // "No allergies" cannot stand beside a named allergy.
+  assertEquals(draft.history.noKnownAllergies, false);
+  assertEquals(draft.history.medications, ['Aspirin 75 mg']);
+  assertEquals(draft.prescription.map((l) => [l.drug, l.durationDays, l.instructions]), [
+    ['Amoxicillin', 5, null],
+    ['Ibuprofen', null, null],
+    ['Paracetamol', null, null],
+  ]);
+});
+
+Deno.test('finishDraft caps the questions and leaves out skipped, repeated and malformed ones', () => {
+  const finished = finishDraft(
+    answer({
+      questions: [
+        { id: 'tooth', text: 'Which tooth?' },
+        { id: 'duration', text: 'Since when?' },
+        { id: 'duration', text: 'For how long?' },
+        { id: 'bad id!', text: 'Malformed id' },
+        { id: 'empty', text: '   ' },
+        { id: 'diagnosis', text: 'What is the diagnosis?' },
+        { id: 'allergies', text: 'Any drug allergies?' },
+        { id: 'followUp', text: 'When is the review?' },
+      ],
+    }),
+    ['tooth'],
+  );
+  assert(finished.ok);
+  assertEquals(finished.value.questions, [
+    { id: 'duration', text: 'Since when?' },
+    { id: 'diagnosis', text: 'What is the diagnosis?' },
+    { id: 'allergies', text: 'Any drug allergies?' },
+  ]);
+});
+
+Deno.test('finishDraft refuses what does not fit the schema', () => {
+  assertFalse(finishDraft('not json', []).ok);
+  assertFalse(finishDraft('{}', []).ok);
+  assertFalse(finishDraft(answer({ prescription: [{ drug: 'Amoxicillin' }] }), []).ok);
+  assertFalse(
+    finishDraft(
+      answer({
+        history: {
+          answers: [{ key: 'gout', yes: true, detail: null }],
+          allergies: [],
+          noKnownAllergies: false,
+          medications: [],
+        },
+      }),
+      [],
+    ).ok,
+  );
+});
+
+Deno.test('writeDraft returns the checked draft and the reply for the meter', async () => {
+  const seen: unknown[] = [];
+  const outcome = await writeDraft(request(), (messages) => {
+    seen.push(messages);
+    return Promise.resolve(reply(answer({ questions: [{ id: 'tooth', text: 'Which tooth?' }] })));
+  });
+  assert(outcome.ok);
+  assertEquals(outcome.response.draft.note.chiefComplaint, 'Pain in 36 for 3 days');
+  // The request skipped "tooth", so the model's question about it is not passed on.
+  assertEquals(outcome.response.questions, []);
+  assertEquals(outcome.reply.usage.inputTokens, 900);
+  assertEquals(seen.length, 1);
+});
+
+Deno.test('writeDraft never passes on a refused, cut-off or malformed answer', async () => {
+  const refused = await writeDraft(request(), () => Promise.resolve(reply('', 'refusal')));
+  assert(!refused.ok);
+  assertEquals(refused.code, 'failed');
+  assert(refused.reply); // still booked: the call was made
+
+  const cut = await writeDraft(
+    request(),
+    () => Promise.resolve(reply(answer().slice(0, 80), 'max_tokens')),
+  );
+  assert(!cut.ok && cut.code === 'failed');
+
+  const malformed = await writeDraft(request(), () => Promise.resolve(reply('{"note": {}}')));
+  assert(!malformed.ok && malformed.code === 'failed' && malformed.reply !== undefined);
+});
+
+Deno.test('writeDraft tells a busy model from a failing one', async () => {
+  const busy = await writeDraft(request(), () => Promise.reject(new ModelBusyError('429')));
+  assert(!busy.ok);
+  assertEquals(busy.code, 'busy');
+  assertEquals(busy.reply, undefined); // nothing to book
+
+  const broken = await writeDraft(request(), () => Promise.reject(new Error('Claude API 401')));
+  assert(!broken.ok);
+  assertEquals(broken.code, 'failed');
+});

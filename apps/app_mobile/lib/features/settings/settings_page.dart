@@ -1,5 +1,6 @@
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/dantai/dantai_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,12 @@ class SettingsPage extends ConsumerWidget {
         '/settings/account',
       ),
       (Icons.chat_outlined, 'WhatsApp', whatsappSubtitle, '/settings/whatsapp'),
+      (
+        Icons.mic_none,
+        DantaiStrings.name,
+        DantaiStrings.addOn,
+        '/settings/dantai',
+      ),
       (
         Icons.local_hospital_outlined,
         'Clinic profile',

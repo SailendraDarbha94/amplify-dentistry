@@ -1,0 +1,61 @@
+// dantai_keyterms.ts
+// Words the speech service is asked to listen for: the drugs dentists in India prescribe most and the
+// dental terms that general speech recognition gets wrong. Sarvam takes at most 50 terms of at most
+// 64 characters (saaras:v4); cleanKeyterms enforces both, so keep the most valuable terms first.
+
+export const DANTAI_KEYTERMS: readonly string[] = [
+  // Drugs
+  'Amoxicillin',
+  'Amoxicillin clavulanic acid',
+  'Metronidazole',
+  'Azithromycin',
+  'Clindamycin',
+  'Doxycycline',
+  'Cefixime',
+  'Ofloxacin ornidazole',
+  'Ibuprofen',
+  'Paracetamol',
+  'Aceclofenac',
+  'Diclofenac',
+  'Ketorolac',
+  'Etoricoxib',
+  'Tramadol',
+  'Serratiopeptidase',
+  'Pantoprazole',
+  'Chlorhexidine mouthwash',
+  'Lignocaine',
+  'Articaine',
+  // Dosing
+  'TDS',
+  'BD',
+  'OD',
+  'SOS',
+  'HS',
+  // Diagnoses and findings
+  'pulpitis',
+  'irreversible pulpitis',
+  'apical periodontitis',
+  'periapical abscess',
+  'pericoronitis',
+  'gingivitis',
+  'periodontitis',
+  'dental caries',
+  'tender on percussion',
+  'furcation',
+  'mobility',
+  // Treatment
+  'root canal treatment',
+  'RCT',
+  'pulpectomy',
+  'pulpotomy',
+  'extraction',
+  'scaling and root planing',
+  'composite restoration',
+  'GIC',
+  'crown',
+  'IOPA',
+  'OPG',
+  'occlusal',
+  'mesial',
+  'distal',
+];

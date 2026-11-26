@@ -1,6 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
+import 'package:ampdent_mobile/features/dantai/dantai_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,6 +100,12 @@ class _Overview extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.strings;
     final actions = <(IconData, String, String, Key)>[
+      (
+        Icons.mic_none,
+        DantaiStrings.name,
+        '$base/dantai',
+        const ValueKey('qa-dantai'),
+      ),
       (Icons.grid_on, s.chart, '$base/chart', const ValueKey('qa-chart')),
       (
         Icons.assignment_outlined,

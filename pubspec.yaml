@@ -14,6 +14,7 @@ workspace:
   - packages/documents
   - packages/ui
   - packages/messaging
+  - packages/dantai
 
 dev_dependencies:
   melos: ^8.9.0

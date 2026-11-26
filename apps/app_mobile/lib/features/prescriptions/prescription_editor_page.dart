@@ -20,13 +20,15 @@ import 'rx_model.dart';
 /// from the master with auto quantities, allergy soft-block with override
 /// reason, Schedule H1 and caution tags, then issues it with a verification
 /// code. With [repeatOfId] the lines of an earlier prescription are copied
-/// into the draft.
+/// into the draft; with [initialDraft] the editor opens on lines prepared
+/// elsewhere (the dantAI review), still to be checked and issued here.
 class PrescriptionEditorPage extends ConsumerStatefulWidget {
   /// Creates the editor.
   const PrescriptionEditorPage({
     super.key,
     required this.patientId,
     this.repeatOfId,
+    this.initialDraft,
   });
 
   /// Patient.
@@ -34,6 +36,11 @@ class PrescriptionEditorPage extends ConsumerStatefulWidget {
 
   /// Prescription to repeat, or null.
   final String? repeatOfId;
+
+  /// Lines to open the editor with, or null. None of them may conflict
+  /// with a recorded allergy: a conflict is only ever accepted through
+  /// this page's own dialog, with its reason.
+  final RxDraft? initialDraft;
 
   @override
   ConsumerState<PrescriptionEditorPage> createState() =>
@@ -50,6 +57,11 @@ class _PrescriptionEditorPageState
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialDraft;
+    if (initial != null) {
+      _draft = initial;
+      _diagnosis.text = initial.diagnosis;
+    }
     if (widget.repeatOfId != null) _loadRepeat();
   }
 

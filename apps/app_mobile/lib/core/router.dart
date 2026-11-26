@@ -10,6 +10,7 @@ import 'package:ampdent_mobile/features/billing/routes.dart';
 import 'package:ampdent_mobile/features/chart/routes.dart';
 import 'package:ampdent_mobile/features/compliance/routes.dart';
 import 'package:ampdent_mobile/features/consent/routes.dart';
+import 'package:ampdent_mobile/features/dantai/routes.dart';
 import 'package:ampdent_mobile/features/export/routes.dart';
 import 'package:ampdent_mobile/features/lab/routes.dart';
 import 'package:ampdent_mobile/features/more/routes.dart';
@@ -108,6 +109,7 @@ GoRouter buildRouter({
               ...consentRoutes,
               ...notesRoutes,
               ...prescriptionsRoutes,
+              ...dantaiRoutes,
               ...billingRoutes,
             ],
           ),
@@ -116,6 +118,7 @@ GoRouter buildRouter({
             routes: [
               ...moreRoutes,
               ...settingsRoutes,
+              ...dantaiSettingsRoutes,
               ...accountRoutes,
               ...complianceRoutes,
               ...exportRoutes,

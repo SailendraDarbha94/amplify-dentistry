@@ -1,7 +1,7 @@
 # supabase/
 
-Postgres schema, Row Level Security, triggers, storage policies, the sync contract and the WhatsApp
-delivery pipeline (SQL + two Deno Edge Functions) for AmpDent. The schema is the server-side mirror of the
+Postgres schema, Row Level Security, triggers, storage policies, the sync contract, the WhatsApp
+delivery pipeline and the dantAI add-on (SQL + four Deno Edge Functions) for AmpDent. The schema is the server-side mirror of the
 Dart entities in `packages/core/lib/src/entities/` and of the Drift schema in `packages/data`. No Dart lives
 here. Connecting a real project: `docs/SETUP-CLOUD.md`.
 
@@ -23,18 +23,27 @@ migrations/0013_register_device.sql  register_device RPC: device registration an
                                the signed-in account, the primary flag is the owner's, another clinic's row is refused)
 migrations/0014_unlink_member_ends_sessions.sql  unlink_member also ends the unlinked account's sessions (auth.sessions, auth.refresh_tokens);
                                stops the push when the migration role may not delete there
+migrations/0015_dantai.sql  dantAI add-on: clinic_addons (the switch, service role only), dantai_usage (the meter, one row per
+                               speech clip or draft), dantai_gate / record_dantai_usage / get_dantai_status RPCs
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart
 functions/_shared/{templates,meta,signature,supabase}.ts  loader, Cloud API payload/send/parse, HMAC, service client
 functions/whatsapp-send/       claims a batch, sends via graph.facebook.com, records results (cron-driven)
 functions/whatsapp-webhook/    GET verification, POST statuses + inbound "1" replies (HMAC-verified)
+functions/_shared/dantai_contract.json  keys and limits shared with packages/dantai (its tests compare the two)
+functions/_shared/{dantai_auth,dantai_prompt,dantai_draft,dantai_keyterms,sarvam}.ts  gate + meter, system prompt and
+                               JSON schema, request checks and answer checks, speech key terms, Sarvam REST client
+functions/dantai-transcribe/   one WAV clip (max 30 s) -> Sarvam speech-to-text -> { text }; books the clip's length
+functions/dantai-draft/        transcript + patient context -> Claude under a JSON schema -> { draft, questions }; books the tokens
 seed.sql                       intentionally empty (catalogue/drug seeds ship in the app)
 tests/local_supabase_stub.sql  auth/storage/vault/pg_net shims so the migrations run on plain PostgreSQL
 tests/smoke.sql                behavioural checks (isolation, roles, numbering, append-only, bootstrap, parity columns, audit)
 tests/smoke_sync_whatsapp.sql  sync columns, devices, WhatsApp config/queue/webhook RPCs, replay guards
 tests/smoke_member_invites.sql  invite codes (mint, claim, expiry, mismatch), owner unlink and the sessions it ends
 tests/smoke_register_device.sql  register_device: takeover within a clinic, primary flag rules, non-members refused
+tests/smoke_dantai.sql         dantAI: switch off by default and not writable by members, gate by role and switch, usage booked
+                               by the service role only, status per member and per Indian month
 tests/run_local.sh             initdb a scratch cluster, run everything above, then the Deno tests when deno is installed
 ```
 
@@ -61,7 +70,7 @@ cluster on port 54329, applies `tests/local_supabase_stub.sql` (roles `anon`/`au
 for Supabase Vault (`vault.secrets`, `vault.decrypted_secrets`, `vault.create_secret/update_secret`), a
 recording stand-in for `net.http_post`, and Supabase's default grants), then the migrations, `seed.sql`,
 `tests/smoke.sql`, `tests/smoke_sync_whatsapp.sql`, `tests/smoke_member_invites.sql` and
-`tests/smoke_register_device.sql`, and finally `deno test` under `functions/` when
+`tests/smoke_register_device.sql` and `tests/smoke_dantai.sql`, and finally `deno test` under `functions/` when
 `deno` is on PATH (`brew install deno`; `AMPDENT_SKIP_DENO=1` skips it). pg_cron and pg_net are not
 available on a plain cluster: 0009 prints a NOTICE and skips the extension and the cron job; the invoker
 function is still tested through the pg_net shim. Never apply the stub to a real project.
@@ -120,7 +129,8 @@ own log. Only settings the client writes through its audited writer reach it: `g
 `device.primary` and later edits; the `counter.*` numbering counters stay on each phone).
 
 Server-side only (no Drift table; `packages/data/test/schema_parity_test.dart` lists them under
-`serverOnlyTables`): `profiles`, `gst_rates`, `devices` (0008), `clinic_whatsapp_configs` (0008).
+`serverOnlyTables`): `profiles`, `gst_rates`, `devices` (0008), `clinic_whatsapp_configs` (0008),
+`member_invites` (0010), `clinic_addons` and `dantai_usage` (0015).
 
 Internal (`app` schema, not exposed): `app.invoice_counters (clinic_id, fy_start, last_value)`,
 `app.patient_counters (clinic_id, last_value)`, `app.runtime_config (key, value)` (0009, service role only),
