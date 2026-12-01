@@ -49,6 +49,7 @@ class NoteSectionTile extends StatelessWidget {
         controller.text.trim().isNotEmpty ||
         subs.any((s) => controllers[s.key]!.text.trim().isNotEmpty);
     return ExpansionTile(
+      // Remembers open or closed while the tile is scrolled out of the list.
       key: PageStorageKey('note-section-${section.key}'),
       initiallyExpanded: initiallyExpanded,
       tilePadding: AppSpacing.horizontalGutter,
@@ -105,19 +106,25 @@ class NoteSectionTile extends StatelessWidget {
     required TextEditingController controller,
     required String hint,
     String? label,
-  }) => TextField(
-    key: ValueKey('note-$key'),
-    controller: controller,
-    readOnly: locked,
-    minLines: 2,
-    maxLines: 8,
-    textCapitalization: TextCapitalization.sentences,
-    decoration: InputDecoration(
-      labelText: label,
-      hintText: hint,
-      alignLabelWithHint: true,
+  }) => KeyedSubtree(
+    // A storage slot of the field's own. Without it the field's scroll
+    // offset is read from the tile's slot, which holds a bool once the tile
+    // has been opened or closed by hand, and the field fails to build.
+    key: PageStorageKey('note-field-$key'),
+    child: TextField(
+      key: ValueKey('note-$key'),
+      controller: controller,
+      readOnly: locked,
+      minLines: 2,
+      maxLines: 8,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        alignLabelWithHint: true,
+      ),
+      onChanged: (_) => onChanged(),
     ),
-    onChanged: (_) => onChanged(),
   );
 }
 
