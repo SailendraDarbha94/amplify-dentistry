@@ -3,12 +3,14 @@
 /// capture speaks into, and the backend answers from this script instead
 /// of the speech and language services.
 ///
-/// The demo patient has a history on file (an amoxicillin allergy among
+/// The first dictation starts from the Today page, so its page shows the
+/// files offered for the name that was said. The demo patient has a history on file (an amoxicillin allergy among
 /// it), so the review shows the cases worth designing for: a changed
 /// answer, a new medicine, a drug held back by the allergy, a drug that
 /// goes on to the prescription.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart' show Sex;
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 
 import '../../test/features/dantai/dantai_test_env.dart'
@@ -53,9 +55,12 @@ class DantaiDemo {
   });
 }
 
-/// What the two dictations are heard as: the visit, then the answers to the
-/// questions the first one left open.
+/// What the dictations are heard as: one started from the Today page, with
+/// the patient's name in front; then, in the patient's file, the visit and
+/// the answers to the questions it left open.
 const List<String> _heard = [
+  'Anil Kumar, thirty six, male. Pain in the lower left back tooth since '
+      'three days, worse at night.',
   'Pain in the lower left back tooth since three days, worse at night. '
       'Tender on percussion. Irreversible pulpitis. Plan root canal '
       'treatment. Amoxicillin 500 three times a day for five days and '
@@ -66,6 +71,16 @@ const List<String> _heard = [
 ];
 
 const List<DraftResult> _drafts = [
+  // From the Today page: the name said is what the files are offered for.
+  DraftResult(
+    draft: CaseDraft(
+      note: {
+        'chiefComplaint':
+            'Pain in lower left back tooth for 3 days, worse at night',
+      },
+    ),
+    spoken: SpokenIdentity(name: 'Anil Kumar', ageYears: 36, sex: Sex.male),
+  ),
   // After the first dictation: the tooth and two doses are still open.
   DraftResult(
     draft: CaseDraft(

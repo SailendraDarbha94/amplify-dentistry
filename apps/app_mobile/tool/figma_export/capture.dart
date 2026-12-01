@@ -14,6 +14,7 @@ import 'package:ampdent_mobile/core/reachability.dart'
 import 'package:ampdent_mobile/core/router.dart';
 import 'package:ampdent_mobile/core/session.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_providers.dart';
+import 'package:ampdent_mobile/features/dantai/dantai_session.dart';
 import 'package:ampdent_mobile/features/plan/plan_providers.dart';
 import 'package:ampdent_mobile/main.dart';
 import 'package:flutter/material.dart';
@@ -236,20 +237,42 @@ void main() {
           await closeOverlays();
         }
 
-        // dantAI: one dictation that leaves questions open, a second that
-        // answers them, then the review and the add-on's settings page.
-        if (dantaiScreens.any((s) => wanted(s.$2))) {
-          Future<void> dictate() async {
-            await go('$patientPath/dantai');
+        // dantAI: a dictation from the Today page that names the patient,
+        // then in the patient's file one that leaves questions open and a
+        // second that answers them, the review and the add-on's settings.
+        if ([dantaiHomeScreen, ...dantaiScreens].any((s) => wanted(s.$2))) {
+          Future<void> dictate(String page) async {
+            await go(page);
             await tapKey('dantai-mic');
             dantai.microphone.speak(sentence());
             await settle(tester, frames: 8);
             await tapKey('dantai-mic');
           }
 
+          await attempt('dantAI from Today', () async {
+            final (section, id, title, path) = dantaiHomeScreen;
+            // Always dictated: the script answers in order.
+            await dictate(path);
+            if (wanted(id)) {
+              await shot(
+                tester,
+                section: section,
+                id: id,
+                title: title,
+                route: routeOf(path),
+              );
+            }
+            await container
+                .read(dantaiSessionProvider(null).notifier)
+                .discard();
+            await settle(tester, frames: 4);
+          });
+
           await attempt('dantAI', () async {
             for (final (section, id, title, path) in dantaiScreens) {
-              if (id != 'settings_dantai') await dictate();
+              if (id != 'settings_dantai') {
+                await dictate('$patientPath/dantai');
+              }
               if (!wanted(id)) continue;
               await go(path);
               await shot(
