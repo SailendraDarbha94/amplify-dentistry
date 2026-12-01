@@ -1,6 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
+import 'package:ampdent_mobile/features/patients/patient_form_page.dart';
 import 'package:ampdent_mobile/features/patients/patient_providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -90,6 +91,16 @@ class _DantaiPageState extends ConsumerState<DantaiPage> {
     context.pushReplacement('/patients/${patient.id}/dantai');
   }
 
+  /// Opens the new-patient form filled in from what was [spoken]; once
+  /// the dentist has saved it, the dictation goes to the new file.
+  Future<void> _newPatient(SpokenIdentity spoken) async {
+    final saved = await context.push<Patient>(
+      '/patients/new',
+      extra: NewPatientRequest(initial: newPatientFormFrom(spoken)),
+    );
+    if (saved != null && mounted) await _assign(saved);
+  }
+
   @override
   Widget build(BuildContext context) {
     final patientId = widget.patientId;
@@ -159,6 +170,7 @@ class _DantaiPageState extends ConsumerState<DantaiPage> {
           if (patientId == null && state.hasDraft) ...[
             PatientPickCard(
               onPick: _assign,
+              onNew: _newPatient,
               enabled: !listening && !working && _session.canHandOff,
             ),
             const SizedBox(height: AppSpacing.md),

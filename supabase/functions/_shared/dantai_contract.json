@@ -33,7 +33,7 @@
   ],
   "frequencies": ["1-0-0", "0-0-1", "1-0-1", "1-1-1", "1-1-1-1", "SOS", "HS", "single dose"],
   "requiredQuestionIds": ["chiefComplaint", "allergies", "pregnancy"],
-  "spokenKeys": ["name", "ageYears"],
+  "spokenKeys": ["name", "ageYears", "sex", "phone"],
   "maxTranscriptLength": 12000,
   "maxClipSeconds": 30
 }

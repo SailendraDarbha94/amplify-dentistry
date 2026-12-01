@@ -47,7 +47,12 @@ export const DraftOutput = z.object({
   ),
   questions: z.array(z.object({ id: z.string(), text: z.string() })),
   // Who the dentist named. Not part of the draft: the phone compares it with the open file.
-  spoken: z.object({ name: text, ageYears: z.number().nullable() }),
+  spoken: z.object({
+    name: text,
+    ageYears: z.number().nullable(),
+    sex: z.enum(['male', 'female', 'other']).nullable(),
+    phone: text,
+  }),
 });
 
 export type DraftOutputT = z.infer<typeof DraftOutput>;
@@ -126,10 +131,12 @@ Ask at most ${MAX_MODEL_QUESTIONS} questions, each about one gap, short enough t
 
 # Who the dentist named
 
-The app compares what the dentist said about who the patient is with the file that is open, to catch a dictation about to be saved in the wrong patient's file. Fill spoken for that and for nothing else.
+The app uses what the dentist said about who the patient is in two ways: to compare it with the file that is open, so that a dictation is not saved in the wrong patient's file, and to fill the form for a patient who has no file yet, which the dentist then checks and saves. Fill spoken for that and for nothing else.
 - name: the patient's own name, only when the dentist said it as the patient's name ("patient name Ramesh", "this is Mrs Sunita Rao"). Write it in Latin letters in its usual English spelling, also when it arrives in another script. Not the name of a relative, a guardian, a referring doctor or anyone else. If the dentist corrected it, the last version. null when no name was given for the patient.
 - ageYears: the patient's age in whole years, only when the dentist said it ("age thirty two", "a 6 year old"); for a baby under a year, 0. null when it was not said.
-Take both from the transcript alone. The age in the patient context comes from the file: never copy it here, and never use it to fill or correct what was said.
+- sex: male, female or other, only when the dentist said it in words about the patient ("a 32 year old male", "lady", "boy", or the same in Hindi or Telugu). Never from "he" or "she", which recognition mixes up, and never from the name. null otherwise.
+- phone: the patient's own mobile number when the dentist dictated it, as its ten digits without spaces or the country code. Digits said as words are digits ("nine eight double four" is 9844). If a digit is unclear or the count is not ten, null: a wrong number sends the patient's messages to a stranger. Not a guardian's, a relative's or the clinic's number.
+Take all four from the transcript alone. The age and sex in the patient context come from the file: never copy them here, and never use them to fill or correct what was said.
 
 # What you receive
 

@@ -1,3 +1,4 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:test/test.dart';
 
@@ -23,6 +24,52 @@ void main() {
       expect(
         const SpokenIdentity(name: 'Ramesh', ageYears: 32).toJson().keys,
         spokenIdentityKeys,
+      );
+    });
+
+    test('carries the sex and the mobile number said, when well formed', () {
+      final all = SpokenIdentity.fromJson(const {
+        'name': 'Ramesh',
+        'ageYears': 32,
+        'sex': 'male',
+        'phone': '9876543210',
+      });
+      expect(all.sex, Sex.male);
+      expect(all.phone, '9876543210');
+      expect(all.toJson(), {
+        'name': 'Ramesh',
+        'ageYears': 32,
+        'sex': 'male',
+        'phone': '9876543210',
+      });
+      expect(SpokenIdentity.fromJson(const {'sex': 'female'}).sex, Sex.female);
+      expect(SpokenIdentity.fromJson(const {'sex': 'other'}).sex, Sex.other);
+      for (final odd in ['unspecified', 'man', '', 7, null]) {
+        expect(
+          SpokenIdentity.fromJson({'sex': odd}).sex,
+          isNull,
+          reason: '$odd',
+        );
+      }
+      for (final odd in [
+        '98765',
+        '1234567890',
+        '+919876543210',
+        '98765 43210',
+        9876543210,
+      ]) {
+        expect(
+          SpokenIdentity.fromJson({'phone': odd}).phone,
+          isNull,
+          reason: '$odd',
+        );
+      }
+      expect(const SpokenIdentity(sex: Sex.male).isEmpty, isFalse);
+      expect(const SpokenIdentity(phone: '9876543210').isEmpty, isFalse);
+      // The label names the person; sex and number are not part of it.
+      expect(
+        const SpokenIdentity(sex: Sex.male, phone: '9876543210').label,
+        '',
       );
     });
 
@@ -53,6 +100,25 @@ void main() {
         DraftResult.fromJson(const {'spoken': 'Ramesh'}).spoken.isEmpty,
         isTrue,
       );
+    });
+  });
+
+  group('splitName', () {
+    test('first name, then the rest, without titles in front', () {
+      expect(splitName('Ramesh'), (first: 'Ramesh', last: ''));
+      expect(splitName('Ramesh Kumar'), (first: 'Ramesh', last: 'Kumar'));
+      expect(splitName('  Mrs.  Sunita   Rao '), (
+        first: 'Sunita',
+        last: 'Rao',
+      ));
+      expect(splitName('Venkata Naga Sai'), (
+        first: 'Venkata',
+        last: 'Naga Sai',
+      ));
+      expect(splitName('Baby Anita'), (first: 'Anita', last: ''));
+      // A title is all there is: kept rather than lost.
+      expect(splitName('Baby'), (first: 'Baby', last: ''));
+      expect(splitName(''), (first: '', last: ''));
     });
   });
 

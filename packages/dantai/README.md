@@ -43,6 +43,11 @@ lib/src/dantai_status.dart               the add-on switch and the month's usage
   agreement first, and only when none agrees the look-alikes a misheard name produces (a letter away,
   or sharing a part). The dentist taps one or searches; the request for such a dictation carries an
   empty `PatientContext`.
+- **dantAI never creates a patient.** For someone with no file, the app opens the patient form filled
+  in from `SpokenIdentity` (`splitName` for the name; age, sex and mobile number when said). The
+  dentist checks it, adds what the form demands (a guardian for anyone under 18) and saves; only then
+  does the dictation move to the new file. The server refuses a dictated number that is not a ten-digit
+  Indian mobile, and so does `SpokenIdentity.fromJson`.
 
 ## The contract with the server
 

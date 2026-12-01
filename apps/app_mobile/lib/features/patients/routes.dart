@@ -13,7 +13,13 @@ final List<RouteBase> patientsRoutes = [
   ),
   GoRoute(
     path: '/patients/new',
-    builder: (context, state) => const PatientFormPage(),
+    builder: (context, state) => switch (state.extra) {
+      final NewPatientRequest request => PatientForm(
+        initial: request.initial,
+        returnSaved: true,
+      ),
+      _ => const PatientFormPage(),
+    },
   ),
   GoRoute(
     path: '/patients/:id',

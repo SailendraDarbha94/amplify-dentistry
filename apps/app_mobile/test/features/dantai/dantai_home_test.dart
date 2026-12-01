@@ -40,6 +40,8 @@ Future<List<ClinicalNote>> _notes(DantaiTestEnv env, String patientId) async {
 DraftResult _draft({
   String? name,
   int? age,
+  Sex? sex,
+  String? phone,
   List<DictatedRxLine> rx = const [],
   List<DraftQuestion> questions = const [],
 }) => DraftResult(
@@ -48,8 +50,16 @@ DraftResult _draft({
     prescription: rx,
   ),
   questions: questions,
-  spoken: SpokenIdentity(name: name, ageYears: age),
+  spoken: SpokenIdentity(name: name, ageYears: age, sex: sex, phone: phone),
 );
+
+/// Text in the form field with [key].
+String _field(WidgetTester tester, String key) => tester
+    .widget<EditableText>(
+      find.descendant(of: _key(key), matching: find.byType(EditableText)),
+    )
+    .controller
+    .text;
 
 Future<void> _addPatient(
   DantaiTestEnv env,
@@ -395,6 +405,123 @@ void main() {
         env.container.read(dantaiSessionProvider(testPatientId)).draft.note,
         {'chiefComplaint': 'Unable to chew properly'},
       );
+    });
+  });
+
+  group('a patient with no file', () {
+    testWidgets('is added from what was said, checked on the form, and gets '
+        'the dictation', (tester) async {
+      final env = await DantaiTestEnv.open();
+      addTearDown(env.close);
+      env.backend.heard.add('patient name ramesh kumar thirty two male');
+      env.backend.drafts.add(
+        _draft(
+          name: 'Mr Ramesh Kumar',
+          age: 32,
+          sex: Sex.male,
+          phone: '9876501234',
+        ),
+      );
+      await env.pumpApp(tester);
+      env.router.go('/dantai');
+      await settle(tester);
+      await _dictate(tester, env);
+      expect(
+        find.text(
+          'You said "Mr Ramesh Kumar, 32". No patient of that name is on '
+          'file. Find the patient, or add them as a new patient.',
+        ),
+        findsOneWidget,
+      );
+
+      await _tap(tester, 'dantai-pick-new');
+      expect(env.location, '/patients/new');
+      expect(_field(tester, 'patient-first-name'), 'Ramesh');
+      expect(_field(tester, 'patient-last-name'), 'Kumar');
+      expect(_field(tester, 'patient-approx-age'), '32');
+      expect(_field(tester, 'patient-phone'), '9876501234');
+      // Nothing exists until the dentist saves the form.
+      expect(await env.repos.patients.count(testClinicId), 1);
+
+      await _tap(tester, 'patient-save');
+      await settle(tester, frames: 12);
+      final created = (await env.repos.patients.search(
+        testClinicId,
+        'Ramesh',
+      )).single;
+      expect(created.displayName, 'Ramesh Kumar');
+      expect(created.sex, Sex.male);
+      expect(created.phone, contains('9876501234'));
+      expect(created.ageYears(testNow)?.floor(), 32);
+      expect(env.location, '/patients/${created.id}/dantai');
+      expect(
+        tester.widget<Text>(_key('dantai-patient-name')).data,
+        'Ramesh Kumar',
+      );
+      expect(_key('dantai-patient-check'), findsNothing);
+      expect(env.container.read(dantaiSessionProvider(null)).isEmpty, isTrue);
+
+      await _tap(tester, 'dantai-review');
+      await _tap(tester, 'dantai-approve');
+      final note = (await _notes(env, created.id)).single;
+      expect(note.chiefComplaint, 'Unable to chew properly');
+      expect(await _notes(env, testPatientId), isEmpty);
+    });
+
+    testWidgets('a child gets no file without a guardian, and leaving the '
+        'form keeps the dictation', (tester) async {
+      final env = await DantaiTestEnv.open();
+      addTearDown(env.close);
+      env.backend.heard.add('patient name anita nine years');
+      env.backend.drafts.add(
+        _draft(name: 'Anita', age: 9, phone: '9876501234'),
+      );
+      await env.pumpApp(tester);
+      env.router.go('/dantai');
+      await settle(tester);
+      await _dictate(tester, env);
+
+      await _tap(tester, 'dantai-pick-new');
+      expect(_field(tester, 'patient-first-name'), 'Anita');
+      expect(_field(tester, 'patient-approx-age'), '9');
+      await _tap(tester, 'patient-save');
+      await settle(tester, frames: 12);
+      expect(env.location, '/patients/new');
+      expect(await env.repos.patients.count(testClinicId), 1);
+
+      env.router.pop();
+      await settle(tester);
+      expect(env.location, '/dantai');
+      expect(env.container.read(dantaiSessionProvider(null)).hasDraft, isTrue);
+      expect(_key('dantai-pick-new'), findsOneWidget);
+    });
+
+    test('the form is filled only with what was said', () {
+      final all = newPatientFormFrom(
+        const SpokenIdentity(
+          name: 'Mrs Sunita Rao',
+          ageYears: 41,
+          sex: Sex.female,
+          phone: '9876501234',
+        ),
+      );
+      expect(
+        [all.firstName, all.lastName, all.approxAgeYears, all.sex, all.phone],
+        ['Sunita', 'Rao', 41, Sex.female, '9876501234'],
+      );
+      final none = newPatientFormFrom(const SpokenIdentity());
+      expect(
+        [
+          none.firstName,
+          none.lastName,
+          none.approxAgeYears,
+          none.sex,
+          none.phone,
+        ],
+        ['', '', null, Sex.unspecified, ''],
+      );
+      expect(none.guardianName, '');
+      expect(none.dateOfBirth, isNull);
     });
   });
 

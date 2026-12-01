@@ -47,16 +47,38 @@ class PatientFormPage extends ConsumerWidget {
   }
 }
 
+/// A new patient whose form starts filled in, opened by a caller that waits
+/// for the saved patient (`context.push<Patient>('/patients/new', extra:)`).
+/// dantAI uses it for a dictation about someone who has no file yet.
+@immutable
+class NewPatientRequest {
+  /// Creates the request.
+  const NewPatientRequest({required this.initial});
+
+  /// What the form starts with; the user checks and completes it.
+  final PatientFormData initial;
+}
+
 /// The form proper, pre-filled from [initial].
 class PatientForm extends ConsumerStatefulWidget {
   /// Creates the form.
-  const PatientForm({super.key, required this.initial, this.existing});
+  const PatientForm({
+    super.key,
+    required this.initial,
+    this.existing,
+    this.returnSaved = false,
+  });
 
   /// Starting values.
   final PatientFormData initial;
 
   /// Existing patient when editing.
   final Patient? existing;
+
+  /// Whether saving a new patient hands them back to whoever opened the
+  /// form (the route pops with the [Patient]) instead of opening their
+  /// page.
+  final bool returnSaved;
 
   @override
   ConsumerState<PatientForm> createState() => _PatientFormState();
@@ -151,7 +173,9 @@ class _PatientFormState extends ConsumerState<PatientForm> {
         now: ref.read(clockProvider)(),
       );
       if (!mounted) return;
-      if (widget.existing == null) {
+      if (widget.returnSaved) {
+        context.pop(saved);
+      } else if (widget.existing == null) {
         // Replace the form with the new patient's page in the stack the user
         // came from (Patients list or Today quick action) so neither tab is
         // left with a stale form on top.

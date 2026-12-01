@@ -6,34 +6,47 @@
 /// the device.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:meta/meta.dart';
 
 /// Keys of the `spoken` object the server returns, in order. Checked against
 /// `supabase/functions/_shared/dantai_contract.json`.
-const List<String> spokenIdentityKeys = ['name', 'ageYears'];
+const List<String> spokenIdentityKeys = ['name', 'ageYears', 'sex', 'phone'];
 
-/// What the dentist said about who the patient is. Both parts are null when
-/// the dictation named nobody.
+/// What the dentist said about who the patient is. Every part is null when
+/// the dictation did not say it.
 @immutable
 class SpokenIdentity {
   /// Creates the value.
-  const SpokenIdentity({this.name, this.ageYears});
+  const SpokenIdentity({this.name, this.ageYears, this.sex, this.phone});
 
   /// Parses the server's `spoken` object; anything malformed is dropped.
   factory SpokenIdentity.fromJson(Map<String, Object?> json) {
     final name = json['name'];
     final age = json['ageYears'];
+    final sex = json['sex'];
+    final phone = json['phone'];
     final text = name is String ? name.trim() : '';
     return SpokenIdentity(
       name: text.isEmpty ? null : text,
       ageYears: age is num && age >= 0 && age <= maxAgeYears
           ? age.floor()
           : null,
+      sex: switch (sex) {
+        'male' => Sex.male,
+        'female' => Sex.female,
+        'other' => Sex.other,
+        _ => null,
+      },
+      phone: phone is String && _mobile.hasMatch(phone) ? phone : null,
     );
   }
 
   /// Oldest age taken as said; anything above is a misheard number.
   static const int maxAgeYears = 120;
+
+  /// An Indian mobile number without the country code.
+  static final RegExp _mobile = RegExp(r'^[6-9][0-9]{9}$');
 
   /// The patient's name as said, in Latin letters.
   final String? name;
@@ -41,10 +54,18 @@ class SpokenIdentity {
   /// The patient's age in whole years as said.
   final int? ageYears;
 
-  /// Whether the dictation named nobody.
-  bool get isEmpty => name == null && ageYears == null;
+  /// The patient's sex, only when it was said as a word.
+  final Sex? sex;
 
-  /// `Ramesh, 32`, `Ramesh` or `age 32`; empty when nothing was said.
+  /// The patient's mobile number as said: ten digits, no country code.
+  /// Used only to fill a new patient's form, where the dentist checks it.
+  final String? phone;
+
+  /// Whether the dictation said nothing about who the patient is.
+  bool get isEmpty =>
+      name == null && ageYears == null && sex == null && phone == null;
+
+  /// `Ramesh, 32`, `Ramesh` or `age 32`; empty when neither was said.
   String get label => switch ((name, ageYears)) {
     (final n?, final a?) => '$n, $a',
     (final n?, null) => n,
@@ -53,16 +74,23 @@ class SpokenIdentity {
   };
 
   /// JSON, as the server sends it.
-  Map<String, Object?> toJson() => {'name': name, 'ageYears': ageYears};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'ageYears': ageYears,
+    'sex': sex?.name,
+    'phone': phone,
+  };
 
   @override
   bool operator ==(Object other) =>
       other is SpokenIdentity &&
       other.name == name &&
-      other.ageYears == ageYears;
+      other.ageYears == ageYears &&
+      other.sex == sex &&
+      other.phone == phone;
 
   @override
-  int get hashCode => Object.hash(name, ageYears);
+  int get hashCode => Object.hash(name, ageYears, sex, phone);
 
   @override
   String toString() => 'SpokenIdentity($label)';
@@ -182,6 +210,22 @@ String foldName(String word) => word
     .replaceAll('x', 'ks')
     .replaceAll('y', 'i')
     .replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
+
+/// The name [said] as a first name and the rest, for a new patient's form:
+/// `Mrs Sunita Rao` is `Sunita` and `Rao`, `Ramesh` is `Ramesh` and nothing.
+/// Titles in front are dropped; the spelling is kept as said.
+({String first, String last}) splitName(String said) {
+  final words = [
+    for (final w in said.trim().split(RegExp(r'\s+')))
+      if (w.isNotEmpty) w,
+  ];
+  bool isTitle(String w) =>
+      _titles.contains(w.toLowerCase().replaceAll(RegExp('[^a-z]'), ''));
+  final named = words.skipWhile(isTitle).toList();
+  final kept = named.isEmpty ? words : named;
+  if (kept.isEmpty) return (first: '', last: '');
+  return (first: kept.first, last: kept.skip(1).join(' '));
+}
 
 /// The parts of [name] that identify a person, each in its folded spelling
 /// ([foldName]): no titles, no initials, nothing that is not in Latin

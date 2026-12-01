@@ -37,7 +37,10 @@ abstract final class DantaiStrings {
       return 'No patient name was heard. Say the name, or find the patient.';
     }
     final said = 'You said "${spoken.label}".';
-    if (matches == 0) return '$said No patient of that name is on file.';
+    if (matches == 0) {
+      return '$said No patient of that name is on file. Find the patient, '
+          'or add them as a new patient.';
+    }
     if (similarOnly) {
       return '$said No patient of that name is on file. Similar names:';
     }
@@ -50,6 +53,9 @@ abstract final class DantaiStrings {
 
   /// Opens the patient search.
   static const String pickSearch = 'Find the patient';
+
+  /// Opens the new-patient form, filled in from what was said.
+  static const String pickNew = 'New patient';
 
   /// Asked when the chosen patient already has an unsaved dictation.
   static String replaceTitle(String patientName) =>
