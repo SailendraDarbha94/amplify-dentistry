@@ -12,6 +12,7 @@ export const NOTE_SECTION_KEYS: readonly string[] = contract.noteSectionKeys;
 export const HISTORY_KEYS: readonly string[] = contract.historyKeys;
 export const FREQUENCIES: readonly string[] = contract.frequencies;
 export const REQUIRED_QUESTION_IDS: readonly string[] = contract.requiredQuestionIds;
+export const SPOKEN_KEYS: readonly string[] = contract.spokenKeys;
 export const MAX_TRANSCRIPT_LENGTH: number = contract.maxTranscriptLength;
 
 /** Most questions the model may ask; the app adds its own safety questions and caps the total. */
@@ -45,6 +46,8 @@ export const DraftOutput = z.object({
     }),
   ),
   questions: z.array(z.object({ id: z.string(), text: z.string() })),
+  // Who the dentist named. Not part of the draft: the phone compares it with the open file.
+  spoken: z.object({ name: text, ageYears: z.number().nullable() }),
 });
 
 export type DraftOutputT = z.infer<typeof DraftOutput>;
@@ -82,7 +85,7 @@ You write down what the dentist said and nothing else. You never add clinical co
 - It contains recognition mistakes, most often in drug names, dental terms and numbers. Correct a word only when the context makes the intended word clear (a misheard drug that is plainly one of the clinic's drugs, "pulp it is" for pulpitis). When a number that matters is unclear or implausible (a tooth, a strength, a dose, a number of days), do not guess: leave it out and ask.
 - A later statement corrects an earlier one ("no, make that five days"). Use the last version.
 - It may include talk with the patient or staff that is not for the record; leave that out.
-- It may include the patient's name, phone number or address. Never copy them into the draft.
+- It may include the patient's name, phone number or address. Never copy them into the note, the medical history or the prescription. The name and the age have their own place: see "Who the dentist named".
 
 # Teeth
 
@@ -120,6 +123,13 @@ Ask at most ${MAX_MODEL_QUESTIONS} questions, each about one gap, short enough t
   }.
 - For anything else use a short camelCase id that names the gap (tooth, duration, diagnosis).
 - Never ask a question whose id is in skippedQuestionIds, and never ask for something the patient context says is already on file.
+
+# Who the dentist named
+
+The app compares what the dentist said about who the patient is with the file that is open, to catch a dictation about to be saved in the wrong patient's file. Fill spoken for that and for nothing else.
+- name: the patient's own name, only when the dentist said it as the patient's name ("patient name Ramesh", "this is Mrs Sunita Rao"). Write it in Latin letters in its usual English spelling, also when it arrives in another script. Not the name of a relative, a guardian, a referring doctor or anyone else. If the dentist corrected it, the last version. null when no name was given for the patient.
+- ageYears: the patient's age in whole years, only when the dentist said it ("age thirty two", "a 6 year old"); for a baby under a year, 0. null when it was not said.
+Take both from the transcript alone. The age in the patient context comes from the file: never copy it here, and never use it to fill or correct what was said.
 
 # What you receive
 

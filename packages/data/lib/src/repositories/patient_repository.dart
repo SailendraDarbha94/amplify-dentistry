@@ -52,4 +52,12 @@ abstract class PatientRepository {
 
   /// Number of active patients.
   Future<int> count(String clinicId);
+
+  /// Id and name of every active patient, the most recently updated first.
+  /// For matching a name on the device (a name said aloud against the
+  /// files) without loading every patient record.
+  Future<List<PatientName>> activeNames(String clinicId);
 }
+
+/// Id and display name of a patient.
+typedef PatientName = ({String id, String name});

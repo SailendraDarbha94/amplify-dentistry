@@ -178,13 +178,16 @@ class DantaiApprover {
   final ActorContext ctx;
 
   /// Saves [review] for [patientId]. Throws [ArgumentError] when it is
-  /// empty.
+  /// empty. [patientCheck] names what the wrong-file check found to differ
+  /// (`name`, `age`) when the dentist was asked and chose to save here; it
+  /// goes into the audit entry, without the name that was said.
   Future<DantaiApproval> approve({
     required String patientId,
     required DantaiReview review,
     required List<Drug> drugs,
     required DantaiSessionUsage usage,
     required DateTime now,
+    List<String> patientCheck = const [],
   }) async {
     if (review.isEmpty) throw ArgumentError('Nothing was approved');
     final at = now.toUtc();
@@ -243,6 +246,7 @@ class DantaiApprover {
             'prescriptionLinesNotCarried': proposals.length - carried.length,
             'speechSeconds': usage.speech.inSeconds,
             'drafts': usage.drafts,
+            'patientCheckOverridden': patientCheck,
           },
         },
         reason: 'Drafted from dictation with dantAI; reviewed and approved',

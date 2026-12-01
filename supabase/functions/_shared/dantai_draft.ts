@@ -146,10 +146,14 @@ export interface DraftResponse {
     prescription: DraftOutputT['prescription'];
   };
   questions: { id: string; text: string }[];
+  /** The patient's name and age as dictated, for the wrong-file check on the phone. */
+  spoken: { name: string | null; ageYears: number | null };
 }
 
 const MAX_DURATION_DAYS = 90;
 const MAX_QUESTION_LENGTH = 160;
+const MAX_SPOKEN_NAME_LENGTH = 80;
+const MAX_SPOKEN_AGE = 120;
 
 function clean(value: string | null): string | null {
   const trimmed = (value ?? '').trim();
@@ -158,8 +162,9 @@ function clean(value: string | null): string | null {
 
 /**
  * Checks the model's JSON against the schema and tidies it: blank text becomes absent, a course that
- * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), and the
- * questions are cut to the cap, without skipped or malformed ones.
+ * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), the
+ * questions are cut to the cap, without skipped or malformed ones, and an age said that no patient
+ * has is dropped.
  */
 export function finishDraft(
   raw: string,
@@ -218,7 +223,15 @@ export function finishDraft(
     if (questions.length === MAX_MODEL_QUESTIONS) break;
   }
 
-  return { ok: true, value: { draft: { note, history, prescription }, questions } };
+  const age = out.spoken.ageYears;
+  const spoken = {
+    name: clean(out.spoken.name)?.slice(0, MAX_SPOKEN_NAME_LENGTH) ?? null,
+    ageYears: age !== null && Number.isFinite(age) && age >= 0 && age <= MAX_SPOKEN_AGE
+      ? Math.floor(age)
+      : null,
+  };
+
+  return { ok: true, value: { draft: { note, history, prescription }, questions, spoken } };
 }
 
 /** The parts of a model response the function reads. */

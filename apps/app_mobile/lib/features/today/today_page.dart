@@ -10,6 +10,7 @@ import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/compliance/compliance_providers.dart';
+import 'package:ampdent_mobile/features/dantai/dantai_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,6 +133,12 @@ class TodayPage extends ConsumerWidget {
             crossAxisSpacing: AppSpacing.sm,
             childAspectRatio: 0.85,
             children: [
+              QuickActionTile(
+                key: const ValueKey('qa-dantai-home'),
+                icon: Icons.mic_none,
+                label: DantaiStrings.name,
+                onTap: () => context.push('/dantai'),
+              ),
               QuickActionTile(
                 key: const ValueKey('qa-new-patient'),
                 icon: Icons.person_add_alt_1,

@@ -14,6 +14,7 @@ import 'dantai_session.dart';
 import 'dantai_strings.dart';
 import 'dantai_widgets.dart';
 import 'history_changes.dart';
+import 'patient_check_provider.dart';
 
 /// The review page: the draft section by section, every part editable and
 /// every part optional. Approving saves the ticked note sections and
@@ -126,6 +127,22 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       );
       return;
     }
+    // The dictation names someone else: saving to this file needs a yes.
+    final wrongFile = await ref.read(
+      patientCheckProvider(widget.patientId).future,
+    );
+    if (!mounted) return;
+    if (wrongFile != null) {
+      final yes = await ConfirmSheet.show(
+        context,
+        title: DantaiStrings.patientCheckConfirmTitle(wrongFile.fileName),
+        message: DantaiStrings.patientCheck(wrongFile),
+        confirmLabel: DantaiStrings.patientCheckConfirm,
+        cancelLabel: DantaiStrings.patientCheckCancel,
+        icon: Icons.person_search_outlined,
+      );
+      if (!yes || !mounted) return;
+    }
     setState(() => _saving = true);
     final session = ref.read(dantaiSessionProvider(widget.patientId).notifier);
     final state = ref.read(dantaiSessionProvider(widget.patientId));
@@ -145,6 +162,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
               speech: state.speech,
               drafts: state.drafts,
             ),
+            patientCheck: wrongFile?.partNames ?? const [],
             now: ref.read(clockProvider)(),
           );
       await session.discard();
@@ -190,6 +208,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
     final transcript = ref
         .watch(dantaiSessionProvider(widget.patientId))
         .transcriptText;
+    final wrongFile = ref.watch(patientCheckProvider(widget.patientId)).value;
     return Scaffold(
       appBar: AppBar(
         title: const Text(DantaiStrings.reviewTitle),
@@ -209,6 +228,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       body: ListView(
         padding: AppSpacing.screenPadding,
         children: [
+          if (wrongFile != null) PatientCheckCard(mismatch: wrongFile),
           const Padding(
             padding: EdgeInsets.only(bottom: AppSpacing.md),
             child: Text(DantaiStrings.reviewHint),

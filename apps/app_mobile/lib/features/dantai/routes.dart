@@ -19,6 +19,15 @@ final List<RouteBase> dantaiRoutes = [
   ),
 ];
 
+/// dantAI from the home screen: a dictation whose patient is chosen after
+/// the name has been said. Mounted with the Today routes.
+final List<RouteBase> dantaiHomeRoutes = [
+  GoRoute(
+    path: '/dantai',
+    builder: (context, state) => const DantaiPage(patientId: null),
+  ),
+];
+
 /// The add-on's settings page (status and this month's use), mounted with
 /// the other settings routes.
 final List<RouteBase> dantaiSettingsRoutes = [

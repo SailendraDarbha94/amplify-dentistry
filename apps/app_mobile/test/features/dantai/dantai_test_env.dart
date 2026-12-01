@@ -175,6 +175,7 @@ class DantaiTestEnv {
         ...notesRoutes,
         ...prescriptionsRoutes,
         ...dantaiRoutes,
+        ...dantaiHomeRoutes,
         ...dantaiSettingsRoutes,
       ],
     );

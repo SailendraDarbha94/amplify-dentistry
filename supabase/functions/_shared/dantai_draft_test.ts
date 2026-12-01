@@ -10,9 +10,11 @@ import {
 } from './dantai_draft.ts';
 import {
   DANTAI_SYSTEM_PROMPT,
+  DraftOutput,
   HISTORY_KEYS,
   MAX_TRANSCRIPT_LENGTH,
   NOTE_SECTION_KEYS,
+  SPOKEN_KEYS,
 } from './dantai_prompt.ts';
 
 const CLINIC = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -51,6 +53,7 @@ function answer(overrides: Record<string, unknown> = {}): string {
     history: { answers: [], allergies: [], noKnownAllergies: false, medications: [] },
     prescription: [],
     questions: [],
+    spoken: { name: null, ageYears: null },
     ...overrides,
   });
 }
@@ -225,6 +228,38 @@ Deno.test('finishDraft keeps what was said and drops blanks', () => {
     ['Ibuprofen', null, null],
     ['Paracetamol', null, null],
   ]);
+});
+
+Deno.test('finishDraft passes on who the dentist named, outside the draft', () => {
+  assertEquals(Object.keys(DraftOutput.shape.spoken.shape), [...SPOKEN_KEYS]);
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'Who the dentist named');
+
+  const said = finishDraft(answer({ spoken: { name: '  Ramesh Kumar ', ageYears: 32 } }), []);
+  assert(said.ok);
+  assertEquals(said.value.spoken, { name: 'Ramesh Kumar', ageYears: 32 });
+  // Never in the record: the draft holds the note, the history and the prescription only.
+  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription']);
+  assertFalse(JSON.stringify(said.value.draft).includes('Ramesh'));
+
+  const nothing = finishDraft(answer(), []);
+  assert(nothing.ok);
+  assertEquals(nothing.value.spoken, { name: null, ageYears: null });
+
+  for (
+    const [given, kept] of [[32.7, 32], [0, 0], [120, 120], [121, null], [-3, null]] as const
+  ) {
+    const odd = finishDraft(answer({ spoken: { name: '   ', ageYears: given } }), []);
+    assert(odd.ok);
+    assertEquals(odd.value.spoken, { name: null, ageYears: kept });
+  }
+  const long = finishDraft(answer({ spoken: { name: 'A'.repeat(200), ageYears: null } }), []);
+  assert(long.ok);
+  assertEquals(long.value.spoken.name?.length, 80);
+
+  // A model answer without the object does not fit the schema.
+  const without = JSON.parse(answer());
+  delete without.spoken;
+  assertFalse(finishDraft(JSON.stringify(without), []).ok);
 });
 
 Deno.test('finishDraft caps the questions and leaves out skipped, repeated and malformed ones', () => {

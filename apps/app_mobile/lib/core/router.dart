@@ -99,7 +99,12 @@ GoRouter buildRouter({
             AppShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
-            routes: [...todayRoutes, ...recallRoutes, ...labRoutes],
+            routes: [
+              ...todayRoutes,
+              ...dantaiHomeRoutes,
+              ...recallRoutes,
+              ...labRoutes,
+            ],
           ),
           StatefulShellBranch(
             routes: [

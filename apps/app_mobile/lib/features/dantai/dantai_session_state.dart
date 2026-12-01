@@ -13,9 +13,9 @@ enum DantaiPhase {
   working,
 }
 
-/// One dictation for one patient, held in memory only: what was heard, the
-/// draft made from it and the questions still open. It never touches the
-/// clinical tables; approval on the review page does.
+/// One dictation, held in memory only: what was heard, the draft made from
+/// it and the questions still open. It never touches the clinical tables;
+/// approval on the review page does.
 @immutable
 class DantaiSessionState {
   /// Creates a state.
@@ -24,6 +24,8 @@ class DantaiSessionState {
     this.transcript = const [],
     this.draft = const CaseDraft(),
     this.questions = const [],
+    this.serverQuestions = const [],
+    this.spoken = const SpokenIdentity(),
     this.skipped = const {},
     this.hasDraft = false,
     this.failure,
@@ -44,6 +46,15 @@ class DantaiSessionState {
 
   /// Questions still open.
   final List<DraftQuestion> questions;
+
+  /// The questions the server asked with the latest draft, before the
+  /// app's own were put in front of them. Kept so that [questions] can be
+  /// worked out again once the patient is known.
+  final List<DraftQuestion> serverQuestions;
+
+  /// The patient's name and age as dictated, for the wrong-file check.
+  /// Held with the draft and never saved.
+  final SpokenIdentity spoken;
 
   /// Questions the dentist skipped.
   final Set<String> skipped;
@@ -83,6 +94,8 @@ class DantaiSessionState {
     List<String>? transcript,
     CaseDraft? draft,
     List<DraftQuestion>? questions,
+    List<DraftQuestion>? serverQuestions,
+    SpokenIdentity? spoken,
     Set<String>? skipped,
     bool? hasDraft,
     DantaiFailure? failure,
@@ -96,6 +109,8 @@ class DantaiSessionState {
     transcript: transcript ?? this.transcript,
     draft: draft ?? this.draft,
     questions: questions ?? this.questions,
+    serverQuestions: serverQuestions ?? this.serverQuestions,
+    spoken: spoken ?? this.spoken,
     skipped: skipped ?? this.skipped,
     hasDraft: hasDraft ?? this.hasDraft,
     failure: clearFailure ? null : failure ?? this.failure,
@@ -104,4 +119,26 @@ class DantaiSessionState {
     speech: speech ?? this.speech,
     drafts: drafts ?? this.drafts,
   );
+}
+
+/// A dictation started from the home screen, on its way to the session of
+/// the patient the dentist chose for it ([DantaiSessionNotifier.handOff],
+/// [DantaiSessionNotifier.take]).
+@immutable
+class DantaiHandoff {
+  /// Creates a handoff.
+  const DantaiHandoff({
+    required this.sessionId,
+    required this.sequence,
+    required this.state,
+  });
+
+  /// Id of the dictation on the usage meter; it stays one dictation.
+  final String sessionId;
+
+  /// Number of the next clip.
+  final int sequence;
+
+  /// What was heard and drafted.
+  final DantaiSessionState state;
 }
