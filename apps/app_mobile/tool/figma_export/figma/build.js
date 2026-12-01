@@ -1,9 +1,10 @@
 // Entry point of the Figma side: loads the other scripts from the export
 // server and defines AMP.run(), which builds the whole board in the open
-// file. README.md has the three lines to paste into the browser console.
+// file; update.js adds AMP.update(), which refreshes some screens of a board
+// that exists. README.md has the lines to paste into the browser console.
 const A = (window.AMP = { base: window.AMP_BASE || 'http://127.0.0.1:8765' });
 const AsyncFunction = (async function () {}).constructor;
-for (const file of ['lib', 'setup', 'flow', 'ds']) {
+for (const file of ['lib', 'setup', 'flow', 'ds', 'update']) {
   const code = await (await fetch(`${A.base}/js/${file}.js`, { cache: 'no-store' })).text();
   await new AsyncFunction(code)();
 }

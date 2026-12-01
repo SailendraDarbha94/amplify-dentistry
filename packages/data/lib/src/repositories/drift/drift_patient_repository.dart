@@ -180,4 +180,26 @@ class DriftPatientRepository extends DatabaseAccessor<AppDatabase>
   @override
   Future<int> count(String clinicId) async =>
       (await _countQuery(clinicId).getSingle()).read(_countAll) ?? 0;
+
+  @override
+  Future<List<PatientName>> activeNames(String clinicId) async {
+    final rows =
+        await (selectOnly(_t)
+              ..addColumns([_t.id, _t.firstName, _t.lastName])
+              ..where(_t.clinicId.equals(clinicId) & _t.isActive.equals(true))
+              ..orderBy([OrderingTerm.desc(_t.updatedAt)]))
+            .get();
+    return [
+      for (final row in rows)
+        (
+          id: row.read(_t.id)!,
+          // As `Patient.displayName` joins them.
+          name: switch (row.read(_t.lastName)) {
+            final last? when last.isNotEmpty =>
+              '${row.read(_t.firstName)} $last',
+            _ => row.read(_t.firstName)!,
+          },
+        ),
+    ];
+  }
 }

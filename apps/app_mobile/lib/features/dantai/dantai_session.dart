@@ -13,10 +13,12 @@ import 'microphone.dart';
 
 export 'dantai_session_state.dart';
 
-/// The dictation of one patient. Kept alive between the dictation and the
-/// review page; [DantaiSessionNotifier.discard] or an approval ends it.
+/// The dictation of one patient, by patient id. Kept alive between the
+/// dictation and the review page; [DantaiSessionNotifier.discard] or an
+/// approval ends it. The key null is the dictation started from the home
+/// screen, before the dentist has chosen whose file it goes to.
 final dantaiSessionProvider =
-    NotifierProvider.family<DantaiSessionNotifier, DantaiSessionState, String>(
+    NotifierProvider.family<DantaiSessionNotifier, DantaiSessionState, String?>(
       DantaiSessionNotifier.new,
     );
 
@@ -30,8 +32,9 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
 
   static const Logger _log = Logger('dantai');
 
-  /// The patient the dictation is about.
-  final String patientId;
+  /// The patient the dictation is about; null until one is chosen for a
+  /// dictation started from the home screen.
+  final String? patientId;
 
   /// Loudness of the microphone, 0 to 1, for the meter.
   final ValueNotifier<double> level = ValueNotifier<double>(0);
@@ -230,32 +233,104 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
       state = state.copyWith(
         phase: DantaiPhase.idle,
         draft: result.draft,
+        spoken: result.spoken,
         hasDraft: true,
         drafts: state.drafts + 1,
-        questions: openQuestions(
-          own: requiredQuestions(
-            draft: result.draft,
-            context: context,
-            skipped: state.skipped,
-          ),
-          fromServer: result.questions,
-          skipped: state.skipped,
-        ),
+        serverQuestions: result.questions,
+        // Without a patient nothing is asked yet: what is still needed
+        // depends on whose file it is.
+        questions: patientId == null
+            ? const []
+            : _questions(result.draft, context, result.questions),
       );
     } on DantaiException catch (e) {
       if (ref.mounted) await _fail(e.kind);
     }
   }
 
+  /// The questions to show: the app's own for this patient, then the
+  /// server's.
+  List<DraftQuestion> _questions(
+    CaseDraft draft,
+    PatientContext context,
+    List<DraftQuestion> fromServer,
+  ) => openQuestions(
+    own: requiredQuestions(
+      draft: draft,
+      context: context,
+      skipped: state.skipped,
+    ),
+    fromServer: fromServer,
+    skipped: state.skipped,
+  );
+
+  /// What the server is told about the patient; nothing while no patient
+  /// is chosen.
   Future<PatientContext> _patientContext() async {
-    final patient = await ref
-        .read(patientRepositoryProvider)
-        .getById(patientId);
+    final id = patientId;
+    if (id == null) return const PatientContext();
+    final patient = await ref.read(patientRepositoryProvider).getById(id);
     final history = await ref
         .read(clinicalRepositoryProvider)
-        .latestMedicalHistory(patientId);
+        .latestMedicalHistory(id);
     if (patient == null) return const PatientContext();
     return patientContextOf(patient, history, ref.read(clockProvider)());
+  }
+
+  /// Whether the dictation can be given to a patient's session now: a
+  /// draft is there, the microphone is off and every clip is in.
+  bool get canHandOff =>
+      state.hasDraft &&
+      state.phase == DantaiPhase.idle &&
+      state.failure == null &&
+      _clips.isEmpty;
+
+  /// Gives the dictation away (to [take] of the chosen patient's session)
+  /// and leaves this session empty. Null when [canHandOff] is false.
+  Future<DantaiHandoff?> handOff() async {
+    if (!canHandOff) return null;
+    final handoff = DantaiHandoff(
+      sessionId: _sessionId,
+      sequence: _sequence,
+      state: state,
+    );
+    await discard();
+    return handoff;
+  }
+
+  /// Makes a dictation started from the home screen this patient's: what
+  /// was heard and drafted is kept, under the same id on the usage meter,
+  /// and the questions are worked out for this patient. Those the app
+  /// decides itself (chief complaint, allergies, pregnancy) are dropped
+  /// from the server's: it asked them without knowing the patient.
+  Future<void> take(DantaiHandoff handoff) async {
+    await discard();
+    if (!ref.mounted) return;
+    _sessionId = handoff.sessionId;
+    _sequence = handoff.sequence;
+    final from = handoff.state;
+    _heardAtStart = _heardAtDraft = from.transcript.length;
+    const own = {
+      QuestionIds.chiefComplaint,
+      QuestionIds.allergies,
+      QuestionIds.pregnancy,
+    };
+    final fromServer = [
+      for (final q in from.serverQuestions)
+        if (!own.contains(q.id)) q,
+    ];
+    final context = await _patientContext();
+    if (!ref.mounted) return;
+    state = DantaiSessionState(
+      transcript: from.transcript,
+      draft: from.draft,
+      spoken: from.spoken,
+      hasDraft: from.hasDraft,
+      speech: from.speech,
+      drafts: from.drafts,
+      serverQuestions: fromServer,
+      questions: _questions(from.draft, context, fromServer),
+    );
   }
 
   /// Stops the microphone if it is on and records the failure; the

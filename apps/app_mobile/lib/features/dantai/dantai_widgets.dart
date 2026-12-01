@@ -264,3 +264,21 @@ class HistoryChangeTile extends StatelessWidget {
         : null,
   );
 }
+
+/// The wrong-file warning: the dictation names someone other than the
+/// patient whose file is open.
+class PatientCheckCard extends StatelessWidget {
+  /// Creates the warning for [mismatch].
+  const PatientCheckCard({super.key, required this.mismatch});
+
+  /// What differs.
+  final PatientMismatch mismatch;
+
+  @override
+  Widget build(BuildContext context) => NoticeCard(
+    key: const ValueKey('dantai-patient-check'),
+    text:
+        '${DantaiStrings.patientCheck(mismatch)}\n'
+        '${DantaiStrings.patientCheckHint}',
+  );
+}

@@ -35,7 +35,7 @@ functions/_shared/dantai_contract.json  keys and limits shared with packages/dan
 functions/_shared/{dantai_auth,dantai_prompt,dantai_draft,dantai_keyterms,sarvam}.ts  gate + meter, system prompt and
                                JSON schema, request checks and answer checks, speech key terms, Sarvam REST client
 functions/dantai-transcribe/   one WAV clip (max 30 s) -> Sarvam speech-to-text -> { text }; books the clip's length
-functions/dantai-draft/        transcript + patient context -> Claude under a JSON schema -> { draft, questions }; books the tokens
+functions/dantai-draft/        transcript + patient context -> Claude under a JSON schema -> { draft, questions, spoken }; books the tokens
 seed.sql                       intentionally empty (catalogue/drug seeds ship in the app)
 tests/local_supabase_stub.sql  auth/storage/vault/pg_net shims so the migrations run on plain PostgreSQL
 tests/smoke.sql                behavioural checks (isolation, roles, numbering, append-only, bootstrap, parity columns, audit)

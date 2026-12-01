@@ -17,6 +17,61 @@ abstract final class DantaiStrings {
       'findings, diagnosis, plan and prescription. dantAI writes a draft '
       'from your dictation. Nothing is saved until you approve it.';
 
+  /// Under the name on an empty session started from the home screen.
+  static const String introHome =
+      'Tap the microphone, say the patient\'s name and dictate the visit. '
+      'You then choose the patient\'s file, and nothing is saved until you '
+      'approve the draft.';
+
+  /// Heading of the card that asks for the file.
+  static const String pickTitle = 'Whose file is this?';
+
+  /// Under [pickTitle]: what was said and what was found for it.
+  static String pickSummary(
+    SpokenIdentity spoken, {
+    required int matches,
+    required bool similarOnly,
+  }) {
+    final name = spoken.name;
+    if (name == null) {
+      return 'No patient name was heard. Say the name, or find the patient.';
+    }
+    final said = 'You said "${spoken.label}".';
+    if (matches == 0) {
+      return '$said No patient of that name is on file. Find the patient, '
+          'or add them as a new patient.';
+    }
+    if (similarOnly) {
+      return '$said No patient of that name is on file. Similar names:';
+    }
+    return '$said Tap the patient.';
+  }
+
+  /// Under the matches when more fit than are listed.
+  static String pickMore(int count) =>
+      '$count more with this name. Find the patient to see them.';
+
+  /// Opens the patient search.
+  static const String pickSearch = 'Find the patient';
+
+  /// Opens the new-patient form, filled in from what was said.
+  static const String pickNew = 'New patient';
+
+  /// Asked when the chosen patient already has an unsaved dictation.
+  static String replaceTitle(String patientName) =>
+      'Replace the dictation for $patientName?';
+
+  /// Under [replaceTitle].
+  static const String replaceBody =
+      'This patient has a dictation that was not approved yet. It will be '
+      'thrown away and this one takes its place.';
+
+  /// Confirms [replaceTitle].
+  static const String replaceConfirm = 'Replace it';
+
+  /// Declines [replaceTitle].
+  static const String replaceCancel = 'Keep it';
+
   /// Microphone button states.
   static const String tapToDictate = 'Tap to dictate';
 
@@ -68,6 +123,27 @@ abstract final class DantaiStrings {
 
   /// Review page title.
   static const String reviewTitle = 'Review draft';
+
+  /// The dictation names someone other than the patient whose file is
+  /// open: what was said against what the file says.
+  static String patientCheck(PatientMismatch m) =>
+      'Check the patient. You said "${m.spoken.label}". '
+      'This file is ${m.fileLabel}.';
+
+  /// Under [patientCheck].
+  static const String patientCheckHint =
+      'If this is the wrong file, go back and open the right patient. '
+      'Nothing is saved until you approve.';
+
+  /// Asked on approval while the dictation names someone else.
+  static String patientCheckConfirmTitle(String fileName) =>
+      'Save to $fileName?';
+
+  /// Continues past the question.
+  static const String patientCheckConfirm = 'Save to this file';
+
+  /// Declines it.
+  static const String patientCheckCancel = 'Not this patient';
 
   /// Under the review title.
   static const String reviewHint =

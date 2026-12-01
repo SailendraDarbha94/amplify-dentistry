@@ -95,9 +95,18 @@ List<Screen> workingClinicScreens() {
   ];
 }
 
-/// The dantAI pages. They show a dictation, so the capture runs a scripted
-/// one first (`dantai_demo.dart`): the dictation page is captured with its
-/// questions open, the review after they are answered.
+/// dantAI opened from the Today page: after the scripted dictation that
+/// names the patient, with the files offered for that name.
+const Screen dantaiHomeScreen = (
+  '2 Today',
+  'dantai_home',
+  'dantAI: whose file?',
+  '/dantai',
+);
+
+/// The dantAI pages of a patient. They show a dictation, so the capture
+/// runs a scripted one first (`dantai_demo.dart`): the dictation page is
+/// captured with its questions open, the review after they are answered.
 const List<Screen> dantaiScreens = [
   ('5 Notes and Rx', 'dantai', 'dantAI: dictation', '$patientPath/dantai'),
   (

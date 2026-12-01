@@ -73,6 +73,49 @@ void main() {
       expect(byIds.single.id, 'patient-2');
     });
 
+    test('activeNames lists id and display name, newest first, without '
+        'inactive patients or another clinic', () async {
+      final repo = env.repos.patients;
+      await repo.upsert(ctx, patient().copyWith(updatedAt: t0));
+      await repo.upsert(
+        ctx,
+        patient(
+          id: 'patient-2',
+          number: 'P-00002',
+          firstName: 'Sita',
+          lastName: null,
+        ).copyWith(updatedAt: t2),
+      );
+      await repo.upsert(
+        ctx,
+        patient(
+          id: 'patient-3',
+          number: 'P-00003',
+          firstName: 'Gopal',
+          lastName: '',
+        ).copyWith(updatedAt: t1),
+      );
+      await repo.upsert(
+        ctx,
+        patient(
+          id: 'patient-4',
+          number: 'P-00004',
+          firstName: 'Gone',
+        ).copyWith(isActive: false),
+      );
+      final names = await repo.activeNames(clinicId);
+      expect(names, [
+        (id: 'patient-2', name: 'Sita'),
+        (id: 'patient-3', name: 'Gopal'),
+        (id: patientId, name: 'Anil Kumar'),
+      ]);
+      // The same joining as the entity's own display name.
+      for (final n in names) {
+        expect(n.name, (await repo.getById(n.id))!.displayName);
+      }
+      expect(await repo.activeNames('another-clinic'), isEmpty);
+    });
+
     test('recent, count and family lookups are database queries', () async {
       final repo = env.repos.patients;
       await repo.upsert(ctx, patient());

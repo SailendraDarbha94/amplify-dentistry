@@ -4,6 +4,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:meta/meta.dart';
 
 import 'case_draft.dart';
+import 'patient_check.dart';
 
 /// Why a dantAI request did not go through.
 enum DantaiFailure {
@@ -188,12 +189,18 @@ class DraftRequest {
 @immutable
 class DraftResult {
   /// Creates a result.
-  const DraftResult({required this.draft, this.questions = const []});
+  const DraftResult({
+    required this.draft,
+    this.questions = const [],
+    this.spoken = const SpokenIdentity(),
+  });
 
-  /// Parses the server's `{draft, questions}` body.
+  /// Parses the server's `{draft, questions, spoken}` body. A server from
+  /// before the wrong-file check sends no `spoken`.
   factory DraftResult.fromJson(Map<String, Object?> json) {
     final draft = json['draft'];
     final questions = json['questions'];
+    final spoken = json['spoken'];
     return DraftResult(
       draft: draft is Map
           ? CaseDraft.fromJson(draft.cast<String, Object?>())
@@ -203,6 +210,9 @@ class DraftResult {
           for (final q in questions)
             if (q is Map) ?DraftQuestion.fromJson(q.cast<String, Object?>()),
       ],
+      spoken: spoken is Map
+          ? SpokenIdentity.fromJson(spoken.cast<String, Object?>())
+          : const SpokenIdentity(),
     );
   }
 
@@ -211,6 +221,10 @@ class DraftResult {
 
   /// Questions the server asks about gaps in the dictation.
   final List<DraftQuestion> questions;
+
+  /// The patient's name and age as dictated, for the wrong-file check. Not
+  /// part of the draft: neither is ever written to the record.
+  final SpokenIdentity spoken;
 }
 
 /// Where dictation is turned into text and text into a draft. The app's

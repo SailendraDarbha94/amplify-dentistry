@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import {
   buildMessages,
+  cleanMobile,
   type DraftRequest,
   finishDraft,
   ModelBusyError,
@@ -10,9 +11,11 @@ import {
 } from './dantai_draft.ts';
 import {
   DANTAI_SYSTEM_PROMPT,
+  DraftOutput,
   HISTORY_KEYS,
   MAX_TRANSCRIPT_LENGTH,
   NOTE_SECTION_KEYS,
+  SPOKEN_KEYS,
 } from './dantai_prompt.ts';
 
 const CLINIC = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -51,6 +54,7 @@ function answer(overrides: Record<string, unknown> = {}): string {
     history: { answers: [], allergies: [], noKnownAllergies: false, medications: [] },
     prescription: [],
     questions: [],
+    spoken: { name: null, ageYears: null, sex: null, phone: null },
     ...overrides,
   });
 }
@@ -225,6 +229,70 @@ Deno.test('finishDraft keeps what was said and drops blanks', () => {
     ['Ibuprofen', null, null],
     ['Paracetamol', null, null],
   ]);
+});
+
+Deno.test('finishDraft passes on who the dentist named, outside the draft', () => {
+  assertEquals(Object.keys(DraftOutput.shape.spoken.shape), [...SPOKEN_KEYS]);
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'Who the dentist named');
+
+  const spoken = (fields: Record<string, unknown>) => ({
+    name: null,
+    ageYears: null,
+    sex: null,
+    phone: null,
+    ...fields,
+  });
+  const said = finishDraft(
+    answer({
+      spoken: { name: '  Ramesh Kumar ', ageYears: 32, sex: 'male', phone: '98765 43210' },
+    }),
+    [],
+  );
+  assert(said.ok);
+  assertEquals(said.value.spoken, {
+    name: 'Ramesh Kumar',
+    ageYears: 32,
+    sex: 'male',
+    phone: '9876543210',
+  });
+  // Never in the record: the draft holds the note, the history and the prescription only.
+  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription']);
+  const record = JSON.stringify(said.value.draft);
+  assertFalse(record.includes('Ramesh'));
+  assertFalse(record.includes('9876543210'));
+
+  const nothing = finishDraft(answer(), []);
+  assert(nothing.ok);
+  assertEquals(nothing.value.spoken, spoken({}));
+
+  for (
+    const [given, kept] of [[32.7, 32], [0, 0], [120, 120], [121, null], [-3, null]] as const
+  ) {
+    const odd = finishDraft(answer({ spoken: spoken({ name: '   ', ageYears: given }) }), []);
+    assert(odd.ok);
+    assertEquals(odd.value.spoken, spoken({ ageYears: kept }));
+  }
+  const long = finishDraft(answer({ spoken: spoken({ name: 'A'.repeat(200) }) }), []);
+  assert(long.ok);
+  assertEquals(long.value.spoken.name?.length, 80);
+
+  // A sex outside the three, or a model answer without the object, does not fit the schema.
+  assertFalse(finishDraft(answer({ spoken: spoken({ sex: 'man' }) }), []).ok);
+  const without = JSON.parse(answer());
+  delete without.spoken;
+  assertFalse(finishDraft(JSON.stringify(without), []).ok);
+});
+
+Deno.test('cleanMobile keeps ten digits of an Indian mobile and refuses the rest', () => {
+  assertEquals(cleanMobile('9876543210'), '9876543210');
+  assertEquals(cleanMobile(' 98765-43210 '), '9876543210');
+  assertEquals(cleanMobile('+91 98765 43210'), '9876543210');
+  assertEquals(cleanMobile('09876543210'), '9876543210');
+  for (
+    const odd of ['987654321', '98765432100', '1234567890', '5876543210', 'nine eight', '', null]
+  ) {
+    assertEquals(cleanMobile(odd), null, String(odd));
+  }
 });
 
 Deno.test('finishDraft caps the questions and leaves out skipped, repeated and malformed ones', () => {

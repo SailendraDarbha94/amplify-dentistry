@@ -146,10 +146,34 @@ export interface DraftResponse {
     prescription: DraftOutputT['prescription'];
   };
   questions: { id: string; text: string }[];
+  /**
+   * Who the dentist named, as dictated: for the wrong-file check on the phone and for the form of a
+   * patient who has no file yet. Never part of the draft.
+   */
+  spoken: {
+    name: string | null;
+    ageYears: number | null;
+    sex: 'male' | 'female' | 'other' | null;
+    phone: string | null;
+  };
 }
 
 const MAX_DURATION_DAYS = 90;
 const MAX_QUESTION_LENGTH = 160;
+const MAX_SPOKEN_NAME_LENGTH = 80;
+const MAX_SPOKEN_AGE = 120;
+const INDIAN_MOBILE = /^[6-9][0-9]{9}$/;
+
+/**
+ * A dictated mobile number as its ten digits, or null when it is not one: the country code and a
+ * leading zero are dropped, anything else that is not ten digits starting 6 to 9 is refused.
+ */
+export function cleanMobile(value: string | null): string | null {
+  let digits = (value ?? '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return INDIAN_MOBILE.test(digits) ? digits : null;
+}
 
 function clean(value: string | null): string | null {
   const trimmed = (value ?? '').trim();
@@ -158,8 +182,9 @@ function clean(value: string | null): string | null {
 
 /**
  * Checks the model's JSON against the schema and tidies it: blank text becomes absent, a course that
- * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), and the
- * questions are cut to the cap, without skipped or malformed ones.
+ * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), the
+ * questions are cut to the cap, without skipped or malformed ones, and an age no patient has or a
+ * number that is not a mobile number is dropped.
  */
 export function finishDraft(
   raw: string,
@@ -218,7 +243,17 @@ export function finishDraft(
     if (questions.length === MAX_MODEL_QUESTIONS) break;
   }
 
-  return { ok: true, value: { draft: { note, history, prescription }, questions } };
+  const age = out.spoken.ageYears;
+  const spoken = {
+    name: clean(out.spoken.name)?.slice(0, MAX_SPOKEN_NAME_LENGTH) ?? null,
+    ageYears: age !== null && Number.isFinite(age) && age >= 0 && age <= MAX_SPOKEN_AGE
+      ? Math.floor(age)
+      : null,
+    sex: out.spoken.sex,
+    phone: cleanMobile(out.spoken.phone),
+  };
+
+  return { ok: true, value: { draft: { note, history, prescription }, questions, spoken } };
 }
 
 /** The parts of a model response the function reads. */

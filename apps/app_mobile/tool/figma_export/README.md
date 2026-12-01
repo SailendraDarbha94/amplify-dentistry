@@ -37,6 +37,26 @@ overwrite design work done there. `AMP.run({ replace: true })` wipes the three
 pages and resets those variables and styles; use it only on a file you mean to
 throw away.
 
+### Refreshing a board that exists
+
+When a few screens changed or were added, there is no need to rebuild. Open
+the board's file, export as above, and in place of `AMP.run()` name the
+screens by their ids from `screens.dart`:
+
+```js
+await AMP.update(['today', 'dantai_home']);
+```
+
+A screen the board has is replaced where it stands; one it lacks is added at
+the end of its section. Links that pointed at a replaced screen move to the
+new one, the flow map is drawn again, new taps inside a section get their
+arrow, and the screenshots page gets the new pictures. Nothing else is
+touched: the variables and text styles are read, never reset, so design work
+on them stays, and so does every screen not named. Work done by hand inside a
+replaced screen is lost with it. If sections were moved by hand, none is
+moved back: the result says so, and a widened section may then overlap its
+neighbour.
+
 ## What ends up in Figma
 
 - **Screens and flow**: each screen as a frame of real layers, grouped in
@@ -63,7 +83,7 @@ throw away.
 | `dump*.dart` | Walks the render tree into JSON: frames, shapes, text, icons, and a bitmap for anything drawn in code. |
 | `tokens.dart` | The theme as JSON. |
 | `glyphs.swift` | Icon outlines as SVG paths (CoreText). |
-| `figma/*.js` | Run in the Figma page: `setup.js` makes the variables, text styles, pages and icon components, `lib.js` builds the layers, `flow.js` the map, arrows and links, `ds.js` the design system; `build.js` loads them and runs the build. |
+| `figma/*.js` | Run in the Figma page: `setup.js` makes the variables, text styles, pages and icon components, `lib.js` builds the layers, `flow.js` the map, arrows and links, `ds.js` the design system, `update.js` refreshes named screens of an existing board; `build.js` loads them and runs the build. |
 | `serve.py` | Local file server with the CORS headers the Figma page needs. |
 
 The Figma scripts use the plugin API that the Figma web app exposes to the

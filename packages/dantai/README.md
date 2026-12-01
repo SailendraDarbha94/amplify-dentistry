@@ -32,11 +32,27 @@ lib/src/dantai_status.dart               the add-on switch and the month's usage
   dentist adds on the prescription page.
 - **No patient identity leaves the phone in a request.** `PatientContext` is age, sex and what the
   history on file says. What the dentist says aloud is sent as said.
+- **A dictation can land in the wrong file.** The server returns the name and age it heard beside the
+  draft (`SpokenIdentity`); `patientMismatch` compares them on the phone with the open file. Names
+  agree when they share a part and neither contradicts the other, with the usual spellings of one
+  name folded together (`namesAgree`, `foldName`); the age may be a year off. A difference is a
+  warning the dentist confirms or backs out of before approval, never a block: recognition mishears
+  names. Neither value is written to the record or to the audit entry.
+- **The app offers files, it never picks one.** For a dictation started without a patient,
+  `matchPatients` lists the patients a spoken name can mean: those whose name agrees, the fuller
+  agreement first, and only when none agrees the look-alikes a misheard name produces (a letter away,
+  or sharing a part). The dentist taps one or searches; the request for such a dictation carries an
+  empty `PatientContext`.
+- **dantAI never creates a patient.** For someone with no file, the app opens the patient form filled
+  in from `SpokenIdentity` (`splitName` for the name; age, sex and mobile number when said). The
+  dentist checks it, adds what the form demands (a guardian for anyone under 18) and saves; only then
+  does the dictation move to the new file. The server refuses a dictated number that is not a ten-digit
+  Indian mobile, and so does `SpokenIdentity.fromJson`.
 
 ## The contract with the server
 
 `supabase/functions/_shared/dantai_contract.json` lists the note section keys, the history keys, the
-frequency notation, the reserved question ids and the limits. The Dart constants are the source;
+frequency notation, the reserved question ids, the keys of `spoken` and the limits. The Dart constants are the source;
 `test/case_draft_test.dart` fails when the JSON differs, and the functions read the JSON.
 
 ## The segmenter

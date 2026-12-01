@@ -39,6 +39,7 @@ void main() {
         QuestionIds.allergies,
         QuestionIds.pregnancy,
       ]);
+      expect(contract['spokenKeys'], spokenIdentityKeys);
       expect(contract['maxTranscriptLength'], DraftRequest.maxTranscriptLength);
       expect(contract['maxClipSeconds'], SpeechClip.maxClipDuration.inSeconds);
     });
