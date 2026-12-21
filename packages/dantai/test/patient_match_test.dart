@@ -8,7 +8,7 @@ void main() {
     (id: 'p2', name: 'Suresh Kumar'),
     (id: 'p3', name: 'Ramesh Kumar'),
     (id: 'p4', name: 'Rakesh Sharma'),
-    (id: 'p5', name: 'Sailendra Darbha'),
+    (id: 'p5', name: 'Sailaja Menon'),
     (id: 'p6', name: 'Lakshmi Devi'),
     (id: 'p7', name: 'रमेश'),
     (id: 'p8', name: 'Asha Rao'),
@@ -26,7 +26,7 @@ void main() {
   });
 
   test('a name on file in another spelling is found', () {
-    expect(matchPatients('Shailendra', clinic).ids, ['p5']);
+    expect(matchPatients('Shailaja', clinic).ids, ['p5']);
     expect(matchPatients('Mrs Laxmi', clinic).ids, ['p6']);
     expect(matchPatients('asha RAO', clinic).ids, ['p8']);
   });

@@ -153,7 +153,7 @@ void main() {
     });
 
     test('the usual spellings of one name agree', () {
-      agree('Shailendra', 'Sailendra');
+      agree('Shailaja', 'Sailaja');
       agree('Lakshmi', 'Laxmi');
       agree('Geetha', 'Gita');
       agree('Vijay', 'Vijai');
