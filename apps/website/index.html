@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amplify Dentistry | Dental clinic app for India</title>
+  <meta name="description" content="Amplify Dentistry is a clinic app made only for dentists in India: tooth-by-tooth charting, treatment plans, consent, prescriptions and GST bills, on your phone, with or without internet. Coming soon to Android and iPhone.">
+  <meta name="theme-color" content="#006972">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Amplify Dentistry">
+  <meta property="og:description" content="The dental clinic app for India. Chart, plan, prescribe and bill from your phone. Coming soon.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#top" aria-label="Amplify Dentistry, home">
+        <img src="favicon.svg" alt="" width="32" height="32">
+        <span>Amplify Dentistry</span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#dantai">dantAI</a>
+        <a href="#records">Your records</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      <span class="soon">Coming soon</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">For dentists in India</p>
+          <h1>Your dental clinic, run from your phone.</h1>
+          <p class="lead">Amplify Dentistry is a clinic app made only for dentists. Chart tooth by tooth, plan treatment, take consent, write prescriptions and bill with GST, even when the internet is down.</p>
+          <ul class="stores" aria-label="Where it will be available">
+            <li><span class="store-note">Coming soon to</span> Android</li>
+            <li><span class="store-note">Coming soon to</span> iPhone</li>
+          </ul>
+          <p class="fine">We are testing it now. There is nothing to download or sign up for yet.</p>
+        </div>
+        <figure class="phone hero-phone">
+          <img src="images/hero.svg" alt="Placeholder for a screenshot of the Today screen" width="360" height="740">
+        </figure>
+      </div>
+
+      <div class="wrap">
+        <!-- The chart is the product: all 32 permanent teeth in FDI numbering,
+             upper arch over lower, the patient's right on the left. -->
+        <div class="arch" role="img" aria-label="A tooth chart in FDI numbering, 18 to 28 above and 48 to 38 below, with tooth 16 treated, 26 planned, 46 with caries and 36 missing.">
+          <div class="arch-row" aria-hidden="true">
+            <span>18</span><span>17</span><span class="t-done">16</span><span>15</span><span>14</span><span>13</span><span>12</span><span>11</span>
+            <span class="mid">21</span><span>22</span><span>23</span><span>24</span><span>25</span><span class="t-planned">26</span><span>27</span><span>28</span>
+          </div>
+          <div class="arch-row" aria-hidden="true">
+            <span>48</span><span>47</span><span class="t-caries">46</span><span>45</span><span>44</span><span>43</span><span>42</span><span>41</span>
+            <span class="mid">31</span><span>32</span><span>33</span><span>34</span><span>35</span><span class="t-missing">36</span><span>37</span><span>38</span>
+          </div>
+        </div>
+        <ul class="legend">
+          <li><i class="k k-done"></i>Done</li>
+          <li><i class="k k-planned"></i>Planned</li>
+          <li><i class="k k-caries"></i>Caries</li>
+          <li><i class="k k-missing"></i>Missing</li>
+          <li class="legend-note">FDI numbering, surface by surface. The chart is the record.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="pillars" aria-label="What makes it different">
+      <div class="wrap pillar-grid">
+        <article>
+          <h2>Works without internet</h2>
+          <p>Every entry is saved on the phone first and syncs when the network is back. A power cut or a dead router does not stop the clinic.</p>
+        </article>
+        <article>
+          <h2>Built around the tooth</h2>
+          <p>Findings, procedures and plans belong to the tooth and surface they are about, for permanent and milk teeth, including a child who has both.</p>
+        </article>
+        <article>
+          <h2>Billing the way India pays</h2>
+          <p>Cash and UPI, with GST worked out line by line. A clinic that is not registered for GST gets plain receipts.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <div class="wrap">
+        <h2 class="section-title">One visit, start to finish</h2>
+        <p class="section-lead">The app follows the order of a real appointment, so the record is complete by the time the patient leaves the chair.</p>
+
+        <div class="feature">
+          <div class="feature-copy">
+            <p class="step">Examine</p>
+            <h3>Tap a tooth, mark a surface</h3>
+            <p>A full odontogram that fits a phone screen. Record caries, restorations, missing teeth and periodontal readings in a few taps, in FDI numbers.</p>
+            <ul class="points">
+              <li>Permanent, primary and mixed dentition</li>
+              <li>Each tooth keeps its own history</li>
+              <li>Six-point periodontal chart</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="images/chart.svg" alt="Placeholder for a screenshot of the tooth chart" width="360" height="740" loading="lazy"></figure>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-copy">
+            <p class="step">Plan</p>
+            <h3>An estimate the patient agrees to first</h3>
+            <p>Build the treatment plan from the chart, show the estimate, and take written consent that names the teeth and the risks. The patient signs on the phone.</p>
+            <ul class="points">
+              <li>Estimates are versioned, so you know what was agreed</li>
+              <li>Consent forms for common procedures</li>
+              <li>A guardian signs for anyone under 18</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="images/plan.svg" alt="Placeholder for a screenshot of a treatment plan and estimate" width="360" height="740" loading="lazy"></figure>
+        </div>
+
+        <div class="feature">
+          <div class="feature-copy">
+            <p class="step">Treat</p>
+            <h3>Notes, photos and prescriptions</h3>
+            <p>Write the case sheet section by section, attach clinical photos, and issue a prescription that checks the drug against the allergies on file.</p>
+            <ul class="points">
+              <li>Your registration number on every prescription</li>
+              <li>Signed notes are locked; changes become a new version</li>
+              <li>Lab cases tracked from the day they are sent until the work is fitted</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="images/notes.svg" alt="Placeholder for a screenshot of a clinical note or prescription" width="360" height="740" loading="lazy"></figure>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-copy">
+            <p class="step">Bill</p>
+            <h3>Invoice, receipt and balance</h3>
+            <p>Bill what was done today, take part payments, and see what each patient still owes. Exempt treatment, cosmetic work and goods each get the right GST.</p>
+            <ul class="points">
+              <li>Cash and UPI</li>
+              <li>GST by line, or none if you are not registered</li>
+              <li>A ledger for every patient</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="images/billing.svg" alt="Placeholder for a screenshot of an invoice" width="360" height="740" loading="lazy"></figure>
+        </div>
+
+        <div class="feature">
+          <div class="feature-copy">
+            <p class="step">Follow up</p>
+            <h3>Appointments and recalls that happen</h3>
+            <p>A day view for the chairs, and recalls that are set by the procedure you did: the six-month scaling, the crown after a root canal.</p>
+            <ul class="points">
+              <li>Reminders on WhatsApp from your clinic's own number</li>
+              <li>No clinical details in the message itself</li>
+              <li>The Today page shows the day's appointments, overdue recalls and what you collected</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="images/schedule.svg" alt="Placeholder for a screenshot of the schedule or recall list" width="360" height="740" loading="lazy"></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="dantai" id="dantai">
+      <div class="wrap dantai-grid">
+        <div>
+          <p class="step on-dark">Optional add-on</p>
+          <h2>dantAI: say the visit, check the draft</h2>
+          <p class="lead on-dark">Tap the microphone and dictate the complaint, findings, plan and prescription. dantAI writes them into a draft of the case file while your gloves stay on.</p>
+          <ul class="points on-dark">
+            <li>You read the draft, correct it and approve. Nothing is saved before that.</li>
+            <li>It works from what you dictate. The diagnosis and the prescription stay your decision.</li>
+            <li>It asks, on screen, for what is missing: which tooth, what dose.</li>
+            <li>Dictation needs internet. Everything else in the app works without it.</li>
+          </ul>
+        </div>
+        <figure class="phone"><img src="images/dantai.svg" alt="Placeholder for a screenshot of the dantAI dictation page" width="360" height="740" loading="lazy"></figure>
+      </div>
+    </section>
+
+    <section class="records" id="records">
+      <div class="wrap">
+        <h2 class="section-title">Your records stay yours</h2>
+        <div class="record-grid">
+          <article>
+            <h3>Take a full copy any time</h3>
+            <p>Export your patients' records whenever you want. You never have to ask us for your own data.</p>
+          </article>
+          <article>
+            <h3>Nothing changes quietly</h3>
+            <p>Clinical entries are never deleted. A correction is kept beside the original, with who made it and when.</p>
+          </article>
+          <article>
+            <h3>A tool, not a marketplace</h3>
+            <p>We do not list your clinic in a directory and we do not market to your patients.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="questions" id="questions">
+      <div class="wrap">
+        <h2 class="section-title">Questions</h2>
+        <details>
+          <summary>When can I use it?</summary>
+          <p>Soon. The app is being tested now and will open to clinics after that. We will announce the date here.</p>
+        </details>
+        <details>
+          <summary>Which phones does it run on?</summary>
+          <p>Android phones and iPhones.</p>
+        </details>
+        <details>
+          <summary>Do I need internet in the clinic?</summary>
+          <p>Not for everyday work. Charting, notes, prescriptions and billing all work offline and sync when you are back online. Syncing between phones and dantAI dictation need a connection.</p>
+        </details>
+        <details>
+          <summary>Does it handle insurance claims?</summary>
+          <p>No. It is made for clinics where patients pay by cash or UPI.</p>
+        </details>
+        <details>
+          <summary>What will it cost?</summary>
+          <p>Pricing will be announced at launch.</p>
+        </details>
+        <details>
+          <summary>Which languages does it support?</summary>
+          <p>English at launch. Hindi and Telugu are planned.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <a class="brand" href="#top" aria-label="Amplify Dentistry, back to the top">
+        <img src="favicon.svg" alt="" width="28" height="28">
+        <span>Amplify Dentistry</span>
+      </a>
+      <p>Coming soon to Android and iPhone.</p>
+      <p class="fine">© 2026 Amplify Dentistry. Made in India.</p>
+    </div>
+  </footer>
+</body>
+</html>
