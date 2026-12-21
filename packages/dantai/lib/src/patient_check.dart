@@ -195,7 +195,7 @@ List<String> _words(String name) => [
 ];
 
 /// One spelling for the usual ways an Indian name is written in Latin
-/// letters: `Sailendra` and `Shailendra`, `Laxmi` and `Lakshmi`, `Geetha`
+/// letters: `Sailaja` and `Shailaja`, `Laxmi` and `Lakshmi`, `Geetha`
 /// and `Gita`, `Vijay` and `Vijai`, `Mohammed` and `Mohamed`. Names that
 /// differ by a letter (`Ramesh`, `Rakesh`) stay apart.
 String foldName(String word) => word
