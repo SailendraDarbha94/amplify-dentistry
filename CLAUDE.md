@@ -6,6 +6,7 @@ Dental-only clinic management platform. Flutter monorepo (pub workspace + Melos)
 
 ```
 apps/app_mobile/        ampdent_mobile      Flutter app: Android + iOS, the dentist's phone
+apps/website/           (no package)        promotional site: one static page, plain HTML and CSS, no build step
 packages/core/          ampdent_core        pure Dart domain model (NO Flutter imports)
 packages/terminology/   ampdent_terminology seed vocabularies: procedure catalogue, ICD-10 K00-K14, drugs, consent templates, recall rules
 packages/chart_engine/  ampdent_chart_engine dart:ui odontogram + perio chart widgets (depends only on core + Flutter)
