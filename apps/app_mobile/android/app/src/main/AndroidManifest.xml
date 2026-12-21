@@ -6,7 +6,7 @@
          to the clinic's server for recognition; nothing is recorded to a file. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
-        android:label="ampdent_mobile"
+        android:label="Amplify Dentistry"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
