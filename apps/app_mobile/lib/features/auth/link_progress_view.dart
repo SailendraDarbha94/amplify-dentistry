@@ -269,9 +269,9 @@ class _UnlinkedChoice extends StatelessWidget {
             children: [
               const Text(
                 'Only for the clinic owner setting up the first phone. If '
-                'your clinic already uses AmpDent, ask its owner for an '
-                'invite code instead; a second clinic cannot be merged '
-                'later.',
+                'your clinic already uses Amplify Dentistry, ask its owner '
+                'for an invite code instead; a second clinic cannot be '
+                'merged later.',
               ),
               const SizedBox(height: AppSpacing.md),
               BigActionButton(

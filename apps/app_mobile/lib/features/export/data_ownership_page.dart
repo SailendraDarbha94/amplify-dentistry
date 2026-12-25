@@ -8,7 +8,8 @@ const List<(String, String)> dataOwnershipPoints = [
   (
     'You own every record',
     'Patient records, invoices, consents, prescriptions, images and the audit '
-        'log belong to the clinic. AmpDent is the custodian, never the owner.',
+        'log belong to the clinic. Amplify Dentistry is the custodian, never '
+        'the owner.',
   ),
   (
     'Export any time, in open formats',

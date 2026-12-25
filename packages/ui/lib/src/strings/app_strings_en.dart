@@ -3,7 +3,7 @@ import 'app_strings.dart';
 /// English (India) string table; the fallback for [AppStrings.of].
 const AppStrings appStringsEn = AppStrings(
   localeCode: 'en',
-  appName: 'AmpDent',
+  appName: 'Amplify Dentistry',
   save: 'Save',
   cancel: 'Cancel',
   next: 'Next',
