@@ -80,6 +80,8 @@ final List<TreatmentPlanLine> samplePlanLines = [
   ),
 ];
 
+/// An estimate issued from [samplePlan] with [samplePlanLines], bound to
+/// them by the plan snapshot hash as the repository binds one at issue.
 Estimate sampleEstimate({int version = 1}) {
   final lines = [
     for (final l in samplePlanLines.where((l) => !l.isAlternative))
@@ -111,6 +113,8 @@ Estimate sampleEstimate({int version = 1}) {
         : null,
     validUntil: now.add(const Duration(days: 30)),
     status: EstimateStatus.issued,
+    planVersion: samplePlan.version,
+    planSnapshotHash: computePlanSnapshotHash(samplePlan, samplePlanLines),
     createdAt: now,
   );
 }

@@ -10,9 +10,12 @@ import 'document_builder.dart';
 /// Written treatment estimate (DCI Code 5.7.1: issued before treatment,
 /// versioned, with a justification on any revision).
 ///
-/// When the treatment [plan] and its [planLines] are supplied the lines are
-/// grouped by phase with alternatives shown separately; otherwise the
-/// estimate's own lines are listed flat.
+/// An estimate is the document the patient was given, so every print shows
+/// the lines, prices and GST frozen on [estimate], whatever has happened to
+/// its plan since. The treatment [plan] and its [planLines] only add layout:
+/// while they are still the lines the estimate was issued from
+/// ([groupedByPlan]) the lines are grouped by phase with alternatives shown
+/// separately; otherwise the estimate's own lines are listed flat.
 class EstimatePdf extends DocumentBuilder {
   /// Creates the builder.
   EstimatePdf({
@@ -31,11 +34,32 @@ class EstimatePdf extends DocumentBuilder {
   /// The estimate being printed.
   final Estimate estimate;
 
-  /// The treatment plan the estimate was produced from, when available.
+  /// The treatment plan the estimate was produced from, as it is now, when
+  /// available.
   final TreatmentPlan? plan;
 
-  /// Lines of [plan] (used for phase and alternative grouping).
+  /// Lines of [plan] as they are now. They are printed (phase and
+  /// alternative grouping) only while [groupedByPlan].
   final List<TreatmentPlanLine> planLines;
+
+  /// Whether the tables are drawn from [planLines], grouped by phase with
+  /// alternatives: only when [plan] with [planLines] still hashes to the
+  /// `planSnapshotHash` frozen on [estimate] at issue, which proves they are
+  /// the lines the patient was given. An estimate whose plan has changed
+  /// since (an older version, or the latest one until it is re-issued), one
+  /// of another plan and one issued before hashes were recorded print their
+  /// own lines flat. The estimate stores no phase and no alternative, so
+  /// those cannot be printed for it once the plan has moved on.
+  late final bool groupedByPlan = _planLinesAreAsIssued();
+
+  bool _planLinesAreAsIssued() {
+    final currentPlan = plan;
+    final issuedHash = estimate.planSnapshotHash;
+    if (currentPlan == null || planLines.isEmpty || issuedHash == null) {
+      return false;
+    }
+    return issuedHash == computePlanSnapshotHash(currentPlan, planLines);
+  }
 
   /// Whether the estimate's own lines show GST (`estimateShowsGst`): an
   /// estimate with no line at a rate, such as an unregistered clinic's, has
@@ -45,10 +69,12 @@ class EstimatePdf extends DocumentBuilder {
   /// Whether the alternatives show GST. The estimate stores no alternative,
   /// so what one would be charged if chosen follows the clinic's
   /// registration today: a registered clinic marks a taxable alternative
-  /// even when every planned line is exempt.
+  /// even when every planned line is exempt. Alternatives are printed only
+  /// while [groupedByPlan]; without them this is [showsGst].
   bool get alternativesShowGst =>
       showsGst ||
-      (clinic.isGstRegistered &&
+      (groupedByPlan &&
+          clinic.isGstRegistered &&
           planLines.any(
             (l) => l.isAlternative && l.gstClass != GstClass.exemptHealthcare,
           ));
@@ -138,7 +164,7 @@ class EstimatePdf extends DocumentBuilder {
 
   List<pw.Widget> _lineSections() {
     final currentPlan = plan;
-    if (currentPlan == null || planLines.isEmpty) {
+    if (currentPlan == null || !groupedByPlan) {
       return [_estimateLinesTable()];
     }
     final widgets = <pw.Widget>[];

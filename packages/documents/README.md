@@ -17,6 +17,18 @@ stored on it, so their GST column follows the clinic's registration today.
 Builders override `supplierGstin` for the letterhead; the GSTIN printed is
 the clinic's current one, not frozen at issue.
 
+An estimate prints the lines, prices and GST stored on it, whatever has
+happened to its plan since. The plan's lines are drawn, grouped by phase
+with alternatives, only while they still hash to the estimate's
+`planSnapshotHash` (`EstimatePdf.groupedByPlan`): that proves they are the
+lines it was issued from. An estimate whose plan has changed since, such as
+an older version, prints its own lines flat, because it stores no phase and
+no alternative. Phase names and notes and the plan title are not part of
+that hash and print as they are today.
+
+`package:ampdent_documents/testing.dart` reads the text a builder lays out
+(`bodyText`, `headerText`), for tests in this package and in the app.
+
 Every document prints the clinic letterhead, the dentist's name,
 qualifications and `Reg. No.` (DCI Code 3.4.1), page numbers, a generated-at
 timestamp and a SHA-256 document hash of the content model.
