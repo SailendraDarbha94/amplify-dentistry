@@ -11,11 +11,9 @@ import 'document_builder.dart';
 /// versioned, with a justification on any revision).
 ///
 /// An estimate is the document the patient was given, so every print shows
-/// the lines, prices and GST frozen on [estimate], whatever has happened to
-/// its plan since. The treatment [plan] and its [planLines] only add layout:
-/// while they are still the lines the estimate was issued from
-/// ([groupedByPlan]) the lines are grouped by phase with alternatives shown
-/// separately; otherwise the estimate's own lines are listed flat.
+/// what is frozen on [estimate], whatever has happened to its plan since:
+/// its lines, prices and GST and, grouped by phase with the alternatives,
+/// the plan it was issued from ([printedPlan]).
 class EstimatePdf extends DocumentBuilder {
   /// Creates the builder.
   EstimatePdf({
@@ -34,48 +32,62 @@ class EstimatePdf extends DocumentBuilder {
   /// The estimate being printed.
   final Estimate estimate;
 
-  /// The treatment plan the estimate was produced from, as it is now, when
-  /// available.
+  /// The plan the estimate was produced from, as it is now, when available
+  /// (its acceptance is printed in the signature block).
   final TreatmentPlan? plan;
 
-  /// Lines of [plan] as they are now. They are printed (phase and
-  /// alternative grouping) only while [groupedByPlan].
+  /// Lines of [plan] as they are now, printed only under the second rule of
+  /// [printedPlan].
   final List<TreatmentPlanLine> planLines;
 
-  /// Whether the tables are drawn from [planLines], grouped by phase with
-  /// alternatives: only when [plan] with [planLines] still hashes to the
-  /// `planSnapshotHash` frozen on [estimate] at issue, which proves they are
-  /// the lines the patient was given. An estimate whose plan has changed
-  /// since (an older version, or the latest one until it is re-issued), one
-  /// of another plan and one issued before hashes were recorded print their
-  /// own lines flat. The estimate stores no phase and no alternative, so
-  /// those cannot be printed for it once the plan has moved on.
-  late final bool groupedByPlan = _planLinesAreAsIssued();
+  /// The plan this estimate prints, or null when it lists its own lines
+  /// flat:
+  ///
+  /// 1. the plan frozen on it at issue (`Estimate.planSnapshot`), whatever
+  ///    [plan] and [planLines] are now;
+  /// 2. for an estimate issued before that was stored, [plan] with
+  ///    [planLines], only while they still hash to its `planSnapshotHash`,
+  ///    which proves they are the lines the patient was given;
+  /// 3. none for such an estimate once its plan has changed (or with no
+  ///    hash, or of another plan): it stores no phase and no alternative.
+  late final EstimatePlanSnapshot? printedPlan = _printedPlan();
 
-  bool _planLinesAreAsIssued() {
+  EstimatePlanSnapshot? _printedPlan() {
+    final stored = estimate.planSnapshot;
+    if (stored != null) return stored;
     final currentPlan = plan;
     final issuedHash = estimate.planSnapshotHash;
-    if (currentPlan == null || planLines.isEmpty || issuedHash == null) {
-      return false;
+    if (currentPlan == null ||
+        issuedHash == null ||
+        issuedHash != computePlanSnapshotHash(currentPlan, planLines)) {
+      return null;
     }
-    return issuedHash == computePlanSnapshotHash(currentPlan, planLines);
+    return EstimatePlanSnapshot.of(
+      currentPlan,
+      planLines,
+      clinicGstRegistered: clinic.isGstRegistered,
+    );
   }
+
+  /// Whether the tables are grouped by phase with alternatives
+  /// ([printedPlan] has lines) or the estimate's own lines are listed flat.
+  bool get groupedByPlan => printedPlan?.lines.isNotEmpty ?? false;
 
   /// Whether the estimate's own lines show GST (`estimateShowsGst`): an
   /// estimate with no line at a rate, such as an unregistered clinic's, has
   /// no GST column on them.
   bool get showsGst => estimateShowsGst(estimate);
 
-  /// Whether the alternatives show GST. The estimate stores no alternative,
-  /// so what one would be charged if chosen follows the clinic's
-  /// registration today: a registered clinic marks a taxable alternative
-  /// even when every planned line is exempt. Alternatives are printed only
-  /// while [groupedByPlan]; without them this is [showsGst].
+  /// Whether the alternatives show GST. An alternative is not priced on the
+  /// estimate, so this follows whether the clinic had a GSTIN at issue
+  /// (today, for an estimate that stores no plan): a registered clinic
+  /// marks a taxable alternative even when every planned line is exempt.
+  /// Without printed alternatives this is [showsGst].
   bool get alternativesShowGst =>
       showsGst ||
       (groupedByPlan &&
-          clinic.isGstRegistered &&
-          planLines.any(
+          printedPlan!.clinicGstRegistered &&
+          printedPlan!.lines.any(
             (l) => l.isAlternative && l.gstClass != GstClass.exemptHealthcare,
           ));
 
@@ -132,7 +144,7 @@ class EstimatePdf extends DocumentBuilder {
                 : formatDate(estimate.validUntil!),
           ),
           MapEntry('Status', humanizeEnumName(estimate.status.name)),
-          if (plan != null) MapEntry('Treatment plan', plan!.title),
+          if (_planTitle != null) MapEntry('Treatment plan', _planTitle!),
         ],
       ),
       if (estimate.version > 1 && estimate.justification != null)
@@ -162,20 +174,21 @@ class EstimatePdf extends DocumentBuilder {
     ];
   }
 
+  /// The plan title as issued when the estimate stores it, else today's.
+  String? get _planTitle => estimate.planSnapshot?.planTitle ?? plan?.title;
+
   List<pw.Widget> _lineSections() {
-    final currentPlan = plan;
-    if (currentPlan == null || !groupedByPlan) {
-      return [_estimateLinesTable()];
-    }
+    final printed = printedPlan;
+    if (printed == null || !groupedByPlan) return [_estimateLinesTable()];
     final widgets = <pw.Widget>[];
-    final primary = planLines.where((l) => !l.isAlternative).toList()
+    final primary = printed.lines.where((l) => !l.isAlternative).toList()
       ..sort(_byPhaseAndSequence);
-    final alternatives = planLines.where((l) => l.isAlternative).toList()
+    final alternatives = printed.lines.where((l) => l.isAlternative).toList()
       ..sort(_byPhaseAndSequence);
     final phaseIndexes = primary.map((l) => l.phaseIndex).toSet().toList()
       ..sort();
     for (final phaseIndex in phaseIndexes) {
-      final phase = currentPlan.phases
+      final phase = printed.phases
           .where((p) => p.index == phaseIndex)
           .firstOrNull;
       final name = phase?.name ?? 'Phase ${phaseIndex + 1}';

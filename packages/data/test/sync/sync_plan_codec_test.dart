@@ -373,11 +373,17 @@ void main() {
       );
     });
 
-    test('schema v6 keeps sync_state and the v6 columns', () async {
+    test('schema v7 keeps sync_state, the v6 columns and the plan frozen '
+        'on an estimate', () async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
       final db = AppDatabase.inMemory(seedOnOpen: false);
       addTearDown(db.close);
-      expect(db.schemaVersion, 6);
+      expect(db.schemaVersion, 7);
+      final estimateCols =
+          (await db.customSelect('PRAGMA table_info(estimates)').get())
+              .map((r) => r.read<String>('name'))
+              .toSet();
+      expect(estimateCols, contains('plan_snapshot'));
       final outboxCols =
           (await db.customSelect('PRAGMA table_info(sync_outbox)').get())
               .map((r) => r.read<String>('name'))

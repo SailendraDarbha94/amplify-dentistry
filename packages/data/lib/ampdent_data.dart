@@ -16,6 +16,7 @@ export 'src/db/app_database.dart'
         SyncStateRow,
         SettingsCompanion;
 export 'src/db/converters.dart';
+export 'src/db/estimate_snapshot_converter.dart';
 export 'src/db/settings_codec.dart';
 export 'src/db/tables_clinic.dart' show OutboxOperation, OutboxStatus;
 export 'src/repositories/actor_context.dart';

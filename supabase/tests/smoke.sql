@@ -236,6 +236,35 @@ begin
 end
 $$;
 
+-- The plan an estimate was issued from (0016) is kept as a JSON object, or null; any other JSON value is
+-- refused. The estimate written here is rolled back with its block, so nothing later in this file sees it.
+do $$
+declare
+  est uuid;
+  kept jsonb;
+begin
+  perform plan_snapshot from public.estimates where false;
+  begin
+    insert into public.estimates (clinic_id, patient_id, number, issued_at, issued_by, status, plan_snapshot)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-0000000000f1',
+            'DRAFT-EST-SMOKE-0001', now(), 'aaaaaaaa-0000-0000-0000-00000000000a', 'issued',
+            '{"planTitle": "Lower left molar", "phases": [], "lines": [], "clinicGstRegistered": false}'::jsonb)
+    returning id, plan_snapshot into est, kept;
+    if kept ->> 'planTitle' is distinct from 'Lower left molar' then
+      raise exception 'estimates.plan_snapshot did not keep the object it was given, got %', kept;
+    end if;
+    begin
+      update public.estimates set plan_snapshot = '[]'::jsonb where id = est;
+      raise exception 'estimates.plan_snapshot accepted a JSON array';
+    exception when check_violation then null;
+    end;
+    update public.estimates set plan_snapshot = null where id = est;
+    raise exception sqlstate 'SM016';
+  exception when sqlstate 'SM016' then null;
+  end;
+end
+$$;
+
 commit;
 
 -- updated_at touch and audit trail ----------------------------------------------

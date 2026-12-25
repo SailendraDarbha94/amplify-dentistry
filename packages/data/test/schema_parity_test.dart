@@ -108,5 +108,15 @@ void main() {
     expect(all, contains('estimate_declined_reason'));
     expect(all, contains('patient_snapshot'));
     expect(all, contains('drugs_clinic_id_idx'));
+    // Drift schema v7: the plan frozen on an estimate, a jsonb column
+    // (`plan_snapshot_hash` alone must not satisfy this).
+    expect(
+      all,
+      matches(
+        RegExp(
+          r'alter table public\.estimates\s+add column plan_snapshot jsonb\b',
+        ),
+      ),
+    );
   });
 }

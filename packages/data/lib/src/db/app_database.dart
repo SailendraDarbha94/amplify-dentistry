@@ -17,6 +17,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../seed/seeder.dart';
 import 'converters.dart';
+import 'estimate_snapshot_converter.dart';
 import 'tables_billing.dart';
 import 'tables_chart.dart';
 import 'tables_clinic.dart';
@@ -180,7 +181,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -230,6 +231,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(syncOutbox, syncOutbox.status);
         await m.addColumn(syncOutbox, syncOutbox.serverStatusCode);
         await m.addColumn(syncOutbox, syncOutbox.blockedBy);
+      }
+      if (from < 7) {
+        // v7: an estimate stores the plan it was issued from (title,
+        // phases, lines, alternatives), so it reprints with the layout the
+        // patient was given. Estimates issued before this have none.
+        await m.addColumn(estimates, estimates.planSnapshot);
       }
     },
     beforeOpen: (details) async {
