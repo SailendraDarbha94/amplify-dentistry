@@ -128,7 +128,9 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
   /// Opens an estimate PDF with share and WhatsApp actions. Any version can
   /// be opened; the plan and lines passed are the editor's, as they are now,
   /// and the PDF prints them only for an estimate issued from exactly those
-  /// lines. Every other estimate prints its own lines ([estimatePdf]).
+  /// lines. Every other estimate prints its own lines ([estimatePdf]). The
+  /// plan's estimates go with it, so only the version the patient accepted
+  /// prints the signer.
   Future<void> openEstimate(Estimate estimate) async {
     final e = editor;
     final patient = this.patient;
@@ -138,6 +140,10 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       _snack(context.strings.loading);
       return;
     }
+    final planEstimates = await ref.read(
+      planEstimatesProvider(e.plan.id).future,
+    );
+    if (!mounted) return;
     await showEstimatePreview(
       context,
       ref,
@@ -147,6 +153,7 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       estimate: estimate,
       plan: e.plan,
       planLines: e.lines,
+      planEstimates: planEstimates,
     );
   }
 
