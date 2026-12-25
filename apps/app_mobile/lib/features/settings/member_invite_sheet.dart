@@ -83,9 +83,9 @@ class MemberInviteSheet extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           const Text(
-            'They install AmpDent, sign in with their own email or mobile '
-            'number, tap "I have an invite code" and enter this code. Their '
-            'phone then joins this clinic; nothing is set up twice.',
+            'They install Amplify Dentistry, sign in with their own email or '
+            'mobile number, tap "I have an invite code" and enter this code. '
+            'Their phone then joins this clinic; nothing is set up twice.',
           ),
           const SizedBox(height: AppSpacing.lg),
           Center(
@@ -123,7 +123,8 @@ class MemberInviteSheet extends ConsumerWidget {
                   key: const ValueKey('invite-share'),
                   onPressed: () => share(
                     _shareText,
-                    subject: 'AmpDent invite for ${member.displayName}',
+                    subject:
+                        'Amplify Dentistry invite for ${member.displayName}',
                   ),
                   icon: const Icon(Icons.ios_share_outlined),
                   label: const Text('Share'),

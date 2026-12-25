@@ -105,7 +105,7 @@ class MemberInvite {
   /// Text for the share sheet: the code, the app link that prefills it, and
   /// the expiry; no clinical content.
   String shareText({required String clinicName, required String memberName}) =>
-      '$memberName, you are invited to join $clinicName on AmpDent. '
+      '$memberName, you are invited to join $clinicName on Amplify Dentistry. '
       'Install the app, sign in with your own email or mobile number, tap '
       '"I have an invite code" and enter $displayCode, or open this link on '
       'the phone once the app is installed: $link . The code works until '

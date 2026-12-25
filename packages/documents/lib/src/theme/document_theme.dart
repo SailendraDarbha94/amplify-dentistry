@@ -104,7 +104,7 @@ class DocumentTheme {
     required this.fonts,
     this.paper = DocumentPaper.a4,
     DateTime? generatedAt,
-    this.appName = 'AmpDent',
+    this.appName = 'Amplify Dentistry',
   }) : generatedAt = generatedAt ?? DateTime.now();
 
   /// Fonts used for all text.

@@ -201,7 +201,7 @@ abstract final class DantaiStrings {
 
   /// How to get it switched on.
   static const String askToSwitchOn =
-      'Ask your AmpDent contact to switch dantAI on for the clinic.';
+      'Ask your Amplify Dentistry contact to switch dantAI on for the clinic.';
 
   /// Why dantAI cannot start on this phone right now.
   static const String needsAccount =

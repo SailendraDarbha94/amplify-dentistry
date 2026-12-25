@@ -139,6 +139,11 @@ void main() {
         expect(env.container.read(signInGateProvider), isTrue);
         expect(find.byKey(const ValueKey('link-invite-code')), findsOneWidget);
 
+        // The button can sit below the fold of a 360 x 800 phone.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('link-create-clinic')),
+        );
+        await settle(tester);
         await tester.tap(find.byKey(const ValueKey('link-create-clinic')));
         await settle(tester, frames: 10);
         expect(env.location, '/onboarding');
