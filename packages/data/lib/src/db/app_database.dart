@@ -181,7 +181,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -237,6 +237,16 @@ class AppDatabase extends _$AppDatabase {
         // phases, lines, alternatives), so it reprints with the layout the
         // patient was given. Estimates issued before this have none.
         await m.addColumn(estimates, estimates.planSnapshot);
+      }
+      if (from < 8) {
+        // v8: no new column. A build before v7 may have pulled estimates
+        // that carry their plan with no column to keep it in. Forget how
+        // far estimates were pulled (`SyncStateKeys.watermark`), so the
+        // next sync fetches them again, plan included.
+        await customStatement(
+          'UPDATE sync_state SET value = NULL '
+          "WHERE state_key = 'watermark.estimates'",
+        );
       }
     },
     beforeOpen: (details) async {

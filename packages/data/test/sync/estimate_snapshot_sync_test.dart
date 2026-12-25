@@ -84,4 +84,28 @@ void main() {
     );
     expect((await plans.getEstimate('est-null'))!.planSnapshot, isNull);
   });
+
+  test('a phone that pulled the estimate before it had the column gets the '
+      'frozen plan on its next pull after the upgrade', () async {
+    final issued = await issue(s);
+    final other = await SyncTestEnv.open();
+    addTearDown(other.close);
+    other.fake.seed(
+      'estimates',
+      s.serverRow('estimates', issued.toInsertable()),
+    );
+    await other.engine().pullSince(null);
+    final plans = other.repos.treatmentPlans;
+
+    // As the older build left the row: pulled, with nowhere to keep the
+    // plan. While the watermark stands, the row is not fetched again.
+    await other.db.customStatement('UPDATE estimates SET plan_snapshot = NULL');
+    await other.engine().pullSince(null);
+    expect((await plans.getEstimate(issued.id))!.planSnapshot, isNull);
+
+    // The upgrade to v8 clears it (estimate_plan_snapshot_test.dart).
+    await other.state.setWatermark('estimates', null);
+    await other.engine().pullSince(null);
+    expect((await plans.getEstimate(issued.id))!.toJson(), issued.toJson());
+  });
 }

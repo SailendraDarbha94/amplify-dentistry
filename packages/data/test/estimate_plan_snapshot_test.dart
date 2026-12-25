@@ -181,6 +181,11 @@ void main() {
         'ALTER TABLE estimates DROP COLUMN plan_snapshot',
       );
       await env.db.customStatement('PRAGMA user_version = 6');
+      // It had synced: how far each table was pulled is on record.
+      final before = DriftSyncStateRepository(env.db);
+      const pulled = SyncWatermark('2026-10-18T09:00:00.000000+00:00');
+      await before.setWatermark('estimates', pulled);
+      await before.setWatermark('treatment_plans', pulled);
       await env.close();
 
       env = openStore();
@@ -193,15 +198,21 @@ void main() {
       final version = await env.db
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
 
       // The estimate issued before the upgrade is the same row, with no
       // frozen plan.
       final plans = env.repos.treatmentPlans;
-      final before = (await plans.getEstimate(issued.id))!;
-      expect(before.planSnapshot, isNull);
-      expect(before.toJson(), equals(issued.toJson()..remove('planSnapshot')));
-      expect(before.planSnapshotHash, issued.planSnapshotHash);
+      final kept = (await plans.getEstimate(issued.id))!;
+      expect(kept.planSnapshot, isNull);
+      expect(kept.toJson(), equals(issued.toJson()..remove('planSnapshot')));
+      expect(kept.planSnapshotHash, issued.planSnapshotHash);
+
+      // Estimates are pulled again from the start, so the plans the v6
+      // build had no column for arrive; no other table is.
+      final state = DriftSyncStateRepository(env.db);
+      expect(await state.watermark('estimates'), isNull);
+      expect(await state.watermark('treatment_plans'), isNotNull);
 
       final next = await plans.estimateFromPlan(
         ctx,
