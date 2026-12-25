@@ -1,64 +1,15 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
+import 'package:ampdent_documents/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'fixtures.dart';
 import 'fixtures_clinical.dart';
 
-/// Strings under [widget], read from the widgets a builder lays out (the
-/// saved PDF compresses its text, so the bytes are not searchable).
-List<String> _texts(pw.Widget widget) {
-  final out = <String>[];
-  void span(pw.InlineSpan s) {
-    if (s is pw.TextSpan) {
-      if (s.text != null) out.add(s.text!);
-      s.children?.forEach(span);
-    }
-  }
-
-  void walk(pw.Widget? w) {
-    if (w == null) return;
-    if (w is pw.RichText) {
-      span(w.text);
-    } else if (w is pw.Table) {
-      for (final row in w.children) {
-        row.children.forEach(walk);
-      }
-    } else if (w is pw.MultiChildWidget) {
-      w.children.forEach(walk);
-    } else if (w is pw.SingleChildWidget) {
-      walk(w.child);
-    } else if (w is pw.Container) {
-      walk(w.child);
-    } else if (w is pw.SizedBox) {
-      walk(w.child);
-    }
-  }
-
-  walk(widget);
-  return out;
-}
-
-List<pw.Widget> _body(DocumentBuilder builder) =>
-    builder.buildBody(pw.Context(document: PdfDocument()));
-
-/// Every string a builder lays out in its body.
-List<String> bodyText(DocumentBuilder builder) => [
-  for (final w in _body(builder)) ..._texts(w),
-];
-
-/// Every string of the letterhead the builder's pages lay out.
-List<String> headerText(DocumentBuilder builder) {
-  final page = builder.buildPages().single as pw.MultiPage;
-  final doc = PdfDocument();
-  return _texts(page.header!(pw.Context(document: doc, page: PdfPage(doc))));
-}
-
 /// Alignment of each cell of the first data row of the body's first table.
 List<pw.AlignmentGeometry?> firstRowAlignments(DocumentBuilder builder) {
-  final table = _body(builder).whereType<pw.Table>().first;
+  final table = laidOutBody(builder).whereType<pw.Table>().first;
   return [
     for (final cell in table.children[1].children)
       (cell as pw.Container).alignment,
@@ -323,6 +274,8 @@ void main() {
   });
 
   group('EstimatePdf', () {
+    /// The PDF of [estimate], flat, or with [lines] as the plan lines it was
+    /// issued from (which is what lets them print, grouped by phase).
     EstimatePdf estimatePdf(
       Estimate estimate, {
       Clinic? on,
@@ -331,7 +284,11 @@ void main() {
       clinic: on ?? clinic,
       dentist: dentist,
       patient: patient,
-      estimate: estimate,
+      estimate: lines == null
+          ? estimate
+          : estimate.copyWith(
+              planSnapshotHash: computePlanSnapshotHash(samplePlan, lines),
+            ),
       plan: lines == null ? null : samplePlan,
       planLines: lines ?? const [],
       theme: testTheme(),

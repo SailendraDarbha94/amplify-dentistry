@@ -125,7 +125,10 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
     await openEstimate(estimate);
   }
 
-  /// Opens an estimate PDF with share and WhatsApp actions.
+  /// Opens an estimate PDF with share and WhatsApp actions. Any version can
+  /// be opened; the plan and lines passed are the editor's, as they are now,
+  /// and the PDF prints them only for an estimate issued from exactly those
+  /// lines. Every other estimate prints its own lines ([estimatePdf]).
   Future<void> openEstimate(Estimate estimate) async {
     final e = editor;
     final patient = this.patient;

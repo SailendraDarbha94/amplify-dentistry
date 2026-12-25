@@ -71,7 +71,31 @@ Future<Estimate?> runEstimateFlow(
   }
 }
 
-/// Opens the estimate PDF with print/share and a WhatsApp send button.
+/// The PDF of [estimate] as the preview prints it. [plan] and [planLines]
+/// are the plan as it is now: `EstimatePdf` prints them, grouped by phase
+/// with alternatives, only while they are still the lines the estimate was
+/// issued from. Once the plan has changed the estimate prints its own
+/// lines, so an older version never shows a later version's plan.
+EstimatePdf estimatePdf({
+  required Patient patient,
+  required Clinic clinic,
+  required ClinicMember dentist,
+  required Estimate estimate,
+  required DocumentFonts fonts,
+  TreatmentPlan? plan,
+  List<TreatmentPlanLine> planLines = const [],
+}) => EstimatePdf(
+  clinic: clinic,
+  dentist: dentist,
+  patient: patient,
+  estimate: estimate,
+  plan: plan,
+  planLines: planLines,
+  theme: DocumentTheme(fonts: fonts),
+);
+
+/// Opens the estimate PDF ([estimatePdf]) with print/share and a WhatsApp
+/// send button.
 Future<void> showEstimatePreview(
   BuildContext context,
   WidgetRef ref, {
@@ -86,14 +110,14 @@ Future<void> showEstimatePreview(
     context,
     title: 'Estimate ${estimate.number} v${estimate.version}',
     fileName: 'Estimate_${estimate.number}_v${estimate.version}.pdf',
-    render: (fonts) => EstimatePdf(
+    render: (fonts) => estimatePdf(
+      patient: patient,
       clinic: clinic,
       dentist: dentist,
-      patient: patient,
       estimate: estimate,
+      fonts: fonts,
       plan: plan,
       planLines: planLines,
-      theme: DocumentTheme(fonts: fonts),
     ).build(),
     footer: _EstimateSendBar(
       patient: patient,
