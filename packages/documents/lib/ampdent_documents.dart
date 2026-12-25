@@ -9,6 +9,7 @@ library;
 
 export 'src/builders/consent_pdf.dart';
 export 'src/builders/document_builder.dart';
+export 'src/builders/estimate_acceptance.dart';
 export 'src/builders/estimate_pdf.dart';
 export 'src/builders/invoice_gst_summary.dart';
 export 'src/builders/invoice_pdf.dart';

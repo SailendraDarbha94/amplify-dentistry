@@ -6,6 +6,7 @@ import '../text/formatters.dart';
 import '../text/indian_number_words.dart';
 import '../theme/document_widgets.dart';
 import 'document_builder.dart';
+import 'estimate_acceptance.dart';
 
 /// Written treatment estimate (DCI Code 5.7.1: issued before treatment,
 /// versioned, with a justification on any revision).
@@ -23,6 +24,7 @@ class EstimatePdf extends DocumentBuilder {
     required this.estimate,
     this.plan,
     this.planLines = const [],
+    this.planEstimates = const [],
     required super.theme,
   });
 
@@ -33,8 +35,22 @@ class EstimatePdf extends DocumentBuilder {
   final Estimate estimate;
 
   /// The plan the estimate was produced from, as it is now, when available
-  /// (its acceptance is printed in the signature block).
+  /// (its acceptance is printed in the signature block of the version the
+  /// patient accepted, [signedByPatient]).
   final TreatmentPlan? plan;
+
+  /// Every estimate issued for [plan]: they tell which version the patient
+  /// accepted. Leave none out; [estimate] itself may be among them.
+  final List<Estimate> planEstimates;
+
+  /// Whether this is the version the patient accepted with [plan]
+  /// ([estimateSignedByPatient]): the only one that prints the signer. Any
+  /// other version keeps the blank signature line it was issued with.
+  late final bool signedByPatient = estimateSignedByPatient(
+    estimate,
+    plan: plan,
+    planEstimates: planEstimates,
+  );
 
   /// Lines of [plan] as they are now, printed only under the second rule of
   /// [printedPlan].
@@ -170,7 +186,15 @@ class EstimatePdf extends DocumentBuilder {
         style: theme.mutedStyle,
       ),
       pw.SizedBox(height: 22),
-      _acceptanceBlock(),
+      estimateAcceptanceBlock(
+        theme,
+        dentist: dentist!,
+        signerLines: estimateSignerLines(
+          estimate,
+          plan: plan,
+          signed: signedByPatient,
+        ),
+      ),
     ];
   }
 
@@ -355,44 +379,4 @@ class EstimatePdf extends DocumentBuilder {
     ],
     emphasisLabels: const {'Estimated total'},
   );
-
-  pw.Widget _acceptanceBlock() {
-    final accepted =
-        plan?.isAccepted ?? estimate.status == EstimateStatus.accepted;
-    final signerLines = <String>[
-      if (accepted && plan?.acceptedBySignerName != null)
-        'Signed by ${plan!.acceptedBySignerName}',
-      if (accepted && plan?.acceptedAt != null)
-        'on ${formatDateTime(plan!.acceptedAt!)}',
-      if (!accepted) 'Name, relationship and date',
-    ];
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          'I have had the planned treatment, its alternatives and the above '
-          'estimate explained to me and accept it.',
-        ),
-        pw.SizedBox(height: 14),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            DocumentWidgets.signatureBox(
-              theme,
-              caption: 'Patient / guardian signature',
-              lines: signerLines,
-            ),
-            DocumentWidgets.signatureBox(
-              theme,
-              caption: 'Dentist',
-              lines: [
-                theme.dentistNameLine(dentist!),
-                theme.registrationLine(dentist!),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }
