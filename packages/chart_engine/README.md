@@ -14,4 +14,6 @@ only on `ampdent_core` and Flutter.
 
 See the doc comment in `lib/ampdent_chart_engine.dart` for the public API.
 Golden images live in `test/goldens/`; regenerate with
-`flutter test --update-goldens`.
+`flutter test --update-goldens`, on macOS: they are compared only there
+(`test/flutter_test_config.dart`), because other platforms draw about 1% of
+the pixels differently. CI compares them in its macOS job.

@@ -14,4 +14,5 @@ MaterialApp(theme: AppTheme.light(), darkTheme: AppTheme.dark(), home: ...);
 ```
 
 Tests: `cd packages/ui && flutter test`. Regenerate the sample-screen golden
-with `flutter test --update-goldens test/golden/`.
+with `flutter test --update-goldens test/golden/`, on macOS: it is compared
+only there (`test/flutter_test_config.dart`); CI does so in its macOS job.
