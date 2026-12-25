@@ -38,6 +38,33 @@ jobs:
       - name: Test
         run: dart run melos run test
 
+  # The chart and theme pictures are compared where they are made: on macOS.
+  # On Linux the same tests draw them without comparing
+  # (packages/*/test/flutter_test_config.dart).
+  golden-pictures:
+    name: Golden pictures (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+
+      - name: Resolve workspace
+        run: flutter pub get
+
+      - name: Compare the chart pictures
+        working-directory: packages/chart_engine
+        run: flutter test test/golden_test.dart
+
+      - name: Compare the theme picture
+        working-directory: packages/ui
+        run: flutter test test/golden
+
   build-android:
     name: Build Android (debug)
     runs-on: ubuntu-latest
