@@ -25,6 +25,8 @@ migrations/0014_unlink_member_ends_sessions.sql  unlink_member also ends the unl
                                stops the push when the migration role may not delete there
 migrations/0015_dantai.sql  dantAI add-on: clinic_addons (the switch, service role only), dantai_usage (the meter, one row per
                                speech clip or draft), dantai_gate / record_dantai_usage / get_dantai_status RPCs
+migrations/0016_estimate_plan_snapshot.sql  Drift v7 parity: estimates.plan_snapshot (the plan frozen on an estimate at issue: title,
+                               phases, plan lines, alternatives); apply before a phone on a v7 build syncs
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart

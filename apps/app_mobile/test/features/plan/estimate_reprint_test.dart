@@ -13,7 +13,8 @@ import '../feature_test_env.dart';
 
 /// An estimate is the document the patient was given: whichever version is
 /// opened from the plan builder, it prints the lines, prices and GST it was
-/// issued with, whatever has happened to the plan since.
+/// issued with, laid out as it was (phases, alternatives), whatever has
+/// happened to the plan since.
 void main() {
   late FeatureTestEnv env;
   late PlanService service;
@@ -95,12 +96,9 @@ void main() {
 
   /// The printed cells of the line tables: everything between the info
   /// columns (which end with the plan title) and the totals.
-  List<String> lineCells(EstimatePdf pdf) {
+  List<String> lineCells(EstimatePdf pdf, {String title = 'Lower left molar'}) {
     final text = bodyText(pdf);
-    return text.sublist(
-      text.indexOf('Lower left molar') + 1,
-      text.indexOf('Subtotal'),
-    );
+    return text.sublist(text.indexOf(title) + 1, text.indexOf('Subtotal'));
   }
 
   /// The flat table of [estimate]'s own lines, cell by cell.
@@ -117,6 +115,11 @@ void main() {
     ],
   ];
 
+  /// [text] with the status cell of an issued estimate reading [status].
+  List<String> withStatus(List<String> text, String status) => [
+    for (final cell in text) cell == 'Issued' ? status : cell,
+  ];
+
   Matcher mentionsNone(List<String> words) => everyElement(
     predicate<String>(
       (text) => !words.any(text.contains),
@@ -124,8 +127,48 @@ void main() {
     ),
   );
 
-  test('version 1 still prints its own lines after the plan changes and '
-      'version 2 is issued; version 2 prints the new ones', () async {
+  /// Changes the saved plan the way a second version needs: the plan and
+  /// its first phase are renamed, the root canal costs more, the zirconia
+  /// crown goes and the metal-ceramic one takes its place, a cleaning and a
+  /// whitening (cosmetic, GST 18%) are added.
+  Future<PlanEditor> changePlan(PlanEditor editor) async {
+    final rootCanal = editor.lines.firstWhere((l) => l.code == 'RCT-MOL');
+    final zirconia = editor.lines.firstWhere((l) => l.code == 'CRN-ZIR');
+    final metalCeramic = editor.lines.firstWhere((l) => l.code == 'CRN-PFM');
+    final changed = editor
+        .setTitle('Lower left molar, second plan')
+        .renamePhase(0, 'Emergency')
+        .updateLine(lineWith(rootCanal, unitFee: const Money.rupees(6500)))
+        .removeLine(zirconia.id)
+        .setAlternative(metalCeramic.id, alternative: false)
+        .addLine(
+          lineFromCatalogItem(await item('SCALING-ADULT'), plan: editor.plan),
+        )
+        .addLine(
+          lineFromCatalogItem(
+            await item('WHITENING-OFFICE'),
+            plan: editor.plan,
+            phaseIndex: 1,
+          ),
+        );
+    return service.save(changed, providerId: testDentistId, now: now);
+  }
+
+  /// What only version 2 and the changed plan say.
+  const sinceVersion1 = [
+    'second plan',
+    'Emergency',
+    '6,500',
+    'cleaning',
+    'whitening',
+    'GST',
+    'Taxable',
+    '22,140',
+  ];
+
+  test('version 1 still prints its own lines, phases and alternative after '
+      'the plan changes and version 2 is issued; version 2 prints the new '
+      'ones', () async {
     var editor = await rootCanalAndCrown();
     final v1 = await service.issueEstimate(editor.plan.id, now: now);
     expect(
@@ -142,39 +185,27 @@ void main() {
     // alternative, as before.
     final fresh = await open(v1, editor);
     expect(fresh.groupedByPlan, isTrue);
+    final freshText = bodyText(fresh);
     expect(
-      bodyText(fresh),
+      freshText,
       containsAll([
+        'Lower left molar',
         'Phase 1: Pain relief',
         'Phase 2: Restoration',
         'Alternative options',
         'Crown material',
+        'RCT-MOL',
+        'CRN-ZIR',
+        'CRN-PFM',
         'Porcelain-fused-to-metal crown\nMetal-ceramic cap',
+        'Phase subtotal: ₹5,000.00',
+        'Phase subtotal: ₹10,000.00',
         '₹15,000.00',
       ]),
     );
+    final freshHeader = headerText(fresh);
 
-    // The plan changes: the root canal costs more, the zirconia crown goes
-    // and the metal-ceramic one takes its place, a cleaning and a whitening
-    // (cosmetic, GST 18%) are added.
-    final rootCanal = editor.lines.firstWhere((l) => l.code == 'RCT-MOL');
-    final zirconia = editor.lines.firstWhere((l) => l.code == 'CRN-ZIR');
-    final metalCeramic = editor.lines.firstWhere((l) => l.code == 'CRN-PFM');
-    editor = editor
-        .updateLine(lineWith(rootCanal, unitFee: const Money.rupees(6500)))
-        .removeLine(zirconia.id)
-        .setAlternative(metalCeramic.id, alternative: false)
-        .addLine(
-          lineFromCatalogItem(await item('SCALING-ADULT'), plan: editor.plan),
-        )
-        .addLine(
-          lineFromCatalogItem(
-            await item('WHITENING-OFFICE'),
-            plan: editor.plan,
-            phaseIndex: 1,
-          ),
-        );
-    editor = await service.save(editor, providerId: testDentistId, now: now);
+    editor = await changePlan(editor);
     final v2 = await service.issueEstimate(
       editor.plan.id,
       justification: 'Crown material changed; cleaning and whitening added',
@@ -189,40 +220,28 @@ void main() {
     final stored = (await env.repos.treatmentPlans.getEstimate(v1.id))!;
     expect(stored.toJson(), {...v1.toJson(), 'status': 'superseded'});
 
-    // Version 1, opened now with the plan as it is today.
+    // Version 1, opened now with the plan as it is today: the page it was
+    // when it was issued, cell for cell, marked superseded.
     final old = await open(stored, editor);
-    expect(old.groupedByPlan, isFalse);
+    expect(old.groupedByPlan, isTrue);
     expect(old.watermark, 'SUPERSEDED');
-    expect(lineCells(old), ownTable(v1));
-    expect(lineCells(old), containsAll(['5,000.00', '10,000.00']));
     final oldText = bodyText(old);
-    expect(oldText, containsAll(['Estimated total', '₹15,000.00']));
-    expect(
-      oldText,
-      mentionsNone([
-        '6,500',
-        'Metal-ceramic',
-        'cleaning',
-        'whitening',
-        'GST',
-        'Taxable',
-        '22,140',
-        'Phase',
-        'Alternative',
-      ]),
-    );
+    expect(oldText, withStatus(freshText, 'Superseded'));
+    expect(oldText, mentionsNone(sinceVersion1));
     expect(old.supplierGstin, isNull);
+    expect(headerText(old), freshHeader);
     expect(headerText(old), mentionsNone(['GSTIN']));
     expect((await old.build()).take(4), '%PDF'.codeUnits);
 
-    // Version 2 prints the plan it was issued from, grouped.
+    // Version 2 prints the plan it was issued from.
     final latest = await open(v2, editor);
     expect(latest.groupedByPlan, isTrue);
     final latestText = bodyText(latest);
     expect(
       latestText,
       containsAll([
-        'Phase 1: Pain relief',
+        'Lower left molar, second plan',
+        'Phase 1: Emergency',
         'Phase 2: Restoration',
         '6,500.00',
         'Porcelain-fused-to-metal crown\nMetal-ceramic cap',
@@ -234,9 +253,21 @@ void main() {
         '₹22,140.00',
       ]),
     );
-    expect(latestText, mentionsNone(['Zirconia', 'Alternative options']));
+    expect(
+      latestText,
+      mentionsNone(['Zirconia', 'Alternative options', 'Pain relief']),
+    );
     expect(headerText(latest), contains('GSTIN: 36ABCDE1234F1Z5'));
     expect((await latest.build()).take(4), '%PDF'.codeUnits);
+
+    // A third change does not reach version 2 either.
+    final scaling = editor.lines.firstWhere((l) => l.code == 'SCALING-ADULT');
+    final again = await service.save(
+      editor.removeLine(scaling.id).renamePhase(1, 'Crown'),
+      providerId: testDentistId,
+      now: now,
+    );
+    expect(bodyText(await open(v2, again)), latestText);
   });
 
   test(
@@ -244,16 +275,17 @@ void main() {
     () async {
       final editor = await rootCanalAndCrown();
       final v1 = await service.issueEstimate(editor.plan.id, now: now);
+      final asIssued = bodyText(await open(v1, editor));
       final rootCanal = editor.lines.firstWhere((l) => l.code == 'RCT-MOL');
-      final edited = editor.updateLine(
-        lineWith(rootCanal, unitFee: const Money.rupees(9900)),
-      );
+      final edited = editor
+          .updateLine(lineWith(rootCanal, unitFee: const Money.rupees(9900)))
+          .renamePhase(1, 'Crown');
       expect(edited.dirty, isTrue);
 
       final pdf = await open(v1, edited);
-      expect(pdf.groupedByPlan, isFalse);
-      expect(lineCells(pdf), ownTable(v1));
-      expect(bodyText(pdf), mentionsNone(['9,900']));
+      expect(pdf.groupedByPlan, isTrue);
+      expect(bodyText(pdf), asIssued);
+      expect(bodyText(pdf), mentionsNone(['9,900', 'Phase 2: Crown']));
     },
   );
 
@@ -280,21 +312,65 @@ void main() {
       now: now,
     );
 
-    // Opened from the plan it belongs to, whose lines an accepted plan
-    // keeps.
+    // Opened from the plan it belongs to and from its revision (another
+    // plan, with other lines): the same tables either way.
     final accepted = (await service.load(editor.plan.id))!;
     expect(accepted.plan.status, TreatmentPlanStatus.superseded);
-    final pdf = await open(v1, accepted);
-    expect(pdf.groupedByPlan, isTrue);
-    expect(
-      bodyText(pdf),
-      containsAll(['Phase 2: Restoration', 'Alternative options', '5,000.00']),
-    );
-    expect(bodyText(pdf), mentionsNone(['7,000']));
+    final stored = (await env.repos.treatmentPlans.getEstimate(v1.id))!;
+    final pdf = await open(stored, accepted);
+    final other = await open(stored, revised);
+    for (final opened in [pdf, other]) {
+      expect(opened.groupedByPlan, isTrue);
+      expect(
+        bodyText(opened),
+        containsAll([
+          'Phase 2: Restoration',
+          'Alternative options',
+          '5,000.00',
+        ]),
+      );
+      expect(bodyText(opened), mentionsNone(['7,000']));
+    }
+    expect(lineCells(other), lineCells(pdf));
+  });
 
-    // The revision is another plan: its lines are never this estimate's.
-    final other = await open(v1, revised);
-    expect(other.groupedByPlan, isFalse);
-    expect(bodyText(other), mentionsNone(['7,000', 'Phase']));
+  test('an estimate issued before plans were stored keeps its phases only '
+      'while its plan is unchanged, then lists its own lines', () async {
+    var editor = await rootCanalAndCrown();
+    final v1 = await service.issueEstimate(editor.plan.id, now: now);
+    final withPlan = bodyText(await open(v1, editor));
+
+    // The row as a build before schema v7 left it: no stored plan.
+    await env.db.customStatement(
+      'UPDATE estimates SET plan_snapshot = NULL WHERE id = ?',
+      [v1.id],
+    );
+    final before = (await env.repos.treatmentPlans.getEstimate(v1.id))!;
+    expect(before.planSnapshot, isNull);
+    expect(before.toJson(), v1.toJson()..remove('planSnapshot'));
+
+    // Its plan still holds the lines it was issued from: the same page.
+    final unchanged = await open(before, editor);
+    expect(unchanged.groupedByPlan, isTrue);
+    expect(bodyText(unchanged), withPlan);
+
+    // After the plan changes it has only its own lines to print.
+    editor = await changePlan(editor);
+    final old = await open(before, editor);
+    expect(old.groupedByPlan, isFalse);
+    expect(
+      lineCells(old, title: 'Lower left molar, second plan'),
+      ownTable(v1),
+    );
+    final oldText = bodyText(old);
+    expect(oldText, containsAll(['Estimated total', '₹15,000.00']));
+    expect(
+      oldText,
+      mentionsNone([
+        ...sinceVersion1.where((w) => w != 'second plan'),
+        'Phase',
+        'Alternative',
+      ]),
+    );
   });
 }

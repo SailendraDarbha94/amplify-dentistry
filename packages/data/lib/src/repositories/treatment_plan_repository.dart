@@ -76,8 +76,10 @@ abstract class TreatmentPlanRepository {
 
   /// Builds and stores the next estimate version from a plan's live lines,
   /// each line at `gstPercentCharged`: the clinic's GST rate table (or
-  /// [rates]) when it is GST registered, 0 when it is not. Throws
-  /// [StateError] when the clinic row is missing.
+  /// [rates]) when it is GST registered, 0 when it is not. The estimate
+  /// keeps the plan as it is at this moment (`Estimate.planSnapshot`), so
+  /// it reprints with its phases and alternatives after the plan changes.
+  /// Throws [StateError] when the clinic row is missing.
   Future<Estimate> estimateFromPlan(
     ActorContext ctx,
     String planId, {

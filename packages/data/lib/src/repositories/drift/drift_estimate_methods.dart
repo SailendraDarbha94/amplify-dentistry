@@ -175,6 +175,13 @@ mixin DriftEstimateMethods
         // can tell when the plan changed after the estimate was issued.
         planVersion: plan.version,
         planSnapshotHash: computePlanSnapshotHash(plan, planLines),
+        // And it keeps the plan itself as issued, so a reprint shows the
+        // phases and alternatives the patient was given.
+        planSnapshot: EstimatePlanSnapshot.of(
+          plan,
+          planLines,
+          clinicGstRegistered: clinic.isGstRegistered,
+        ),
         createdAt: now,
       ),
     );

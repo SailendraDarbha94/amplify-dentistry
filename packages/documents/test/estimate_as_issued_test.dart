@@ -5,38 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fixtures.dart';
 import 'fixtures_clinical.dart';
+import 'fixtures_estimate.dart';
 
-/// The text of the phase and alternative grouping.
-const List<String> groupingText = [
-  'Phase 1: Pain relief and endodontics',
-  'Phase 2: Restoration',
-  'Alternative options',
-];
-
-/// What [sampleEstimate] froze at issue: each of its own lines as the flat
-/// table prints it (number, description, tooth, quantity, fee, discount,
-/// total).
-const List<String> ownLineCells = [
-  '1', 'Root canal (back tooth)', '46', '1', '6,000.00', '-', '6,000.00', //
-  '2', 'Tooth cap (zirconia)', '46', '1', '9,000.00', '-', '9,000.00',
-];
-
-/// [samplePlanLines] with the line [id] replaced by [change] of it.
-List<TreatmentPlanLine> withLine(
-  String id,
-  TreatmentPlanLine Function(TreatmentPlanLine line) change,
-) => [for (final l in samplePlanLines) l.id == id ? change(l) : l];
-
-/// The printed cells of the body's line tables: everything between the
-/// info columns and the totals.
-List<String> lineCells(EstimatePdf builder) {
-  final text = bodyText(builder);
-  return text.sublist(
-    text.indexOf('Lower right restoration') + 1,
-    text.indexOf('Subtotal'),
-  );
-}
-
+/// Estimates issued before the plan was stored on them
+/// (`Estimate.planSnapshot`, schema v7; `estimate_stored_plan_test.dart`
+/// covers those that have it): they print grouped only while the plan still
+/// holds the lines they were issued from.
 void main() {
   EstimatePdf pdf(
     Estimate estimate, {
@@ -63,41 +37,9 @@ void main() {
     expect(text, contains('Phase subtotal: ₹9,000.00'));
   });
 
-  group('after the plan changes, the estimate prints its own lines', () {
-    final changes = <String, List<TreatmentPlanLine>>{
-      'a fee': withLine(
-        'pl1',
-        (l) => l.copyWith(unitFee: const Money.rupees(7500)),
-      ),
-      'a discount': withLine(
-        'pl2',
-        (l) => l.copyWith(discount: const Money.rupees(1250)),
-      ),
-      'a quantity': withLine('pl2', (l) => l.copyWith(quantity: 3)),
-      'a GST class': withLine(
-        'pl2',
-        (l) => l.copyWith(gstClass: GstClass.cosmeticTaxable),
-      ),
-      'a tooth': withLine('pl1', (l) => l.copyWith(tooth: t('47'))),
-      'the phase of a line': withLine('pl2', (l) => l.copyWith(phaseIndex: 0)),
-      'an alternative made the plan': withLine(
-        'pl3',
-        (l) => planLine(
-          id: l.id,
-          code: l.code,
-          name: l.name,
-          layman: l.laymanName,
-          fee: l.unitFee,
-          tooth: l.tooth,
-          phase: l.phaseIndex,
-        ),
-      ),
-      'a line added': [...samplePlanLines, plannedScaling],
-      'a line removed': samplePlanLines.where((l) => l.id != 'pl2').toList(),
-      'an alternative added': [...samplePlanLines, bridgeAlternative],
-    };
-
-    for (final MapEntry(key: what, value: lines) in changes.entries) {
+  group('after the plan changes, an estimate that stores no plan prints its '
+      'own lines', () {
+    for (final MapEntry(key: what, value: lines) in planChanges.entries) {
       test(what, () async {
         final builder = pdf(sampleEstimate(), lines: lines);
         expect(builder.groupedByPlan, isFalse);
@@ -233,40 +175,3 @@ void main() {
     );
   });
 }
-
-/// A line added to the plan after the estimate: scaling in the first phase.
-final TreatmentPlanLine plannedScaling = planLine(
-  id: 'pl6',
-  code: 'SCALING',
-  name: 'Scaling and polishing',
-  layman: 'Teeth cleaning',
-  fee: const Money.rupees(1800),
-  sequence: 1,
-);
-
-/// An alternative added to the plan after the estimate.
-final TreatmentPlanLine bridgeAlternative = planLine(
-  id: 'pl7',
-  code: 'BRG-PFM',
-  name: 'PFM bridge',
-  layman: 'Fixed bridge',
-  fee: const Money.rupees(18000),
-  tooth: t('46'),
-  phase: 1,
-  alternative: true,
-  group: 'Instead of the crown',
-);
-
-/// A cosmetic (taxable) alternative added to the plan after the estimate.
-final TreatmentPlanLine veneerSince = planLine(
-  id: 'pl8',
-  code: 'SMILE-VNR',
-  name: 'Porcelain veneer',
-  layman: 'Veneer',
-  fee: const Money.rupees(15000),
-  tooth: t('11'),
-  phase: 1,
-  alternative: true,
-  group: 'Instead of the crown',
-  gstClass: GstClass.cosmeticTaxable,
-);

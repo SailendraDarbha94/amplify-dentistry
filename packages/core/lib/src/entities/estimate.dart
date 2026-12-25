@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../dental/tooth_id.dart';
 import '../money/money.dart';
+import 'estimate_plan_snapshot.dart';
 import 'json_support.dart';
 
 /// Estimate lifecycle.
@@ -116,6 +117,7 @@ class Estimate {
     this.status = EstimateStatus.draft,
     this.planVersion,
     this.planSnapshotHash,
+    this.planSnapshot,
     required this.createdAt,
   }) : assert(
          version == 1 || justification != null,
@@ -177,6 +179,12 @@ class Estimate {
   /// detect that the plan changed after the patient saw the estimate.
   final String? planSnapshotHash;
 
+  /// The plan as it was at issue (title, phases, every line, alternatives
+  /// included), so the estimate reprints with the layout the patient was
+  /// given whatever happens to the plan. Null on an estimate issued before
+  /// snapshots were stored.
+  final EstimatePlanSnapshot? planSnapshot;
+
   /// Row creation time.
   final DateTime createdAt;
 
@@ -193,6 +201,7 @@ class Estimate {
     EstimateStatus? status,
     int? planVersion,
     String? planSnapshotHash,
+    EstimatePlanSnapshot? planSnapshot,
   }) => Estimate(
     id: id,
     clinicId: clinicId,
@@ -212,10 +221,13 @@ class Estimate {
     status: status ?? this.status,
     planVersion: planVersion ?? this.planVersion,
     planSnapshotHash: planSnapshotHash ?? this.planSnapshotHash,
+    planSnapshot: planSnapshot ?? this.planSnapshot,
     createdAt: createdAt,
   );
 
-  /// JSON form.
+  /// JSON form. `planSnapshot` is left out when there is none, so the
+  /// content hash printed on an estimate issued before snapshots were
+  /// stored stays what it was.
   Map<String, Object?> toJson() => {
     'id': id,
     'clinicId': clinicId,
@@ -235,6 +247,7 @@ class Estimate {
     'status': status.name,
     'planVersion': planVersion,
     'planSnapshotHash': planSnapshotHash,
+    if (planSnapshot != null) 'planSnapshot': planSnapshot!.toJson(),
     'createdAt': dateToJson(createdAt),
   };
 
@@ -264,6 +277,11 @@ class Estimate {
     status: enumFromJson(EstimateStatus.values, json['status']),
     planVersion: json['planVersion'] as int?,
     planSnapshotHash: json['planSnapshotHash'] as String?,
+    planSnapshot: json['planSnapshot'] == null
+        ? null
+        : EstimatePlanSnapshot.fromJson(
+            (json['planSnapshot'] as Map).cast<String, Object?>(),
+          ),
     createdAt: dateFromJson(json['createdAt']),
   );
 }

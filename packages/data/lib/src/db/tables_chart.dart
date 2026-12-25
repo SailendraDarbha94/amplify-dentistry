@@ -8,6 +8,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:drift/drift.dart';
 
 import 'converters.dart';
+import 'estimate_snapshot_converter.dart';
 import 'tables_clinic.dart';
 import 'tables_patient.dart';
 
@@ -196,6 +197,10 @@ class Estimates extends PatientScopedTable {
   TextColumn get status => textEnum<EstimateStatus>()();
   IntColumn get planVersion => integer().nullable()();
   TextColumn get planSnapshotHash => text().nullable()();
+
+  /// The plan as it was at issue (schema v7); null on older estimates.
+  TextColumn get planSnapshot =>
+      text().map(const EstimatePlanSnapshotConverter()).nullable()();
   TextColumn get createdAt => text().map(const IsoUtcDateTimeConverter())();
 }
 

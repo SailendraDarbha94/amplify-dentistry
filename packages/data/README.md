@@ -90,6 +90,21 @@ KPI and reminders count each patient once per recall type.
 Ledger postings are written in the same transaction as the invoice issue,
 payment or adjustment they mirror.
 
+An estimate freezes the plan it is issued from. Plan lines are saved in
+place (their earlier values live only in the audit log), so
+`estimateFromPlan` stores on the estimate, beside its own priced lines,
+the plan as it was at that moment (`Estimate.planSnapshot`, an
+`EstimatePlanSnapshot`: plan title, phases, every live plan line with the
+alternatives, and whether the clinic had a GSTIN). A reprint draws from it
+and never from the plan (packages/documents/README.md). The column
+(`estimates.plan_snapshot`, JSON; schema v7, server migration 0016) is
+null on estimates issued before it existed; nothing backfills them,
+because the plan they were issued from can no longer be told from the
+plan as it is now. The server needs migration 0016 before a phone running
+this schema syncs: its push carries the column, and a server without it
+refuses the row. A phone on an older build ignores the column on pull and
+does not send it.
+
 ## Errors
 
 `writeTransaction` rethrows SQLite failures as `RepositoryException`, which
@@ -729,7 +744,9 @@ its persistence and the wait after a refusal;
 `sync_audit_filter_test.dart` the server-authored audit filter on pull and
 in `watchRecent`; `reachability_test.dart` the probe (`MockClient`) and the
 scheduler hook; `message_log_sync_test.dart` the provider / opt-in columns,
-the v6 backfill and their push and pull shape.
+the v6 backfill and their push and pull shape;
+`estimate_snapshot_sync_test.dart` the plan frozen on an estimate as a
+JSON object on push and pull, and rows that arrive without one.
 
 ## Server parity
 
