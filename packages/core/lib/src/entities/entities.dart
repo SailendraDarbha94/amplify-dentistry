@@ -17,6 +17,7 @@ export 'compliance.dart';
 export 'consent.dart';
 export 'drug.dart';
 export 'estimate.dart';
+export 'estimate_acceptance.dart';
 export 'estimate_plan_snapshot.dart';
 export 'gst_charge.dart';
 export 'imaging.dart';

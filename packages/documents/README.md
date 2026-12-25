@@ -36,7 +36,14 @@ prices and GST stored on it, whatever has happened to its plan since
 3. Such an estimate whose plan has changed since, such as an older version,
    lists its own lines flat: it stores no phase and no alternative.
 
-The signature block reads the plan's acceptance from the plan as it is now.
+The patient's signature is recorded on the plan, not on an estimate, so the
+signature block works out which version was signed
+(`estimateSignedByPatient`, over every estimate of the plan passed as
+`planEstimates`): the latest version that had been issued when the plan was
+accepted (`acceptedEstimateOf` in `ampdent_core`). Only that version prints
+the signer and the time. A version replaced before the signature, one
+issued after it, a draft and another plan's estimate keep the blank
+signature line they were issued with.
 
 `package:ampdent_documents/testing.dart` reads the text a builder lays out
 (`bodyText`, `headerText`), for tests in this package and in the app.

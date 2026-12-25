@@ -76,6 +76,8 @@ Future<Estimate?> runEstimateFlow(
 /// with alternatives, only while they are still the lines the estimate was
 /// issued from. Once the plan has changed the estimate prints its own
 /// lines, so an older version never shows a later version's plan.
+/// [planEstimates] are every estimate of the plan: with them the PDF tells
+/// which version the patient accepted, the only one that prints the signer.
 EstimatePdf estimatePdf({
   required Patient patient,
   required Clinic clinic,
@@ -84,6 +86,7 @@ EstimatePdf estimatePdf({
   required DocumentFonts fonts,
   TreatmentPlan? plan,
   List<TreatmentPlanLine> planLines = const [],
+  List<Estimate> planEstimates = const [],
 }) => EstimatePdf(
   clinic: clinic,
   dentist: dentist,
@@ -91,6 +94,7 @@ EstimatePdf estimatePdf({
   estimate: estimate,
   plan: plan,
   planLines: planLines,
+  planEstimates: planEstimates,
   theme: DocumentTheme(fonts: fonts),
 );
 
@@ -105,6 +109,7 @@ Future<void> showEstimatePreview(
   required Estimate estimate,
   TreatmentPlan? plan,
   List<TreatmentPlanLine> planLines = const [],
+  List<Estimate> planEstimates = const [],
 }) {
   return DocumentPreviewPage.show(
     context,
@@ -118,6 +123,7 @@ Future<void> showEstimatePreview(
       fonts: fonts,
       plan: plan,
       planLines: planLines,
+      planEstimates: planEstimates,
     ).build(),
     footer: _EstimateSendBar(
       patient: patient,
