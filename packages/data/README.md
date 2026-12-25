@@ -108,6 +108,14 @@ have no plan, and a push sends whole rows: migration 0017 keeps the
 server's plan when such a push carries none, and the upgrade to v8 forgets
 how far estimates were pulled, so the phone fetches the plans it missed.
 
+`acceptPlan` records which estimate the patient signed
+(`TreatmentPlan.acceptedEstimateId`; `treatment_plans.accepted_estimate_id`,
+schema v9). The server needs migration 0018 before a phone running this
+schema syncs, or it refuses the phone's plans; 0018 also keeps the recorded
+estimate for as long as the acceptance stands. It is null when the patient
+declined a written estimate and on plans accepted before v9, for which
+`acceptedEstimateOf` in `ampdent_core` works it out.
+
 ## Errors
 
 `writeTransaction` rethrows SQLite failures as `RepositoryException`, which

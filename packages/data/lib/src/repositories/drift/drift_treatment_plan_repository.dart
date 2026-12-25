@@ -242,12 +242,18 @@ class DriftTreatmentPlanRepository extends DatabaseAccessor<AppDatabase>
     final lines = await linesForPlan(planId);
     final now = nowUtc(at);
     final declined = estimateDeclinedReason?.trim();
+    // The version the patient signs is the latest this phone holds, which
+    // is also the one the app checks against the plan before accepting.
+    final signed = declined == null || declined.isEmpty
+        ? latestEstimate(await estimatesForPlan(planId))
+        : null;
     final after = plan.copyWith(
       status: TreatmentPlanStatus.accepted,
       acceptedAt: now,
       acceptedBySignerName: signerName,
       acceptedSignatureHash: signatureHash,
       snapshotHash: computePlanSnapshotHash(plan, lines),
+      acceptedEstimateId: signed?.id,
       estimateDeclinedReason: declined == null || declined.isEmpty
           ? null
           : declined,

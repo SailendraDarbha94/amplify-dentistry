@@ -52,6 +52,7 @@ class TreatmentPlan {
     this.acceptedBySignerName,
     this.acceptedSignatureHash,
     this.snapshotHash,
+    this.acceptedEstimateId,
     this.estimateDeclinedReason,
     required this.createdBy,
     required this.createdAt,
@@ -97,6 +98,12 @@ class TreatmentPlan {
   /// Hash of the lines at acceptance (see [computePlanSnapshotHash]).
   final String? snapshotHash;
 
+  /// The estimate the patient signed at acceptance, the only version that
+  /// prints the signer (see `acceptedEstimateOf`). Null when they declined a
+  /// written estimate, and when none was recorded, as on a plan accepted by
+  /// an older build.
+  final String? acceptedEstimateId;
+
   /// Recorded when the patient declined a written estimate before accepting
   /// (an issued estimate is otherwise required before acceptance).
   final String? estimateDeclinedReason;
@@ -125,6 +132,7 @@ class TreatmentPlan {
     String? acceptedBySignerName,
     String? acceptedSignatureHash,
     String? snapshotHash,
+    String? acceptedEstimateId,
     String? estimateDeclinedReason,
     DateTime? updatedAt,
   }) => TreatmentPlan(
@@ -141,6 +149,7 @@ class TreatmentPlan {
     acceptedBySignerName: acceptedBySignerName ?? this.acceptedBySignerName,
     acceptedSignatureHash: acceptedSignatureHash ?? this.acceptedSignatureHash,
     snapshotHash: snapshotHash ?? this.snapshotHash,
+    acceptedEstimateId: acceptedEstimateId ?? this.acceptedEstimateId,
     estimateDeclinedReason:
         estimateDeclinedReason ?? this.estimateDeclinedReason,
     createdBy: createdBy,
@@ -148,7 +157,8 @@ class TreatmentPlan {
     updatedAt: updatedAt ?? this.updatedAt,
   );
 
-  /// JSON form.
+  /// JSON form. `acceptedEstimateId` is left out when there is none, so a
+  /// plan accepted before it was recorded keeps the JSON it had.
   Map<String, Object?> toJson() => {
     'id': id,
     'clinicId': clinicId,
@@ -163,6 +173,7 @@ class TreatmentPlan {
     'acceptedBySignerName': acceptedBySignerName,
     'acceptedSignatureHash': acceptedSignatureHash,
     'snapshotHash': snapshotHash,
+    if (acceptedEstimateId != null) 'acceptedEstimateId': acceptedEstimateId,
     'estimateDeclinedReason': estimateDeclinedReason,
     'createdBy': createdBy,
     'createdAt': dateToJson(createdAt),
@@ -188,6 +199,7 @@ class TreatmentPlan {
     acceptedBySignerName: json['acceptedBySignerName'] as String?,
     acceptedSignatureHash: json['acceptedSignatureHash'] as String?,
     snapshotHash: json['snapshotHash'] as String?,
+    acceptedEstimateId: json['acceptedEstimateId'] as String?,
     estimateDeclinedReason: json['estimateDeclinedReason'] as String?,
     createdBy: json['createdBy'] as String,
     createdAt: dateFromJson(json['createdAt']),

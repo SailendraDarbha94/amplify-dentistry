@@ -108,4 +108,37 @@ void main() {
     await other.engine().pullSince(null);
     expect((await plans.getEstimate(issued.id))!.toJson(), issued.toJson());
   });
+
+  test('the estimate signed with a plan crosses the wire, and reaches a '
+      'phone that pulled the plan before it had the column', () async {
+    final issued = await issue(s);
+    final plans = s.repos.treatmentPlans;
+    await plans.acceptPlan(ctx, 'plan-1', signerName: 'Asha', at: t1);
+    await s.engine().pushPending();
+    final row = s.fake.row('treatment_plans', 'plan-1')!;
+    expect(row['accepted_estimate_id'], issued.id);
+
+    final other = await SyncTestEnv.open();
+    addTearDown(other.close);
+    other.fake.seed(
+      'treatment_plans',
+      {...row},
+      // Real server times are finer than the milliseconds a phone keeps.
+      updatedAt: '2026-10-20T08:00:00.000456+00:00',
+    );
+    await other.engine().pullSince(null);
+    Future<String?> signedOnOther() async =>
+        (await other.repos.treatmentPlans.getPlan('plan-1'))!
+            .acceptedEstimateId;
+    expect(await signedOnOther(), issued.id);
+
+    // As an older build left the row; the upgrade to v9 clears the
+    // watermark (estimate_plan_snapshot_test.dart).
+    await other.db.customStatement(
+      'UPDATE treatment_plans SET accepted_estimate_id = NULL',
+    );
+    await other.state.setWatermark('treatment_plans', null);
+    await other.engine().pullSince(null);
+    expect(await signedOnOther(), issued.id);
+  });
 }

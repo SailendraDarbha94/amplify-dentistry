@@ -7,13 +7,15 @@ import '../theme/document_widgets.dart';
 
 /// Whether [estimate] is the version the patient accepted with [plan], the
 /// plan as it is now, and so the only one whose signature block names the
-/// signer. The signature is recorded on the plan, not on an estimate, so
-/// this is worked out with `acceptedEstimateOf` from [planEstimates], every
-/// estimate issued for the plan ([estimate] may be among them).
+/// signer. The signature is recorded on the plan with the estimate it was
+/// given on; on a plan signed before that was recorded, it is worked out
+/// from [planEstimates], every estimate issued for the plan ([estimate] may
+/// be among them). See `acceptedEstimateOf`.
 ///
-/// A superseded estimate is told from the accepted one by the version that
-/// replaced it; when [planEstimates] holds no later version of it, it is
-/// not shown as signed. False with no [plan], and for another plan's.
+/// When it is worked out, a superseded estimate is told from the accepted
+/// one by the version that replaced it; when [planEstimates] holds no later
+/// version of it, it is not shown as signed. False with no [plan], and for
+/// another plan's.
 bool estimateSignedByPatient(
   Estimate estimate, {
   TreatmentPlan? plan,
@@ -21,7 +23,8 @@ bool estimateSignedByPatient(
 }) {
   if (plan == null) return false;
   final others = planEstimates.where((e) => e.id != estimate.id).toList();
-  if (estimate.status == EstimateStatus.superseded &&
+  if (plan.acceptedEstimateId == null &&
+      estimate.status == EstimateStatus.superseded &&
       !others.any(
         (e) => e.planId == estimate.planId && e.version > estimate.version,
       )) {

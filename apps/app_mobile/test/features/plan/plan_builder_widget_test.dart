@@ -324,4 +324,74 @@ void main() {
     expect(estimates.last.version, 2);
     expect(estimates.last.justification, 'Crown added after discussion');
   });
+
+  group('while the plan is open, another phone', () {
+    late PlanService service;
+    late TreatmentPlan plan;
+    late Estimate first;
+
+    /// Opens a plan with one line and an issued estimate.
+    Future<void> openPlan(WidgetTester tester) async {
+      service = env.container.read(planServiceProvider);
+      plan = await service.createPlan(patientId: testPatientId, now: testNow);
+      final proc = (await env.repos.chart.getProcedure('proc-rct'))!;
+      await service.save(
+        (await service.load(plan.id))!
+            .addLine(lineFromProcedure(proc, plan: plan)),
+        providerId: testDentistId,
+        now: testNow,
+      );
+      first = await service.issueEstimate(plan.id, now: testNow);
+      await env.pumpApp(tester);
+      await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+      await settle(tester, frames: 12);
+    }
+
+    /// The next version, as if it had arrived by sync.
+    Future<Estimate> secondArrives() => service.issueEstimate(
+      plan.id,
+      justification: 'Longer validity',
+      now: testNow,
+    );
+
+    testWidgets('issued an estimate: the list shows it', (tester) async {
+      await openPlan(tester);
+      final second = await secondArrives();
+      await openMenu(tester, 'plan-menu-estimates');
+      for (final e in [first, second]) {
+        expect(find.byKey(ValueKey('estimate-row-${e.id}')), findsOneWidget);
+      }
+    });
+
+    testWidgets('issued an estimate during the signature: it is not taken '
+        'for the one signed', (tester) async {
+      await openPlan(tester);
+      await openMenu(tester, 'plan-menu-accept');
+      await tester.drag(
+        await inSheet(tester, 'accept-signature'),
+        const Offset(80, 20),
+      );
+      await settle(tester, frames: 2);
+      final second = await secondArrives();
+      await tester.tap(await inSheet(tester, 'accept-confirm'));
+      await settle(tester, frames: 15);
+      expect(
+        find.text(PlanStrings.estimateArrivedWhileSigning),
+        findsOneWidget,
+      );
+      var stored = await env.repos.treatmentPlans.getPlan(plan.id);
+      expect(stored!.isAccepted, isFalse);
+
+      await openMenu(tester, 'plan-menu-accept');
+      await tester.drag(
+        await inSheet(tester, 'accept-signature'),
+        const Offset(80, 20),
+      );
+      await settle(tester, frames: 2);
+      await tester.tap(await inSheet(tester, 'accept-confirm'));
+      await settle(tester, frames: 15);
+      stored = await env.repos.treatmentPlans.getPlan(plan.id);
+      expect(stored!.acceptedEstimateId, second.id);
+    });
+  });
 }

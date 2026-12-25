@@ -280,6 +280,67 @@ begin
 end
 $$;
 
+-- The estimate the patient signed (0018) stays on an accepted plan when an update carries none, and when a
+-- second phone accepts the same lines on it. It goes with the acceptance it was recorded for: a new one that
+-- names no estimate, or one on other lines by an older build that does not send the column, does not inherit it.
+do $$
+declare
+  signed constant uuid := 'aaaaaaaa-0000-0000-0000-0000000000e1';
+  plan uuid;
+  kept uuid;
+begin
+  insert into public.treatment_plans
+    (clinic_id, patient_id, title, status, accepted_at, snapshot_hash, accepted_estimate_id, created_by)
+  values ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-0000000000f1', 'Smoke plan',
+          'accepted', '2026-10-25 09:00:00+00', 'lines-1', signed, 'aaaaaaaa-0000-0000-0000-00000000000a')
+  returning id into plan;
+  update public.treatment_plans set status = 'superseded', accepted_estimate_id = null
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is distinct from signed then
+    raise exception 'an update without an accepted_estimate_id erased the stored one, got %', kept;
+  end if;
+  -- The same through the upsert a phone's push sends.
+  insert into public.treatment_plans
+    (id, clinic_id, patient_id, title, status, accepted_at, snapshot_hash, accepted_estimate_id, created_by)
+  values (plan, 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-0000000000f1', 'Smoke plan',
+          'accepted', '2026-10-25 09:00:00+00', 'lines-1', null, 'aaaaaaaa-0000-0000-0000-00000000000a')
+  on conflict (id) do update set status = excluded.status, accepted_at = excluded.accepted_at,
+    snapshot_hash = excluded.snapshot_hash, accepted_estimate_id = excluded.accepted_estimate_id
+  returning accepted_estimate_id into kept;
+  if kept is distinct from signed then
+    raise exception 'an upsert without an accepted_estimate_id erased the stored one, got %', kept;
+  end if;
+  update public.treatment_plans set accepted_at = '2026-10-25 09:30:00+00', accepted_estimate_id = signed
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is distinct from signed then
+    raise exception 'a second phone accepting on the same estimate erased it, got %', kept;
+  end if;
+  update public.treatment_plans set accepted_at = '2026-10-25 10:00:00+00', snapshot_hash = 'lines-2'
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is not null then
+    raise exception 'another acceptance inherited the estimate of the previous one, got %', kept;
+  end if;
+  update public.treatment_plans set accepted_at = '2026-10-25 11:00:00+00', accepted_estimate_id = signed
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is distinct from signed then
+    raise exception 'an acceptance did not keep the estimate it names, got %', kept;
+  end if;
+  update public.treatment_plans set accepted_at = '2026-10-25 12:00:00+00', accepted_estimate_id = null
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is not null then
+    raise exception 'an acceptance that names no estimate inherited one, got %', kept;
+  end if;
+  update public.treatment_plans set accepted_estimate_id = signed where id = plan;
+  update public.treatment_plans set accepted_at = null
+   where id = plan returning accepted_estimate_id into kept;
+  if kept is not null then
+    raise exception 'a plan no longer accepted kept its estimate, got %', kept;
+  end if;
+  raise exception sqlstate 'SM018';
+exception when sqlstate 'SM018' then null;
+end
+$$;
+
 commit;
 
 -- updated_at touch and audit trail ----------------------------------------------
