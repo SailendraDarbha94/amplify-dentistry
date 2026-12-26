@@ -8,7 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Edit the clinic profile printed on every document.
+/// The clinic profile printed on every document. Only the clinic's owner
+/// edits it; everyone else reads it. The server takes changes to the clinic
+/// from its owner alone, and a change it refuses stays on the phone that made
+/// it and keeps the owner's later ones out, so that phone's UPI QR would ask
+/// patients to pay whatever UPI id it holds.
 class ClinicProfilePage extends ConsumerWidget {
   /// Creates the page.
   const ClinicProfilePage({super.key});
@@ -16,15 +20,55 @@ class ClinicProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clinic = ref.watch(currentClinicProvider);
+    final member = ref.watch(currentMemberProvider).value;
+    if (member == null) {
+      return LoadingScaffold(message: context.strings.loading);
+    }
     return clinic.when(
       loading: () => LoadingScaffold(message: context.strings.loading),
       error: (e, _) => Scaffold(
         appBar: AppBar(),
         body: ErrorView(message: e.toString()),
       ),
-      data: (c) => ClinicProfileForm(clinic: c),
+      data: (c) => member.role == ClinicRole.ownerDentist
+          ? ClinicProfileForm(clinic: c)
+          : _ClinicProfileView(clinic: c),
     );
   }
+}
+
+/// The profile for everyone but the owner: nothing to type in, nothing to
+/// save.
+class _ClinicProfileView extends StatelessWidget {
+  const _ClinicProfileView({required this.clinic});
+
+  final Clinic clinic;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Clinic profile')),
+    body: ListView(
+      padding: AppSpacing.screenPadding,
+      children: [
+        const Text(
+          MobileStrings.clinicOwnerOnly,
+          key: ValueKey('clinic-owner-only'),
+        ),
+        for (final (label, value) in [
+          ('Clinic name', clinic.name),
+          ('Address', [...clinic.addressLines, clinic.city].join('\n')),
+          ('Clinic phone', clinic.phone),
+          ('UPI id', clinic.upiVpa),
+          ('GSTIN', clinic.gstin),
+        ])
+          if (value != null && value.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.lg),
+              child: LabeledValue(label: label, value: value),
+            ),
+      ],
+    ),
+  );
 }
 
 /// Collected text values; optional ones become null when blank.

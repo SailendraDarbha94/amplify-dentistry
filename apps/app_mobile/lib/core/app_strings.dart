@@ -26,6 +26,11 @@ abstract final class MobileStrings {
   /// Onboarding title.
   static const String setUpYourClinic = 'Set up your clinic';
 
+  /// On the clinic settings the server takes from the owner alone, for
+  /// everyone else.
+  static const String clinicOwnerOnly =
+      "Only the clinic's owner can change this.";
+
   /// Under the clinic's UPI id field, at setup and in settings: what the
   /// id is used for.
   static const String upiIdHint =
