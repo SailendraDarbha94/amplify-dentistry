@@ -218,8 +218,12 @@ class _ClinicProfileFormState extends ConsumerState<ClinicProfileForm> {
                   onSaved: (v) => _v.email = v ?? '',
                 ),
                 TextFormField(
+                  key: const ValueKey('clinic-upi'),
                   initialValue: _v.upiVpa,
-                  decoration: const InputDecoration(labelText: 'UPI id'),
+                  decoration: const InputDecoration(
+                    labelText: 'UPI id',
+                    helperText: MobileStrings.upiIdHint,
+                  ),
                   validator: OnboardingValidators.upiVpa,
                   onSaved: (v) => _v.upiVpa = v ?? '',
                 ),

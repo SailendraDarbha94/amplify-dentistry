@@ -43,22 +43,6 @@ void main() {
     });
   });
 
-  test('upiPaymentUri carries VPA, name, amount, currency and note', () {
-    final uri = upiPaymentUri(
-      vpa: 'smile@upi',
-      payeeName: 'Smile Dental',
-      amount: const Money.paise(125050),
-      note: 'DRAFT-INV-202610-0001',
-    );
-    expect(uri.scheme, 'upi');
-    expect(uri.host, 'pay');
-    expect(uri.queryParameters['pa'], 'smile@upi');
-    expect(uri.queryParameters['pn'], 'Smile Dental');
-    expect(uri.queryParameters['am'], '1250.50');
-    expect(uri.queryParameters['cu'], 'INR');
-    expect(uri.queryParameters['tn'], 'DRAFT-INV-202610-0001');
-  });
-
   group('payments against an issued invoice', () {
     late BillingTestEnv env;
     late Invoice invoice;

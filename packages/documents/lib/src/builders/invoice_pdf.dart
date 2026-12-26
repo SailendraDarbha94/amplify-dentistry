@@ -18,7 +18,8 @@ import 'invoice_gst_summary.dart';
 /// that: its lines, totals and payments only. Every document prints the
 /// amount in words, payments received and the balance. Draft-numbered
 /// invoices get a `DRAFT` watermark; an invoice-cum-bill of supply carries
-/// the Rule 46A notice.
+/// the Rule 46A notice. While a balance is due and the clinic has a UPI id,
+/// a QR for that balance is printed beside the signature ([upiBalanceLink]).
 ///
 /// The dentist in the letterhead and signature box is the one frozen on the
 /// invoice at issue (`Invoice.dentistName` and friends), never the member
@@ -49,6 +50,34 @@ class InvoicePdf extends DocumentBuilder {
 
   /// Whether this document shows GST at all (`invoiceShowsGst`).
   bool get showsGst => invoiceShowsGst(invoice);
+
+  /// Received so far, as printed on the `Paid` line: the sum of [payments]
+  /// with refunds taken off, or `invoice.amountPaid` when none were given.
+  Money get paid => payments.isEmpty
+      ? invoice.amountPaid
+      : payments.map((p) => p.isRefund ? -p.amount : p.amount).total;
+
+  /// Still owed, as printed on the `Balance due` line.
+  Money get balanceDue => invoice.grandTotal - paid;
+
+  /// The link printed as a QR so the patient can pay by scanning the paper:
+  /// [upiPayLink] for exactly [balanceDue], to the clinic's UPI id as it is
+  /// today, with the invoice number as the note. Null, and no QR, when the
+  /// clinic has no UPI id, nothing is owed, or the invoice was never issued
+  /// or is voided.
+  String? get upiBalanceLink {
+    final open =
+        invoice.status == InvoiceStatus.issued ||
+        invoice.status == InvoiceStatus.partiallyPaid;
+    if (!open || !hasUpiId(clinic.upiVpa)) return null;
+    if (balanceDue <= const Money.zero()) return null;
+    return upiPayLink(
+      vpa: clinic.upiVpa!,
+      payeeName: clinic.name,
+      amount: balanceDue,
+      note: invoice.number,
+    );
+  }
 
   /// A receipt was issued by a clinic that was not GST registered, so it
   /// never carries a GSTIN, whatever the clinic's registration today.
@@ -120,8 +149,10 @@ class InvoicePdf extends DocumentBuilder {
         ),
       pw.SizedBox(height: 18),
       pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.end,
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
         children: [
+          pw.Expanded(child: _upiBlock() ?? pw.SizedBox()),
+          pw.SizedBox(width: 12),
           DocumentWidgets.signatureBox(
             theme,
             caption: 'For ${clinic.name}',
@@ -136,6 +167,48 @@ class InvoicePdf extends DocumentBuilder {
       ),
     ];
   }
+
+  /// The QR of [upiBalanceLink] with the amount it asks for and the UPI id
+  /// in words (for a patient reading the PDF on the phone that would have
+  /// to scan it); null when there is nothing to pay by UPI.
+  pw.Widget? _upiBlock() {
+    final link = upiBalanceLink;
+    if (link == null) return null;
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
+      children: [
+        pw.BarcodeWidget(
+          data: link,
+          barcode: pw.Barcode.qrCode(
+            errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium,
+          ),
+          width: upiQrSize,
+          height: upiQrSize,
+          drawText: false,
+        ),
+        pw.SizedBox(width: 8),
+        pw.Expanded(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              pw.Text(
+                'Scan to pay ${formatMoney(balanceDue)}',
+                style: theme.boldStyle,
+              ),
+              pw.Text('with any UPI app', style: theme.mutedStyle),
+              pw.SizedBox(height: 3),
+              pw.Text('UPI ID: ${clinic.upiVpa!.trim()}'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Side of the printed UPI QR in points (about 29 mm), large enough for
+  /// a phone camera at arm's length.
+  static const double upiQrSize = 82;
 
   pw.Widget _parties(DateTime asOf) => DocumentWidgets.infoColumns(
     theme,
@@ -273,10 +346,6 @@ class InvoicePdf extends DocumentBuilder {
   /// The totals block, label then value. Without GST ([showsGst] false)
   /// there is no taxable value and no CGST/SGST.
   List<MapEntry<String, String>> get totalsRows {
-    final paid = payments.isEmpty
-        ? invoice.amountPaid
-        : payments.map((p) => p.isRefund ? -p.amount : p.amount).total;
-    final balance = invoice.grandTotal - paid;
     return [
       MapEntry('Subtotal', formatMoney(invoice.subtotal)),
       if (!invoice.discountTotal.isZero)
@@ -289,7 +358,7 @@ class InvoicePdf extends DocumentBuilder {
       ],
       MapEntry('Grand total', formatMoney(invoice.grandTotal)),
       MapEntry('Paid', formatMoney(paid)),
-      MapEntry('Balance due', formatMoney(balance)),
+      MapEntry('Balance due', formatMoney(balanceDue)),
     ];
   }
 

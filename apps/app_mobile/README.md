@@ -194,9 +194,10 @@ test injects a real directory (see `test/features/notes/photo_store_test.dart`,
 
 The phone's own backups copy no clinic data, and no backup or transfer brings the sign-in session to
 another phone. Clinic data leaves the phone only through the app's sync to the clinic's Supabase
-project in Mumbai (ap-south-1), through files the user exports and shares, and through the WhatsApp,
-SMS and UPI links the user opens, which hand the patient's or guardian's number and the message text
-(or the payment details) to that app.
+project in Mumbai (ap-south-1), through files the user exports and shares, and through the WhatsApp
+and SMS links the user opens, which hand the patient's or guardian's number and the message text to
+that app. The UPI QR on the payment sheet and on an invoice opens no app on this phone: whoever scans
+it reads the clinic's UPI id and name, the amount and the invoice number, nothing else.
 
 | Platform | What copies nothing | How |
 |---|---|---|

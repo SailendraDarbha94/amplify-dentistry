@@ -68,7 +68,8 @@ class Clinic {
   /// IANA time zone of the clinic.
   final String timeZone;
 
-  /// UPI VPA used to render a static QR on invoices.
+  /// UPI VPA the patient pays to: the QR shown at payment and printed on
+  /// an invoice with a balance (`upiPayLink`).
   final String? upiVpa;
 
   /// Local path of the clinic logo.
