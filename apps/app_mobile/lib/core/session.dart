@@ -26,6 +26,11 @@ abstract final class AppSettingKeys {
 abstract final class AppStateKeys {
   /// Member id the app acts as on this device.
   static const String activeMemberId = 'app.active_member_id';
+
+  /// This phone's app lock: on or off, fingerprint, timeout and the wrong
+  /// PINs so far (`features/app_lock/app_lock_store.dart`). The PIN's check
+  /// value is not here; it is in the device vault.
+  static const String appLock = 'app.lock';
 }
 
 /// Who the app is acting as on this device. [clinicId] is null until the

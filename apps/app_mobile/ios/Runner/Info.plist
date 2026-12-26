@@ -41,6 +41,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Amplify Dentistry uses the camera when you take a clinical photo or a picture of a licence for the clinic's records.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Amplify Dentistry uses Face ID to unlock the app when you have turned its app lock on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>dantAI uses the microphone while you dictate a visit, to write a draft of the case file for you to review.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

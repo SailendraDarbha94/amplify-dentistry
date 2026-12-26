@@ -1,7 +1,8 @@
 /// The device vault: short secrets that must never leave this phone. It
 /// holds the Supabase session, the PKCE verifier of a sign-in in progress
-/// (`device_session_storage.dart`) and the install nonce
-/// (`install_check.dart`).
+/// (`device_session_storage.dart`), the install nonce
+/// (`install_check.dart`) and the check value of the app lock's PIN, never
+/// the PIN (`features/app_lock/app_lock_store.dart`).
 ///
 /// - iOS: Keychain items with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`,
 ///   never synchronizable (ios/Runner/DeviceVault.swift). iCloud Keychain

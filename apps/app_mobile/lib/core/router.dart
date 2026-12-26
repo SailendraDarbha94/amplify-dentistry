@@ -4,6 +4,7 @@
 /// `lib/features/<feature>/routes.dart`; this file only spreads them.
 library;
 
+import 'package:ampdent_mobile/features/app_lock/routes.dart';
 import 'package:ampdent_mobile/features/appointments/routes.dart';
 import 'package:ampdent_mobile/features/auth/routes.dart';
 import 'package:ampdent_mobile/features/billing/routes.dart';
@@ -123,6 +124,7 @@ GoRouter buildRouter({
             routes: [
               ...moreRoutes,
               ...settingsRoutes,
+              ...appLockRoutes,
               ...dantaiSettingsRoutes,
               ...accountRoutes,
               ...complianceRoutes,
