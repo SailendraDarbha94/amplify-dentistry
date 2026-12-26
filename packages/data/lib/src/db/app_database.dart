@@ -180,6 +180,24 @@ class AppDatabase extends _$AppDatabase {
     return changed;
   }
 
+  /// Adds [column] to [table] unless the file has it already: `ALTER TABLE`
+  /// refuses a second time, and the app would then not open the clinic's
+  /// records at all.
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, Object?> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final found = await customSelect(
+      'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
+      variables: [
+        Variable<String>(table.actualTableName),
+        Variable<String>(column.name),
+      ],
+    ).get();
+    if (found.isEmpty) await m.addColumn(table, column);
+  }
+
   @override
   int get schemaVersion => 9;
 
@@ -189,27 +207,45 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
     },
     onUpgrade: (m, from, to) async {
+      // Every step may meet a file it has already run on. An older build
+      // installed over a newer one opens the file as it is and writes its
+      // own, lower version into it; the next update then starts again from
+      // there. So a step only adds what is missing, and what it rewrites it
+      // may rewrite twice.
       if (from < 2) {
         // v2: the treating dentist is frozen on every issued invoice.
-        await m.addColumn(invoices, invoices.dentistId);
-        await m.addColumn(invoices, invoices.dentistName);
-        await m.addColumn(invoices, invoices.dentistQualifications);
-        await m.addColumn(invoices, invoices.dentistRegistrationNumber);
-        await m.addColumn(invoices, invoices.dentistRegistrationCouncil);
+        await _addColumnIfMissing(m, invoices, invoices.dentistId);
+        await _addColumnIfMissing(m, invoices, invoices.dentistName);
+        await _addColumnIfMissing(m, invoices, invoices.dentistQualifications);
+        await _addColumnIfMissing(
+          m,
+          invoices,
+          invoices.dentistRegistrationNumber,
+        );
+        await _addColumnIfMissing(
+          m,
+          invoices,
+          invoices.dentistRegistrationCouncil,
+        );
       }
       if (from < 3) {
         // v3: BPE furcation (*) is a per-sextant flag beside the numeric code.
-        await m.addColumn(perioExams, perioExams.bpeFurcation);
+        await _addColumnIfMissing(m, perioExams, perioExams.bpeFurcation);
       }
       if (from < 4) {
         // v4: clinic-added drugs, the patient snapshot frozen on a
         // prescription, the plan binding of an estimate and the recorded
         // refusal of a written estimate.
-        await m.addColumn(drugs, drugs.clinicId);
-        await m.addColumn(prescriptions, prescriptions.patientSnapshot);
-        await m.addColumn(estimates, estimates.planVersion);
-        await m.addColumn(estimates, estimates.planSnapshotHash);
-        await m.addColumn(
+        await _addColumnIfMissing(m, drugs, drugs.clinicId);
+        await _addColumnIfMissing(
+          m,
+          prescriptions,
+          prescriptions.patientSnapshot,
+        );
+        await _addColumnIfMissing(m, estimates, estimates.planVersion);
+        await _addColumnIfMissing(m, estimates, estimates.planSnapshotHash);
+        await _addColumnIfMissing(
+          m,
           treatmentPlans,
           treatmentPlans.estimateDeclinedReason,
         );
@@ -225,18 +261,18 @@ class AppDatabase extends _$AppDatabase {
         // (backfilled from the legacy variables stamps); the outbox gains a
         // hold state so a row the server rejects for good is quarantined
         // instead of retried forever.
-        await m.addColumn(messageLogs, messageLogs.provider);
-        await m.addColumn(messageLogs, messageLogs.optInReason);
+        await _addColumnIfMissing(m, messageLogs, messageLogs.provider);
+        await _addColumnIfMissing(m, messageLogs, messageLogs.optInReason);
         await migrateLegacyMessageLogStamps();
-        await m.addColumn(syncOutbox, syncOutbox.status);
-        await m.addColumn(syncOutbox, syncOutbox.serverStatusCode);
-        await m.addColumn(syncOutbox, syncOutbox.blockedBy);
+        await _addColumnIfMissing(m, syncOutbox, syncOutbox.status);
+        await _addColumnIfMissing(m, syncOutbox, syncOutbox.serverStatusCode);
+        await _addColumnIfMissing(m, syncOutbox, syncOutbox.blockedBy);
       }
       if (from < 7) {
         // v7: an estimate stores the plan it was issued from (title,
         // phases, lines, alternatives), so it reprints with the layout the
         // patient was given. Estimates issued before this have none.
-        await m.addColumn(estimates, estimates.planSnapshot);
+        await _addColumnIfMissing(m, estimates, estimates.planSnapshot);
       }
       if (from < 8) {
         // v8: no new column. A build before v7 may have pulled estimates
@@ -252,7 +288,11 @@ class AppDatabase extends _$AppDatabase {
         // v9: an accepted plan records the estimate the patient signed.
         // Plans are fetched again, as estimates are in v8: an older build
         // may have pulled some that carry it.
-        await m.addColumn(treatmentPlans, treatmentPlans.acceptedEstimateId);
+        await _addColumnIfMissing(
+          m,
+          treatmentPlans,
+          treatmentPlans.acceptedEstimateId,
+        );
         await customStatement(
           'UPDATE sync_state SET value = NULL '
           "WHERE state_key = 'watermark.treatment_plans'",
