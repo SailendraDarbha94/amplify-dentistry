@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/clinic_files/file_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -67,8 +68,8 @@ List<BeforeAfterPair> pairPhotos(Iterable<ImageRecord> images) {
   return pairs;
 }
 
-/// Thumbnail of a stored image; falls back to a placeholder while resolving
-/// or when the file is missing.
+/// Thumbnail of a stored image; a placeholder while resolving, and a cloud
+/// icon when the file is not on this phone (opening it fetches it).
 class PhotoThumb extends ConsumerWidget {
   /// Creates the thumbnail.
   const PhotoThumb({super.key, required this.image, this.onTap});
@@ -81,7 +82,7 @@ class PhotoThumb extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final path = ref.watch(imageFilePathProvider(image.filePath)).value;
+    final file = ref.watch(imageFileProvider(image.filePath)).value;
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: scheme.surfaceContainerHigh,
@@ -93,9 +94,16 @@ class PhotoThumb extends ConsumerWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (path != null)
+            if (file != null && !file.here)
+              Icon(
+                Icons.cloud_download_outlined,
+                size: 40,
+                color: scheme.onSurfaceVariant,
+                semanticLabel: FileStrings.notHere,
+              )
+            else if (file != null)
               Image.file(
-                File(path),
+                File(file.path),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Icon(
                   image.kind.isRadiograph

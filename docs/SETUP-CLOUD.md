@@ -85,7 +85,7 @@ fallbacks below apply).
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
 supabase link --project-ref <project-ref>       # CLI 2.116 links and pushes through your login; older ones ask for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0019_app_error_reports.sql
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0022_clinic_media_write_once.sql
 supabase db push
 ```
 
@@ -260,6 +260,7 @@ cd apps/app_mobile
 cp env.example.json env.json            # env.json is gitignored
 # fill in SUPABASE_URL and SUPABASE_ANON_KEY from Settings > API
 # and how a clinic reaches you on the contact page: SUPPORT_WHATSAPP, SUPPORT_EMAIL, SUPPORT_PHONE (each optional)
+# PHOTO_BACKUP=false keeps clinical photos off the server (section 13); leave it out to copy them
 flutter run -d "iPhone 17" --dart-define-from-file=env.json
 dart run tool/next_build.dart           # a new build number before every build that goes on a clinic's phone
 flutter build apk --release --dart-define-from-file=env.json
@@ -360,8 +361,9 @@ A replacement phone gets the clinic by signing in and adopting it: phone backups
 transfer copy no clinic data and no sign-in session (apps/app_mobile/README.md, "Phone backups"), and an
 iPhone restored from a backup made after the backup rules shipped opens signed out. (A backup made before
 still holds the old phone's database; the README says how to handle one.) What never synced stays on the
-old phone: clinical photos, consent signature images, licence scans, its audit log and any change still
-waiting to push. Before retiring a working phone, let it sync until nothing is waiting or needs attention.
+old phone: its audit log, any change still waiting to push and any photo, signature image or licence scan
+not copied yet. Before retiring a working phone, let it sync until nothing is waiting or needs attention and
+Settings > Account & sync shows *Photos and signatures: All copied from this phone*.
 A replacement for the clinic's first phone numbers new patients `P-<code>-...` (section 11): only the
 phone that created the clinic numbers `P-00001`.
 
@@ -468,7 +470,8 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - Who a phone acts as (Settings > Members > a member's menu > *Act as this member*) is kept on that
   phone: switching on one phone never changes another phone's member.
 - Each phone pulls only its clinic (RLS and the `clinic_id` filter agree) and pages by
-  `(updated_at, id)`; images sync as metadata only.
+  `(updated_at, id)`. Image, consent and licence rows sync like the rest; the files behind them are copied
+  separately after each sync, signatures first, and another phone downloads one when it is opened.
 
 ## 12. Checklist
 
@@ -495,11 +498,15 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - WhatsApp templates are English only; inbound replies other than a confirmation are logged and dropped;
   Meta's per-message cost is kept raw in `provider_payload`, not totalled.
 - Phone OTP needs an SMS provider on the project (step 7.2); WhatsApp OTP for staff login is a later step.
-- Image bytes are not synced (metadata only); Supabase Storage upload is a later step.
+- Photos, signature images and licence scans are copied to the `clinic-media` bucket while the app is open and
+  online, at full size (about 1 MB a photo). Supabase's own database backups do not include that bucket, so a
+  file deleted there by hand survives only on the phones that hold it. The Free plan stores 1 GB, keeps no
+  database backup and pauses a project after a week without use, and a project that stays over its plan stops
+  answering, record sync included: put a real clinic on a paid plan. `PHOTO_BACKUP=false` in `env.json` keeps
+  photos on the phone that took them (the account page then counts them); signatures and scans are still copied.
 - Phone backups copy no clinic data, on purpose (apps/app_mobile/README.md, "Phone backups"), and the
   app has no backup or restore of its own yet. An offline-only clinic's phone therefore holds its only
-  copy, and a phone change keeps only what syncs: the records, not the photos, signature images, licence
-  scans or the old phone's audit log.
+  copy, and a phone change keeps what synced, not the old phone's audit log.
 - The Supabase session lives in the device vault: an iOS Keychain item for this device only
   (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable) or an Android file in the
   no-backup folder sealed by a Keystore key (apps/app_mobile/README.md, "Where data lives"). The first

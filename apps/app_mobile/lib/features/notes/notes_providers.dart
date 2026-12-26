@@ -1,5 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_store.dart';
+import 'package:ampdent_mobile/core/clinic_files/clinic_file_backup.dart';
+import 'package:ampdent_mobile/core/clinic_files/clinic_files_providers.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -96,9 +98,35 @@ final Provider<PhotoSource> photoSourceProvider = Provider<PhotoSource>(
   (ref) => const ImagePickerPhotoSource(),
 );
 
-/// Resolved file path of an image record (store-relative paths become
-/// absolute).
-final imageFilePathProvider = FutureProvider.family<String, String>(
-  (ref, filePath) async =>
-      (await ref.watch(photoStoreProvider).resolve(filePath)).path,
-);
+/// Where an image record's file is, and whether it is on this phone.
+typedef ImageFileRef = ({String path, bool here});
+
+/// The file of an image record (store-relative paths become absolute). One
+/// another phone took is not [ImageFileRef.here] until it is opened
+/// ([openImageProvider]): a gallery never downloads by itself, since every
+/// photo is about a megabyte.
+final imageFileProvider = FutureProvider.family<ImageFileRef, String>((
+  ref,
+  filePath,
+) async {
+  final file = await ref.watch(photoStoreProvider).resolve(filePath);
+  return (path: file.path, here: file.existsSync());
+});
+
+/// An image to open: its stored path and the hash its bytes must have.
+typedef ImageToOpen = ({String filePath, String? sha256});
+
+/// Brings an image to this phone if it is not here and says where it is.
+/// Asked again each time the photo is opened.
+final openImageProvider = FutureProvider.autoDispose
+    .family<FileFetchOutcome, ImageToOpen>((ref, image) async {
+      final before = await ref.watch(imageFileProvider(image.filePath).future);
+      if (before.here) return FileFetchOutcome.here;
+      final outcome = await ref
+          .watch(clinicFileFetcherProvider)
+          .ensureHere(image.filePath, sha256: image.sha256);
+      if (outcome == FileFetchOutcome.here) {
+        ref.invalidate(imageFileProvider(image.filePath));
+      }
+      return outcome;
+    });

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/clinic_files/clinic_file_backup.dart';
+import 'package:ampdent_mobile/core/clinic_files/file_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -91,7 +93,6 @@ class PhotoDetailSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final notation = ref.watch(notationProvider);
-    final path = ref.watch(imageFilePathProvider(image.filePath)).value;
     final hasConsent =
         ref.watch(photoUseDataConsentProvider(patientId)).value != null;
     return SizedBox(
@@ -103,19 +104,7 @@ class PhotoDetailSheet extends ConsumerWidget {
             child: Container(
               color: Colors.black,
               alignment: Alignment.center,
-              child: path == null
-                  ? const CircularProgressIndicator()
-                  : InteractiveViewer(
-                      child: Image.file(
-                        File(path),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.white,
-                          size: 64,
-                        ),
-                      ),
-                    ),
+              child: _FullImage(image: image),
             ),
           ),
           Padding(
@@ -165,6 +154,69 @@ class PhotoDetailSheet extends ConsumerWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The image itself: from this phone, or fetched from the clinic's file
+/// storage when another phone took it, or a line saying why it cannot be
+/// shown.
+class _FullImage extends ConsumerWidget {
+  const _FullImage({required this.image});
+
+  final ImageRecord image;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toOpen = (filePath: image.filePath, sha256: image.sha256);
+    final outcome = ref.watch(openImageProvider(toOpen));
+    final file = ref.watch(imageFileProvider(image.filePath)).value;
+    if (file != null && file.here) {
+      return InteractiveViewer(
+        child: Image.file(
+          File(file.path),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white,
+            size: 64,
+          ),
+        ),
+      );
+    }
+    if (outcome.isLoading) {
+      return const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(height: AppSpacing.md),
+          Text(FileStrings.fetching, style: TextStyle(color: Colors.white)),
+        ],
+      );
+    }
+    final result = outcome.value ?? FileFetchOutcome.unreachable;
+    return Padding(
+      padding: AppSpacing.screenPadding,
+      child: Column(
+        key: const ValueKey('photo-not-here'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_outlined, color: Colors.white, size: 64),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            FileStrings.whyNotHere(result),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white),
+          ),
+          if (result == FileFetchOutcome.unreachable)
+            TextButton(
+              key: const ValueKey('photo-fetch-again'),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: () => ref.invalidate(openImageProvider(toOpen)),
+              child: const Text(FileStrings.tryAgain),
+            ),
         ],
       ),
     );
