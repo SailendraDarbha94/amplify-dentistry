@@ -156,22 +156,24 @@ class IncompleteTreatmentTile extends ConsumerWidget {
                 Expanded(
                   child: FilledButton.tonalIcon(
                     key: ValueKey('incomplete-whatsapp-${p.id}'),
+                    style: recallButtonStyle,
                     onPressed: patient == null || clinic == null
                         ? null
                         : () => _nudge(context, ref, patient, clinic),
                     icon: const Icon(Icons.chat_outlined),
-                    label: const Text('WhatsApp'),
+                    label: const OneLine('WhatsApp'),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: OutlinedButton.icon(
                     key: ValueKey('incomplete-book-${p.id}'),
+                    style: recallButtonStyle,
                     onPressed: () => context.push(
                       '/schedule/new?patientId=${item.patientId}',
                     ),
                     icon: const Icon(Icons.event_available_outlined),
-                    label: const Text('Book'),
+                    label: const OneLine('Book'),
                   ),
                 ),
               ],

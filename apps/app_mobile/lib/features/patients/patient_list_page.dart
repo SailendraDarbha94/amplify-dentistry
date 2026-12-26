@@ -125,10 +125,15 @@ class _PatientList extends ConsumerWidget {
             child: Text(p.firstName.isEmpty ? '?' : p.firstName[0]),
           ),
           title: Text(p.displayName),
+          // Wraps after a dot when the line is short (a "Minor" badge, a
+          // number with a device code): one line cut the phone number off.
           subtitle: Text(
-            '${p.patientNumber}  ·  ${AppFormat.ageSex(p, now)}  ·  '
-            '${AppFormat.phone(p.phone)}',
-            maxLines: 1,
+            AppFormat.facts([
+              p.patientNumber,
+              AppFormat.ageSex(p, now),
+              AppFormat.phone(p.phone),
+            ], wide: true),
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           trailing: minor

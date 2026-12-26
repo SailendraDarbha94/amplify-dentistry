@@ -120,6 +120,7 @@ void main() {
       await env.pumpApp(tester);
       await env.go(tester, '/schedule/appt-msg');
       await settle(tester, frames: 8);
+      await showKey(tester, 'appt-send-reminder');
 
       final reminder = find.byKey(const ValueKey('appt-send-reminder'));
       expect(reminder, findsOneWidget);
@@ -217,6 +218,7 @@ void main() {
       await env.pumpApp(tester);
       await env.go(tester, '/schedule/appt-kid');
       await settle(tester, frames: 8);
+      await showKey(tester, 'appt-send-reminder');
       expect(
         find.textContaining('Minor: messages go to the guardian'),
         findsOneWidget,
