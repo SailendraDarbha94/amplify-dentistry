@@ -234,12 +234,25 @@ class ClinicExportBundle {
   };
 }
 
+/// How much [ExportRepository.writeClinic] wrote.
+typedef ClinicExportCounts = ({int patients, int auditEvents});
+
 /// Record export (DPDP access requests, patient transfer, backup). Every
 /// export is itself audited.
 abstract class ExportRepository {
   /// All records for one patient.
   Future<PatientExportBundle> exportPatient(ActorContext ctx, String patientId);
 
-  /// Everything for the actor's clinic.
+  /// Everything for the actor's clinic, held in memory: for a small clinic
+  /// or a test. The app writes its file with [writeClinic].
   Future<ClinicExportBundle> exportClinic(ActorContext ctx);
+
+  /// Everything for the actor's clinic as one JSON document, the content of
+  /// `exportClinic(ctx).toJson()`, handed to [write] in pieces as it is read.
+  /// [write] is awaited, so only one piece is in memory at a time: a clinic
+  /// with years of records does not fit in a phone's memory whole.
+  Future<ClinicExportCounts> writeClinic(
+    ActorContext ctx,
+    Future<void> Function(String text) write,
+  );
 }

@@ -232,6 +232,79 @@ void main() {
     });
   });
 
+  group('clinic export written in pieces', () {
+    /// Drops what differs between two exports of the same clinic: the time
+    /// and the audit events the exports themselves add.
+    Object? comparable(Object? json) => switch (json) {
+      final Map<String, Object?> m => {
+        for (final MapEntry(:key, :value) in m.entries)
+          if (key == 'auditEvents')
+            key: [
+              for (final e in value! as List)
+                if ((e as Map)['action'] != 'export') e,
+            ]
+          else if (key != 'exportedAt')
+            key: comparable(value),
+      },
+      final List<Object?> l => l.map(comparable).toList(),
+      _ => json,
+    };
+
+    test('holds what the bundle in memory holds, page after page', () async {
+      final r = env.repos;
+      // More patients than one page; the first has records of its own.
+      for (var i = 0; i < DriftExportRepository.patientsAtATime + 5; i++) {
+        await r.patients.upsert(
+          ctx,
+          patient(id: 'p-$i', number: 'P-1${'$i'.padLeft(4, '0')}'),
+        );
+      }
+      await r.appointments.upsert(ctx, appointment());
+      await r.chart.createProcedure(ctx, procedure());
+      await r.treatmentPlans.savePlan(ctx, plan(), [
+        planLine(),
+        planLine(id: 'line-2'),
+      ]);
+      await r.treatmentPlans.savePlan(ctx, plan(), [planLine()]);
+      await r.perio.saveExam(ctx, perioExam());
+      await r.billing.saveDraft(ctx, draftInvoice());
+      await r.compliance.recordCycle(ctx, cycle());
+      final events = await r.audit.count(clinicId);
+
+      final pieces = <String>[];
+      final counts = await r.export.writeClinic(ctx, (text) async {
+        pieces.add(text);
+      });
+      final written = jsonDecode(pieces.join()) as Map<String, Object?>;
+      final whole = jsonDecode(
+        jsonEncode((await r.export.exportClinic(ctx)).toJson()),
+      );
+      expect(comparable(written), comparable(whole));
+      expect(written.keys, (whole as Map).keys);
+
+      final patients = DriftExportRepository.patientsAtATime + 6;
+      expect(counts.patients, patients);
+      expect(counts.auditEvents, events + patients);
+      expect(written['auditEvents'], hasLength(events + patients));
+      final log = await r.audit.forEntity(clinicId, 'Clinic', clinicId);
+      expect(log.last.action, AuditAction.export);
+    });
+
+    test('a write that fails leaves no export in the audit log', () async {
+      final before = await env.repos.audit.count(clinicId);
+      await expectLater(
+        env.repos.export.writeClinic(
+          ctx,
+          (text) async => text.contains('"patients"')
+              ? throw const FileSystemException('disk full')
+              : null,
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await env.repos.audit.count(clinicId), before);
+    });
+  });
+
   group('API review: no hard deletes', () {
     test('repository and db sources never call drift delete APIs', () {
       final dirs = [
