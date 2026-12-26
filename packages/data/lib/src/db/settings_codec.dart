@@ -21,12 +21,19 @@ abstract final class SettingKeys {
   /// keyed per device as `counter.draftInvoice.<code>`.
   static const String draftInvoiceCounter = 'counter.draftInvoice';
 
-  /// Counter behind local `DRAFT-EST-yyyyMM-<code>-0001` estimate numbers;
-  /// keyed per device as `counter.draftEstimate.<code>`.
+  /// Counter behind the local `DRAFT-EST-yyyyMM-<code>-0001` number of an
+  /// estimate still in draft; keyed per device as
+  /// `counter.draftEstimate.<code>`.
   static const String draftEstimateCounter = 'counter.draftEstimate';
 
+  /// Counter behind `EST-00001` estimate numbers on the primary device,
+  /// minted when an estimate is issued. Other devices mint
+  /// `EST-<code>-00001` from `counter.estimateNumber.<code>`.
+  static const String estimateNumberCounter = 'counter.estimateNumber';
+
   /// Device id (JSON string) of the clinic's primary device: the only one
-  /// that mints plain `P-00001` patient and `SC-00001` cycle numbers.
+  /// that mints plain `P-00001` patient, `SC-00001` cycle and `EST-00001`
+  /// estimate numbers.
   /// Written by `createClinic` with the creating device (audited, so it
   /// reaches every phone); when unset, the creating device acts as primary
   /// and records the role after a pull if the server holds none.

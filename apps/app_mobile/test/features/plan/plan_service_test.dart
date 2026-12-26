@@ -73,7 +73,7 @@ void main() {
     final editor = await planWithRct();
     final v1 = await service.issueEstimate(editor.plan.id, now: now);
     expect(v1.version, 1);
-    expect(v1.number, startsWith('DRAFT-'));
+    expect(v1.number, 'EST-00001');
     expect(v1.grandTotal, const Money.rupees(5000));
 
     expect(await service.nextEstimateVersion(editor.plan.id), 2);

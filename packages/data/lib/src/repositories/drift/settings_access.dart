@@ -7,10 +7,11 @@
 /// a four-character device code (`DRAFT-INV-202610-A3F9-0001`), and plain
 /// `P-00001` patient numbers are minted only on the clinic's primary device
 /// ([SettingKeys.primaryDeviceId]); every other device mints
-/// `P-<code>-00001`. Only the device that created the clinic can take the
-/// primary role on its own, and every counter starts above the highest
-/// number already in the local tables (number_floor.dart). See
-/// packages/data/README.md, "Numbering".
+/// `P-<code>-00001`. Sterilisation loads (`SC-`) and issued estimates
+/// (`EST-`) are numbered the same way. Only the device that created the
+/// clinic can take the primary role on its own, and every counter starts
+/// above the highest number already in the local tables
+/// (number_floor.dart). See packages/data/README.md, "Numbering".
 library;
 
 import 'package:ampdent_core/ampdent_core.dart';
@@ -270,28 +271,57 @@ mixin SettingsAccess on DatabaseAccessor<AppDatabase>, AuditedWriter {
   /// clinic's register. A load number must be unique and a logged cycle is
   /// never changed, so two phones logging loads offline must not be able to
   /// mint the same one.
-  Future<String> mintCycleNumber(ActorContext ctx) =>
-      writeTransaction(() async {
-        final primary = await isPrimaryDevice(ctx);
-        final code = deviceCode(ctx.deviceId);
-        final head = primary ? 'SC-' : 'SC-$code-';
-        final floor = await highestNumber(
-          attachedDatabase,
-          table: 'sterilisation_cycles',
-          column: 'cycle_number',
-          clinicId: ctx.clinicId,
-          headGlob: globLiteral(head),
-          headLength: head.length,
-        );
-        final n = await nextCounter(
-          ctx,
-          primary
-              ? SettingKeys.sterilisationCycleCounter
-              : '${SettingKeys.sterilisationCycleCounter}.$code',
-          floor: floor,
-        );
-        return '$head${n.toString().padLeft(5, '0')}';
-      });
+  Future<String> mintCycleNumber(ActorContext ctx) => _mintDocumentNumber(
+    ctx,
+    prefix: 'SC',
+    counterKey: SettingKeys.sterilisationCycleCounter,
+    table: 'sterilisation_cycles',
+    column: 'cycle_number',
+  );
+
+  /// Mints the number an estimate is issued with, like a patient number:
+  /// `EST-00001` on the primary device, `EST-<code>-00001` on any other,
+  /// each above the highest number of its form already in the clinic's
+  /// estimates. It is minted on the phone, with or without a network, and
+  /// is final: the patient is handed the estimate under this number and the
+  /// server keeps it as sent, so it prints the same every time.
+  Future<String> mintEstimateNumber(ActorContext ctx) => _mintDocumentNumber(
+    ctx,
+    prefix: 'EST',
+    counterKey: SettingKeys.estimateNumberCounter,
+    table: 'estimates',
+    column: 'number',
+  );
+
+  /// `<prefix>-00001` on the primary device from [counterKey],
+  /// `<prefix>-<code>-00001` on any other from `<counterKey>.<code>`, above
+  /// the highest number of that form already in [column] of the clinic's
+  /// rows in [table].
+  Future<String> _mintDocumentNumber(
+    ActorContext ctx, {
+    required String prefix,
+    required String counterKey,
+    required String table,
+    required String column,
+  }) => writeTransaction(() async {
+    final primary = await isPrimaryDevice(ctx);
+    final code = deviceCode(ctx.deviceId);
+    final head = primary ? '$prefix-' : '$prefix-$code-';
+    final floor = await highestNumber(
+      attachedDatabase,
+      table: table,
+      column: column,
+      clinicId: ctx.clinicId,
+      headGlob: globLiteral(head),
+      headLength: head.length,
+    );
+    final n = await nextCounter(
+      ctx,
+      primary ? counterKey : '$counterKey.$code',
+      floor: floor,
+    );
+    return '$head${n.toString().padLeft(5, '0')}';
+  });
 
   /// Loads the clinic's GST rate history as every reader takes it
   /// ([gstRateTableFromSetting]): India defaults for a class without rows.

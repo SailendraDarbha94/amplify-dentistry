@@ -36,6 +36,33 @@ mixin DriftEstimateMethods
   Future<Estimate?> getEstimate(String id) =>
       (select(_estimates)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  /// The number [estimate] is stored with, [before] being the stored row
+  /// when there is one.
+  ///
+  /// * A draft keeps the number given, or gets a `DRAFT-EST-` one.
+  /// * An estimate issued now (a new row that is not a draft, or a draft
+  ///   leaving that status) gets the number the patient will see
+  ///   ([mintEstimateNumber]) in place of an empty or `DRAFT-` one.
+  /// * An estimate issued earlier keeps its number, also a `DRAFT-EST-` one
+  ///   an older build issued it under: it is the document the patient was
+  ///   given, and a stored estimate is never rewritten.
+  Future<String> _numberFor(
+    ActorContext ctx,
+    Estimate estimate,
+    Estimate? before,
+  ) async {
+    final number = estimate.number;
+    if (estimate.status == EstimateStatus.draft) {
+      return number.isEmpty ? await mintLocalDraftNumber(ctx, 'EST') : number;
+    }
+    if (before != null && before.status != EstimateStatus.draft) {
+      return number.isEmpty ? before.number : number;
+    }
+    return number.isEmpty || isDraftNumber(number)
+        ? await mintEstimateNumber(ctx)
+        : number;
+  }
+
   Future<Estimate> _writeEstimate(
     ActorContext ctx,
     Estimate? before,
@@ -65,9 +92,9 @@ mixin DriftEstimateMethods
     }
     return writeTransaction(() async {
       final before = await getEstimate(estimate.id);
-      var number = estimate.number;
-      if (number.isEmpty) number = await mintLocalDraftNumber(ctx, 'EST');
-      final after = estimate.copyWith(number: number);
+      final after = estimate.copyWith(
+        number: await _numberFor(ctx, estimate, before),
+      );
       if (after.planId != null) {
         final previous = await estimatesForPlan(after.planId!);
         for (final p in previous) {
@@ -196,10 +223,12 @@ mixin DriftEstimateMethods
     final before = await getEstimate(id);
     if (before == null) throw StateError('Estimate $id not found');
     checkTenant(ctx, before.clinicId, 'estimate.clinicId');
+    final after = before.copyWith(status: status);
     return _writeEstimate(
       ctx,
       before,
-      before.copyWith(status: status),
+      // A draft that is issued here gets its number now.
+      after.copyWith(number: await _numberFor(ctx, after, before)),
       action: AuditAction.statusChange,
     );
   });
