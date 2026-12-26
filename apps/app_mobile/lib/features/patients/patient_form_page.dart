@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'patient_form_model.dart';
 import 'patient_form_sections.dart';
 import 'patient_providers.dart';
+import 'same_phone_sheet.dart';
 
 /// Add or edit a patient. With a [patientId] the existing row and latest
 /// consents are loaded first.
@@ -77,7 +78,8 @@ class PatientForm extends ConsumerStatefulWidget {
 
   /// Whether saving a new patient hands them back to whoever opened the
   /// form (the route pops with the [Patient]) instead of opening their
-  /// page.
+  /// page. The same goes for an existing file picked because its phone
+  /// number is the one typed ([askAboutSamePhone]).
   final bool returnSaved;
 
   @override
@@ -161,6 +163,18 @@ class _PatientFormState extends ConsumerState<PatientForm> {
     if (!form.validate()) return;
     setState(() => _busy = true);
     try {
+      if (widget.existing == null) {
+        final answer = await askAboutSamePhone(
+          context,
+          ref,
+          phone: _c.phone.text,
+        );
+        if (answer == null || !mounted) return;
+        if (answer.existing case final file?) {
+          _openInstead(file);
+          return;
+        }
+      }
       final saver = PatientSaver(
         patients: ref.read(patientRepositoryProvider),
         consents: ref.read(consentRepositoryProvider),
@@ -198,6 +212,16 @@ class _PatientFormState extends ConsumerState<PatientForm> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Leaves the form for the patient's existing [file]; nothing typed here is
+  /// saved.
+  void _openInstead(Patient file) {
+    if (widget.returnSaved) {
+      context.pop(file);
+    } else {
+      context.pushReplacement('/patients/${file.id}');
     }
   }
 
