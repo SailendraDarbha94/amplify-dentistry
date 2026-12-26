@@ -27,6 +27,7 @@ const List<String> contractPaths = [
   '/patients/$testPatientId/billing/invoice/inv-1',
   '/schedule',
   '/schedule/new?patientId=$testPatientId&at=2026-10-25T10:00',
+  '/schedule/reminders',
   '/schedule/appt-1',
   '/dantai',
   '/recall',

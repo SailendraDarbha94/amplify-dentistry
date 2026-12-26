@@ -10,7 +10,10 @@ enum AppointmentMessageKind {
   confirmation('APPT_CONFIRM'),
 
   /// `APPT_REMINDER_24H`, sent the day before.
-  reminder24h('APPT_REMINDER_24H');
+  reminder24h('APPT_REMINDER_24H'),
+
+  /// `APPT_REMINDER_MORNING`, sent on the day itself.
+  reminderMorning('APPT_REMINDER_MORNING');
 
   const AppointmentMessageKind(this.templateCode);
 
@@ -244,6 +247,10 @@ class AppointmentMessenger {
     final updated = switch (kind) {
       AppointmentMessageKind.reminder24h => latest.copyWith(
         reminder24hSentAt: nowUtc,
+        updatedAt: nowUtc,
+      ),
+      AppointmentMessageKind.reminderMorning => latest.copyWith(
+        reminderMorningSentAt: nowUtc,
         updatedAt: nowUtc,
       ),
       // No dedicated column for the booking confirmation; the message log

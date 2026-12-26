@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import 'appointment_messaging.dart';
 import 'appointment_providers.dart';
+import 'appointment_sender.dart';
 import 'appointment_status.dart';
 import 'move_slot_sheet.dart';
 
@@ -46,39 +47,12 @@ class _AppointmentActionsCardState
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      // Read through the repositories rather than stream providers: nothing
-      // on this page is guaranteed to keep the clinic stream alive.
-      final ctx = ref.read(actorContextProvider);
-      final clinics = ref.read(clinicRepositoryProvider);
-      final clinic = await clinics.getClinic(ctx.clinicId);
-      final provider = await clinics.getMember(widget.appointment.providerId);
-      if (clinic == null || provider == null) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Dentist not found for this slot')),
-        );
-        return;
-      }
-      final consents = await ref
-          .read(consentRepositoryProvider)
-          .dataConsentsForPatient(patient.id);
-      final outcome = await ref
-          .read(appointmentMessengerProvider)
-          .send(
-            kind: kind,
-            appointment: widget.appointment,
-            patient: patient,
-            consents: consents,
-            clinic: clinic,
-            provider: provider,
-          );
-      final text = !outcome.decision.allowed
-          ? sendDenialMessage(outcome.decision.reason)
-          : outcome.queued
-          ? 'Queued for ${AppFormat.phone(outcome.log!.toPhone)}; the '
-                'server sends it'
-          : outcome.sent
-          ? 'WhatsApp opened for ${AppFormat.phone(outcome.log!.toPhone)}'
-          : 'Could not open WhatsApp; logged as not sent';
+      final text = await sendAppointmentMessage(
+        ref,
+        kind: kind,
+        appointment: widget.appointment,
+        patient: patient,
+      );
       messenger.showSnackBar(SnackBar(content: Text(text)));
     } finally {
       if (mounted) setState(() => _busy = false);
