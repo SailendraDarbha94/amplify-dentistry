@@ -373,17 +373,22 @@ void main() {
       );
     });
 
-    test('schema v8 keeps sync_state, the v6 columns and the plan frozen '
-        'on an estimate', () async {
+    test('schema v9 keeps sync_state, the v6 columns, the plan frozen on an '
+        'estimate and the estimate signed with a plan', () async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
       final db = AppDatabase.inMemory(seedOnOpen: false);
       addTearDown(db.close);
-      expect(db.schemaVersion, 8);
+      expect(db.schemaVersion, 9);
       final estimateCols =
           (await db.customSelect('PRAGMA table_info(estimates)').get())
               .map((r) => r.read<String>('name'))
               .toSet();
       expect(estimateCols, contains('plan_snapshot'));
+      final planCols =
+          (await db.customSelect('PRAGMA table_info(treatment_plans)').get())
+              .map((r) => r.read<String>('name'))
+              .toSet();
+      expect(planCols, contains('accepted_estimate_id'));
       final outboxCols =
           (await db.customSelect('PRAGMA table_info(sync_outbox)').get())
               .map((r) => r.read<String>('name'))

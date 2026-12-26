@@ -14,16 +14,6 @@ export 'plan_strings.dart';
 /// Default title of a new plan.
 const String defaultPlanTitle = 'Treatment plan';
 
-/// The latest estimate issued for a plan (highest version), or null.
-Estimate? latestEstimate(Iterable<Estimate> estimates) {
-  Estimate? latest;
-  for (final e in estimates) {
-    if (e.status == EstimateStatus.draft) continue;
-    if (latest == null || e.version > latest.version) latest = e;
-  }
-  return latest;
-}
-
 /// Whether [estimate] still describes [plan] with [lines]: compares the
 /// plan snapshot hash frozen on the estimate with the current one. Null when
 /// the estimate carries no hash (issued before hashes were recorded).

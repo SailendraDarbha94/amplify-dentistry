@@ -85,7 +85,7 @@ fallbacks below apply).
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
 supabase link --project-ref <project-ref>       # CLI 2.116 links and pushes through your login; older ones ask for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0017_keep_estimate_plan_snapshot.sql
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0018_accepted_estimate.sql
 supabase db push
 ```
 

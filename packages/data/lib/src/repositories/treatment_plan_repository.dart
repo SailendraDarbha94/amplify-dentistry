@@ -40,7 +40,9 @@ abstract class TreatmentPlanRepository {
   );
 
   /// Records acceptance: computes and stores the snapshot hash over the live
-  /// lines, stamps the signer and moves the plan to `accepted`.
+  /// lines, stamps the signer and moves the plan to `accepted`. Records the
+  /// plan's latest estimate as the one signed, unless the patient declined a
+  /// written one ([estimateDeclinedReason]).
   Future<TreatmentPlan> acceptPlan(
     ActorContext ctx,
     String planId, {

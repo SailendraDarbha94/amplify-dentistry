@@ -181,7 +181,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -246,6 +246,16 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'UPDATE sync_state SET value = NULL '
           "WHERE state_key = 'watermark.estimates'",
+        );
+      }
+      if (from < 9) {
+        // v9: an accepted plan records the estimate the patient signed.
+        // Plans are fetched again, as estimates are in v8: an older build
+        // may have pulled some that carry it.
+        await m.addColumn(treatmentPlans, treatmentPlans.acceptedEstimateId);
+        await customStatement(
+          'UPDATE sync_state SET value = NULL '
+          "WHERE state_key = 'watermark.treatment_plans'",
         );
       }
     },

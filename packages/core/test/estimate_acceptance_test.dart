@@ -12,6 +12,7 @@ TreatmentPlan _plan({
   DateTime? acceptedAt,
   String? snapshotHash = 'hash-b',
   String? declined,
+  String? signedId,
 }) => TreatmentPlan(
   id: id,
   clinicId: 'clinic-1',
@@ -24,6 +25,7 @@ TreatmentPlan _plan({
   acceptedBySignerName: acceptedAt == null ? null : 'Asha Rao (Self)',
   acceptedSignatureHash: acceptedAt == null ? null : 'sig',
   snapshotHash: acceptedAt == null ? null : snapshotHash,
+  acceptedEstimateId: signedId,
   estimateDeclinedReason: declined,
   createdBy: 'member-1',
   createdAt: _issued1,
@@ -36,8 +38,9 @@ Estimate _estimate(
   EstimateStatus status = EstimateStatus.issued,
   String planId = 'plan-1',
   String? hash = 'hash-b',
+  String? id,
 }) => Estimate(
-  id: 'est-$version',
+  id: id ?? 'est-$version',
   clinicId: 'clinic-1',
   patientId: 'patient-1',
   planId: planId,
@@ -170,5 +173,60 @@ void main() {
         bound,
       );
     });
+  });
+
+  group('acceptedEstimateOf, recorded at acceptance', () {
+    test('is that estimate, whatever other phones issued and their clocks '
+        'say', () {
+      final v1 = _estimate(1, issuedAt: _issued1);
+      // Issued by a phone whose clock runs ahead, and the one signed.
+      final v2 = _estimate(2, issuedAt: _later);
+      // Issued offline on another phone from the same lines.
+      final v3 = _estimate(3, issuedAt: _issued2);
+      final plan = _plan(acceptedAt: _signed, signedId: 'est-2');
+      expect(acceptedEstimateOf(plan, [v1, v2, v3]), v2);
+      final read = TreatmentPlan.fromJson(plan.toJson());
+      expect(read.acceptedEstimateId, 'est-2');
+      // Without the record, the times name the wrong one.
+      expect(acceptedEstimateOf(_plan(acceptedAt: _signed), [v1, v2, v3]), v3);
+    });
+
+    test('none while that estimate has not reached this phone', () {
+      final plan = _plan(acceptedAt: _signed, signedId: 'est-2');
+      expect(
+        acceptedEstimateOf(plan, [_estimate(1, issuedAt: _issued1)]),
+        isNull,
+      );
+    });
+
+    test('none on a plan not accepted, or accepted without a written '
+        'estimate, whatever estimate it still names', () {
+      final v1 = _estimate(1, issuedAt: _issued1);
+      expect(acceptedEstimateOf(_plan(signedId: 'est-1'), [v1]), isNull);
+      final declined = _plan(
+        acceptedAt: _signed,
+        signedId: 'est-1',
+        declined: 'Did not want one',
+      );
+      expect(acceptedEstimateOf(declined, [v1]), isNull);
+    });
+  });
+
+  test('latestEstimate is the same on every phone when two issued one '
+      'version while offline', () {
+    final a = _estimate(2, issuedAt: _issued1, id: 'est-a');
+    final b = _estimate(2, issuedAt: _issued1, id: 'est-b');
+    final later = _estimate(2, issuedAt: _issued2, id: 'est-0');
+    expect(latestEstimate([a, b]), b);
+    expect(latestEstimate([b, a]), b);
+    expect(latestEstimate([later, a, b]), later);
+    expect(latestEstimate([a, b, later]), later);
+    expect(
+      latestEstimate([
+        a,
+        _estimate(3, issuedAt: _issued2, status: EstimateStatus.draft),
+      ]),
+      a,
+    );
   });
 }

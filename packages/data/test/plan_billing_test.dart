@@ -94,6 +94,53 @@ void main() {
   });
 
   group('estimates', () {
+    test('acceptance records the latest estimate as the one signed; a later '
+        'version does not change it', () async {
+      final plans = env.repos.treatmentPlans;
+      await plans.savePlan(ctx, plan(), [planLine()]);
+      await plans.estimateFromPlan(ctx, 'plan-1', at: t0);
+      final v2 = await plans.estimateFromPlan(
+        ctx,
+        'plan-1',
+        justification: 'Fee revised',
+        at: t0,
+      );
+      final accepted = await plans.acceptPlan(
+        ctx,
+        'plan-1',
+        signerName: 'Asha',
+        at: t1,
+      );
+      expect(accepted.acceptedEstimateId, v2.id);
+      await plans.estimateFromPlan(
+        ctx,
+        'plan-1',
+        justification: 'GST rose',
+        at: t2,
+      );
+      final stored = (await plans.getPlan('plan-1'))!;
+      expect(stored.acceptedEstimateId, v2.id);
+      expect(stored.toJson(), equals(accepted.toJson()));
+      // The revision is a new plan: nobody has signed it.
+      final revised = await plans.revisePlan(ctx, 'plan-1');
+      expect(revised.acceptedEstimateId, isNull);
+    });
+
+    test('acceptance records no estimate when the patient declined a written '
+        'one', () async {
+      final plans = env.repos.treatmentPlans;
+      await plans.savePlan(ctx, plan(), [planLine()]);
+      final accepted = await plans.acceptPlan(
+        ctx,
+        'plan-1',
+        signerName: 'Asha',
+        estimateDeclinedReason: 'Did not want one',
+        at: t1,
+      );
+      expect(accepted.acceptedEstimateId, isNull);
+      expect(accepted.toJson(), isNot(contains('acceptedEstimateId')));
+    });
+
     test('v1 from plan, v2 requires justification', () async {
       final plans = env.repos.treatmentPlans;
       await plans.savePlan(ctx, plan(), [

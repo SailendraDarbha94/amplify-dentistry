@@ -29,6 +29,8 @@ migrations/0016_estimate_plan_snapshot.sql  Drift v7 parity: estimates.plan_snap
                                phases, plan lines, alternatives); apply before a phone on a v7 build syncs
 migrations/0017_keep_estimate_plan_snapshot.sql  an update that carries no plan_snapshot keeps the stored one (a phone that
                                pulled the estimate on an older build has none to send); apply together with 0016
+migrations/0018_accepted_estimate.sql  Drift v9 parity: treatment_plans.accepted_estimate_id (the estimate the patient signed), kept
+                               while its acceptance stands; apply before a phone on a v9 build syncs
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart

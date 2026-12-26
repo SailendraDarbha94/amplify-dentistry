@@ -118,5 +118,15 @@ void main() {
         ),
       ),
     );
+    // Drift schema v9.
+    expect(
+      all,
+      matches(
+        RegExp(
+          r'alter table public\.treatment_plans\s+'
+          r'add column accepted_estimate_id uuid\b',
+        ),
+      ),
+    );
   });
 }

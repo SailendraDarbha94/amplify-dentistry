@@ -137,6 +137,9 @@ class TreatmentPlans extends PatientScopedTable {
   TextColumn get acceptedBySignerName => text().nullable()();
   TextColumn get acceptedSignatureHash => text().nullable()();
   TextColumn get snapshotHash => text().nullable()();
+
+  /// The estimate the patient signed (schema v9); null on older plans.
+  TextColumn get acceptedEstimateId => text().nullable()();
   TextColumn get estimateDeclinedReason => text().nullable()();
   TextColumn get createdBy => text()();
   TextColumn get createdAt => text().map(const IsoUtcDateTimeConverter())();

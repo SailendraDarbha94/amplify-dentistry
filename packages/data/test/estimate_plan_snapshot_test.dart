@@ -180,12 +180,16 @@ void main() {
       await env.db.customStatement(
         'ALTER TABLE estimates DROP COLUMN plan_snapshot',
       );
+      await env.db.customStatement(
+        'ALTER TABLE treatment_plans DROP COLUMN accepted_estimate_id',
+      );
       await env.db.customStatement('PRAGMA user_version = 6');
       // It had synced: how far each table was pulled is on record.
       final before = DriftSyncStateRepository(env.db);
       const pulled = SyncWatermark('2026-10-18T09:00:00.000000+00:00');
       await before.setWatermark('estimates', pulled);
       await before.setWatermark('treatment_plans', pulled);
+      await before.setWatermark('patients', pulled);
       await env.close();
 
       env = openStore();
@@ -198,7 +202,7 @@ void main() {
       final version = await env.db
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 8);
+      expect(version.read<int>('user_version'), 9);
 
       // The estimate issued before the upgrade is the same row, with no
       // frozen plan.
@@ -208,11 +212,12 @@ void main() {
       expect(kept.toJson(), equals(issued.toJson()..remove('planSnapshot')));
       expect(kept.planSnapshotHash, issued.planSnapshotHash);
 
-      // Estimates are pulled again from the start, so the plans the v6
-      // build had no column for arrive; no other table is.
+      // Estimates and plans are pulled again from the start, so what the
+      // v6 build had no column for arrives; no other table is.
       final state = DriftSyncStateRepository(env.db);
       expect(await state.watermark('estimates'), isNull);
-      expect(await state.watermark('treatment_plans'), isNotNull);
+      expect(await state.watermark('treatment_plans'), isNull);
+      expect(await state.watermark('patients'), isNotNull);
 
       final next = await plans.estimateFromPlan(
         ctx,
@@ -222,6 +227,61 @@ void main() {
       );
       expect(next.planSnapshot!.planTitle, 'Lower left molar');
       expect((await plans.getEstimate(next.id))!.planSnapshot, isNotNull);
+      final accepted = await plans.acceptPlan(
+        ctx,
+        'plan-1',
+        signerName: 'Asha',
+        at: t2,
+      );
+      expect(accepted.acceptedEstimateId, next.id);
     });
+
+    test(
+      'from v8 adds the estimate signed with a plan and fetches plans again',
+      () async {
+        var env = openStore();
+        await env.repos.clinics.createClinic(ctx, clinic());
+        await env.repos.clinics.upsertMember(ctx, dentist());
+        await env.repos.patients.upsert(ctx, patient());
+        final plans = env.repos.treatmentPlans;
+        await plans.savePlan(ctx, molarPlan(), molarLines());
+        final issued = await plans.estimateFromPlan(ctx, 'plan-1', at: t0);
+        final accepted = await plans.acceptPlan(
+          ctx,
+          'plan-1',
+          signerName: 'Asha',
+          at: t1,
+        );
+        await env.db.customStatement(
+          'ALTER TABLE treatment_plans DROP COLUMN accepted_estimate_id',
+        );
+        await env.db.customStatement('PRAGMA user_version = 8');
+        const pulled = SyncWatermark('2026-10-18T09:00:00.000000+00:00');
+        for (final table in ['estimates', 'treatment_plans']) {
+          await DriftSyncStateRepository(env.db).setWatermark(table, pulled);
+        }
+        await env.close();
+
+        env = openStore();
+        addTearDown(env.close);
+        // Signed before it was recorded: worked out from the times.
+        final plan = (await env.repos.treatmentPlans.getPlan('plan-1'))!;
+        expect(plan.acceptedEstimateId, isNull);
+        expect(
+          plan.toJson(),
+          equals(accepted.toJson()..remove('acceptedEstimateId')),
+        );
+        final all = await env.repos.treatmentPlans.estimatesForPlan('plan-1');
+        expect(acceptedEstimateOf(plan, all)?.id, issued.id);
+        expect(
+          await DriftSyncStateRepository(env.db).watermark('estimates'),
+          isNotNull,
+        );
+        expect(
+          await DriftSyncStateRepository(env.db).watermark('treatment_plans'),
+          isNull,
+        );
+      },
+    );
   });
 }

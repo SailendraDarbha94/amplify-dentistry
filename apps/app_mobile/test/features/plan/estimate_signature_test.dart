@@ -183,4 +183,21 @@ void main() {
     await service.issueEstimate(editor.plan.id, now: later);
     printsTheBlankLine(await open(1, editor));
   });
+
+  test('a version another phone had issued offline from the same lines does '
+      'not take the signature when it arrives', () async {
+    var editor = await rootCanal();
+    final v1 = await service.issueEstimate(editor.plan.id, now: issued1);
+    editor = await accept(editor, at: signed);
+    expect(editor.plan.acceptedEstimateId, v1.id);
+
+    // Issued before the signature, but the patient never saw it.
+    await service.issueEstimate(
+      editor.plan.id,
+      justification: 'Longer validity',
+      now: issued2,
+    );
+    printsTheSigner(await open(1, editor), editor.plan);
+    printsTheBlankLine(await open(2, editor));
+  });
 }

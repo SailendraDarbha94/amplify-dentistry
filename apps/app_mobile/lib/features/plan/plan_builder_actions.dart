@@ -115,6 +115,12 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
     _snack('Marked as presented');
   }
 
+  /// The plan's estimates as stored now. [planEstimatesProvider] keeps the
+  /// list it first loaded, so a version that has arrived by sync since would
+  /// be missing from it; this reloads it, for the page as well.
+  Future<List<Estimate>> _currentEstimates(String planId) =>
+      ref.refresh(planEstimatesProvider(planId).future);
+
   /// Issues the next estimate version and opens its PDF.
   Future<void> issueEstimateAndPreview() async {
     if (!await _ensureSaved()) return;
@@ -129,8 +135,9 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
   /// be opened; the plan and lines passed are the editor's, as they are now,
   /// and the PDF prints them only for an estimate issued from exactly those
   /// lines. Every other estimate prints its own lines ([estimatePdf]). The
-  /// plan's estimates go with it, so only the version the patient accepted
-  /// prints the signer.
+  /// stored plan and its estimates go with it, so only the version the
+  /// patient accepted prints the signer, also when they signed on another
+  /// phone while this page was open.
   Future<void> openEstimate(Estimate estimate) async {
     final e = editor;
     final patient = this.patient;
@@ -140,9 +147,10 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       _snack(context.strings.loading);
       return;
     }
-    final planEstimates = await ref.read(
-      planEstimatesProvider(e.plan.id).future,
-    );
+    final planEstimates = await _currentEstimates(e.plan.id);
+    final stored = await ref
+        .read(treatmentPlanRepositoryProvider)
+        .getPlan(e.plan.id);
     if (!mounted) return;
     await showEstimatePreview(
       context,
@@ -151,7 +159,7 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       clinic: clinic,
       dentist: dentist,
       estimate: estimate,
-      plan: e.plan,
+      plan: stored ?? e.plan,
       planLines: e.lines,
       planEstimates: planEstimates,
     );
@@ -161,7 +169,7 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
   Future<void> openEstimates() async {
     final e = editor;
     if (e == null) return;
-    final estimates = await ref.read(planEstimatesProvider(e.plan.id).future);
+    final estimates = await _currentEstimates(e.plan.id);
     if (!mounted) return;
     await showEstimatesSheet(
       context,
@@ -181,7 +189,7 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       return;
     }
     final now = ref.read(clockProvider)();
-    final estimates = await ref.read(planEstimatesProvider(e.plan.id).future);
+    final shown = latestEstimate(await _currentEstimates(e.plan.id));
     if (!mounted) return;
     final acceptance = await PlanAcceptSheet.show(
       context,
@@ -189,10 +197,17 @@ mixin PlanBuilderActions on ConsumerState<PlanBuilderPage> {
       patient: patient,
       now: now,
       exporter: ref.read(signatureExporterProvider),
-      hasEstimate: latestEstimate(estimates) != null,
+      hasEstimate: shown != null,
       clinicGstRegistered: clinic?.isGstRegistered ?? true,
     );
     if (acceptance == null) return;
+    // The signature is recorded on the latest estimate: not on one that
+    // arrived by sync while the patient was signing.
+    final latest = latestEstimate(await _currentEstimates(e.plan.id));
+    if (latest?.id != shown?.id) {
+      _snack(PlanStrings.estimateArrivedWhileSigning);
+      return;
+    }
     final plan = await _guard(
       () => ref
           .read(planServiceProvider)

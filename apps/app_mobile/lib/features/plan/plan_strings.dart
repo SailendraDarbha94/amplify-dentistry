@@ -13,6 +13,11 @@ abstract final class PlanStrings {
       'Plan changed since the last estimate. Issue a new estimate before '
       'accepting.';
 
+  /// Refusal shown when another phone's estimate arrives during signing.
+  static const String estimateArrivedWhileSigning =
+      'A newer estimate arrived while the patient was signing. Show it to '
+      'them, then accept again.';
+
   /// Accepted lines no longer match the frozen snapshot.
   static const String snapshotMismatch =
       'Plan lines differ from the snapshot frozen at acceptance';
