@@ -8,8 +8,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
-/// Version string reported in the `devices` table and on the About page.
-const String appBuildVersion = '0.1.0';
+/// This build: the `version` of `pubspec.yaml`, name and number. The phone
+/// reports it in the `devices` table and in error reports, and the About and
+/// contact pages show it, so two builds can be told apart. Raise both with
+/// `dart run tool/next_build.dart`; `test/platform/build_version_test.dart`
+/// fails when they differ.
+const String appBuildVersion = '0.1.0+1';
 
 /// Supabase project coordinates. Only the anon key ever ships in the app.
 @immutable

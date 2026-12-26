@@ -261,6 +261,7 @@ cp env.example.json env.json            # env.json is gitignored
 # fill in SUPABASE_URL and SUPABASE_ANON_KEY from Settings > API
 # and how a clinic reaches you on the contact page: SUPPORT_WHATSAPP, SUPPORT_EMAIL, SUPPORT_PHONE (each optional)
 flutter run -d "iPhone 17" --dart-define-from-file=env.json
+dart run tool/next_build.dart           # a new build number before every build that goes on a clinic's phone
 flutter build apk --release --dart-define-from-file=env.json
 flutter build ipa --dart-define-from-file=env.json
 ```

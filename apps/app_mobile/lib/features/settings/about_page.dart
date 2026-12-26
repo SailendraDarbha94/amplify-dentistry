@@ -1,4 +1,5 @@
 import 'package:ampdent_mobile/core/app_strings.dart';
+import 'package:ampdent_mobile/core/cloud_config.dart' show appBuildVersion;
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -7,9 +8,6 @@ import 'package:go_router/go_router.dart';
 class AboutPage extends StatelessWidget {
   /// Creates the page.
   const AboutPage({super.key});
-
-  /// Shown under the app name.
-  static const String version = '0.1.0';
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +19,7 @@ class AboutPage extends StatelessWidget {
         padding: AppSpacing.screenPadding,
         children: [
           Text(s.appName, style: theme.textTheme.headlineMedium),
-          Text('Version $version', style: theme.textTheme.bodySmall),
+          Text('Version $appBuildVersion', style: theme.textTheme.bodySmall),
           const SizedBox(height: AppSpacing.xl),
           SectionCard(
             title: 'Your data is yours',
