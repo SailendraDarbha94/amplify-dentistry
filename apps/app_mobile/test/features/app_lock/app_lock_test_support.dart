@@ -3,6 +3,8 @@
 /// the test answers, and a clock the test moves.
 library;
 
+import 'dart:async';
+
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/app_lock/app_lock_controller.dart';
@@ -60,10 +62,13 @@ class FakePhoneAuth implements PhoneAuth {
     return biometricAnswer;
   }
 
+  /// While set, the screen-lock prompt stays open until this completes.
+  Completer<PhoneAuthResult>? screenLockPrompt;
+
   @override
   Future<PhoneAuthResult> screenLock(String reason) async {
     screenLockAsked.add(reason);
-    return screenLockAnswer;
+    return screenLockPrompt?.future ?? screenLockAnswer;
   }
 }
 
