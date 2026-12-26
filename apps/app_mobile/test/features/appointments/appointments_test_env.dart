@@ -157,10 +157,16 @@ class ApptTestEnv {
 /// Scrolls the widget with [key] into view, then taps it. Detail pages are
 /// longer than the 800 px test surface, so a bare `tap` would miss.
 Future<void> tapKey(WidgetTester tester, String key) async {
-  final finder = find.byKey(ValueKey(key));
-  await tester.ensureVisible(finder);
+  await showKey(tester, key);
+  await tester.tap(find.byKey(ValueKey(key)));
+}
+
+/// Scrolls the widget with [key] into view. A card that starts below the
+/// 800 px test surface is built but a plain finder does not see it, so look
+/// for it off screen too before expecting anything inside it.
+Future<void> showKey(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key), skipOffstage: false));
   await settle(tester, frames: 2);
-  await tester.tap(finder);
 }
 
 /// Pumps a handful of frames with real durations so database streams and

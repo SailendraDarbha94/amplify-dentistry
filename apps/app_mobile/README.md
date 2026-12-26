@@ -91,7 +91,12 @@ dart run melos run analyze               # from the repo root: every package
 ```
 
 Widget tests run on a 360x800 surface with the Ahem test font against an
-in-memory database. Two kinds of harness exist:
+in-memory database. The Ahem font draws every letter as a square, so it says
+nothing about what fits: `test/small_phone_text_test.dart` loads Roboto and
+opens every screen of the Figma export's demo clinic at 360 wide, and fails
+when a word is broken over two lines, when the wording of a button, tab,
+shortcut tile or form field is cut short, or when a screen overflows. Two
+kinds of harness exist:
 
 - `test/helpers/test_env.dart` (`AppTestEnv`) mounts the full app, router
   and shell, exactly as `main.dart` does.

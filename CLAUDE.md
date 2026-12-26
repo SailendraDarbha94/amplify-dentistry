@@ -60,7 +60,7 @@ Adding a dependency: edit the member `pubspec.yaml`, then run `flutter pub get` 
 - Plain immutable Dart classes with `const` constructors, `copyWith`, manual `toJson`/`fromJson`; no freezed, no json_serializable. Drift is the only codegen.
 - Riverpod 3 (`Notifier`, `AsyncNotifier`, `Provider`), no riverpod_generator. go_router for navigation; each feature exposes `List<RouteBase> get <feature>Routes` in `lib/features/<feature>/routes.dart`.
 - Repositories are abstract classes in `ampdent_data` (`PatientRepository`, ...) with Drift implementations; the app depends on the abstractions via providers.
-- Widgets must work one-handed on a 360x800 phone, offline, with large tap targets (min 48dp); dentist screens assume gloves and a hurry.
+- Widgets must work one-handed on a 360x800 phone, offline, with large tap targets (min 48dp); dentist screens assume gloves and a hurry. Text must fit that width: no word broken over two lines, no button, tab or field label cut short (`apps/app_mobile/test/small_phone_text_test.dart` checks every screen). Where room is tight use `WholeWords` or `OneLine` from `ampdent_ui`, which draw a label smaller instead.
 - Every package has tests; `chart_engine` has golden tests; `core` has exhaustive notation/conversion tests; `data` has repository tests against an in-memory database.
 - Strings shown to users go through `AppStrings` (en, hi, te planned); do not hard-code Hindi/Telugu yet, keep English with a translation hook.
 - No `print`; use the `Logger` from `ampdent_core`.

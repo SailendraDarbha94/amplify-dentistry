@@ -163,34 +163,26 @@ class _AppointmentActionsCardState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  key: const ValueKey('appt-send-confirmation'),
-                  onPressed: canMessage
-                      ? () => _send(AppointmentMessageKind.confirmation)
-                      : null,
-                  icon: const Icon(Icons.chat_outlined),
-                  label: const Text('Send confirmation'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  key: const ValueKey('appt-send-reminder'),
-                  onPressed: canMessage
-                      ? () => _send(AppointmentMessageKind.reminder24h)
-                      : null,
-                  icon: const Icon(Icons.alarm_outlined),
-                  label: Text(
-                    a.reminder24hSentAt == null
-                        ? 'Send reminder'
-                        : 'Resend reminder',
-                  ),
-                ),
-              ),
-            ],
+          // One under the other: side by side, half a 360 px phone is too
+          // narrow for "Send confirmation" on one line.
+          FilledButton.tonalIcon(
+            key: const ValueKey('appt-send-confirmation'),
+            onPressed: canMessage
+                ? () => _send(AppointmentMessageKind.confirmation)
+                : null,
+            icon: const Icon(Icons.chat_outlined),
+            label: const OneLine('Send confirmation'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          FilledButton.tonalIcon(
+            key: const ValueKey('appt-send-reminder'),
+            onPressed: canMessage
+                ? () => _send(AppointmentMessageKind.reminder24h)
+                : null,
+            icon: const Icon(Icons.alarm_outlined),
+            label: OneLine(
+              a.reminder24hSentAt == null ? 'Send reminder' : 'Resend reminder',
+            ),
           ),
           if (patient != null && decision != null && !decision.allowed)
             Padding(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_spacing.dart';
+import 'whole_words.dart';
 
 /// Full-width 56 px primary action with an icon and a label. The one button a
 /// dentist hits with a gloved thumb to move to the next step.
@@ -44,11 +45,9 @@ class BigActionButton extends StatelessWidget {
           )
         : Icon(icon, size: 24);
     final effectiveOnPressed = loading ? null : onPressed;
-    final labelWidget = Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+    // The label can carry an amount ("Record payment (₹11,800.00)"), so it
+    // is drawn smaller rather than cut short.
+    final labelWidget = OneLine(label);
     final hasIcon = icon != null || loading;
     if (tonal) {
       return hasIcon

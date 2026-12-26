@@ -138,6 +138,15 @@ abstract final class AppTheme {
         ),
         helperStyle: textTheme.bodySmall,
         errorStyle: textTheme.bodySmall?.copyWith(color: scheme.error),
+        // Under a field that shares its row with another, a hint or an
+        // error wraps; one line would cut it off.
+        helperMaxLines: 3,
+        errorMaxLines: 3,
+      ),
+      // Four tabs share a 360 px phone: the default 16 px each side of a
+      // label leaves "Procedure" too little room.
+      tabBarTheme: const TabBarThemeData(
+        labelPadding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 72,

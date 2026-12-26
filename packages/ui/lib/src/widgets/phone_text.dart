@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'whole_words.dart';
+
 /// Formats Indian phone numbers for display: `+91 98765 43210`.
 abstract final class IndianPhoneFormat {
   /// Normalises `9876543210`, `09876543210`, `919876543210`, `+91-98765 43210`
@@ -50,13 +52,12 @@ class PhoneText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final text = Text(
+    // Never an ellipsis: a number missing its last digits cannot be dialled.
+    final text = OneLine(
       IndianPhoneFormat.format(number),
       style: (style ?? theme.textTheme.bodyLarge)?.copyWith(
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
     if (!icon) return text;
     return Row(
