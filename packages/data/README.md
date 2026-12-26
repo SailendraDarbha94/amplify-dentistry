@@ -139,17 +139,30 @@ sterilisation load numbers must be unique for the register.
 * **Draft documents**: `DRAFT-INV-yyyyMM-<code>-0001`,
   `DRAFT-EST-yyyyMM-<code>-0001`, from the per-device counters
   `counter.draftInvoice.<code>` / `counter.draftEstimate.<code>`, one
-  sequence across months (`SettingsAccess.mintLocalDraftNumber`). The
-  server replaces the whole string when it mints the real number.
-* **Patient and load numbers**: the clinic has one **primary device**
-  (`SettingKeys.primaryDeviceId` = `device.primary`), the phone that created
-  it. It mints plain `P-00001` and `SC-00001` from `counter.patientNumber` /
-  `counter.sterilisationCycle`; every other device mints `P-<code>-00001` and
-  `SC-<code>-00001` from `counter.patientNumber.<code>` /
-  `counter.sterilisationCycle.<code>` (`mintPatientNumber`, `mintCycleNumber`).
+  sequence across months (`SettingsAccess.mintLocalDraftNumber`). For an
+  invoice the server replaces the whole string when it mints the real
+  number. An estimate has a draft number only while its status is `draft`.
+* **Patient, load and estimate numbers**: the clinic has one **primary
+  device** (`SettingKeys.primaryDeviceId` = `device.primary`), the phone that
+  created it. It mints plain `P-00001`, `SC-00001` and `EST-00001` from
+  `counter.patientNumber` / `counter.sterilisationCycle` /
+  `counter.estimateNumber`; every other device mints `P-<code>-00001`,
+  `SC-<code>-00001` and `EST-<code>-00001` from the same keys with `.<code>`
+  appended (`mintPatientNumber`, `mintCycleNumber`, `mintEstimateNumber`).
   The device codes keep numbers minted offline on different phones apart.
   A patient saved without a number (the appointment form's quick add) gets
   the next one in `PatientRepository.upsert`.
+* **An estimate's number is final when it is issued.** The estimate is the
+  document the patient is given, often with no network, and it must print the
+  same every time, so its number is minted on the phone at issue and the
+  server keeps it as sent: there is no server minting as for invoices.
+  `issueEstimate` and `setEstimateStatus` give an estimate its `EST-` number
+  when it is stored with any status but `draft` for the first time, in place
+  of an empty or `DRAFT-` number; `estimateFromPlan` always issues, so the
+  app never shows a draft number. Each version of a plan's estimate is its
+  own document with its own number. Estimates issued by a build before this
+  keep the `DRAFT-EST-` number they were given under: stored estimates are
+  never rewritten.
 * **Who is primary**: `createClinic` writes `device.primary`, naming the
   creating device, through the audited settings writer, so it reaches the
   server and every phone that adopts the clinic. With none recorded, the
@@ -174,10 +187,11 @@ sterilisation load numbers must be unique for the register.
   Every mint therefore also starts above the highest number of its own form
   already in the clinic's local rows (`highestNumber` in
   `repositories/drift/number_floor.dart`): `P-<digits>`, `P-<code>-<digits>`,
-  `DRAFT-<INV|EST>-<yyyyMM>-<code>-<digits>`, `SC-<digits>` and
-  `SC-<code>-<digits>`, over rows of every status, one to nine digits compared
-  as integers. A phone that adopted the clinic or discarded its local data
-  (keeping its device id) continues above every number it has pulled.
+  `DRAFT-<INV|EST>-<yyyyMM>-<code>-<digits>`, `SC-<digits>`,
+  `SC-<code>-<digits>`, `EST-<digits>` and `EST-<code>-<digits>`, over rows of
+  every status, one to nine digits compared as integers. A phone that adopted
+  the clinic or discarded its local data (keeping its device id) continues
+  above every number it has pulled.
 * **When two phones still collide** (they share a device code, one chance in
   65,536 per pair, and both mint while offline; or a phone still runs an older
   build), the server refuses the second push of the patient. On that phone's
@@ -191,7 +205,9 @@ sterilisation load numbers must be unique for the register.
   the server. Without the repair the pulled row would break the local unique
   index and stop every later pull. Draft numbers have no such repair (they
   collide only with a shared code, both offline, in the same month): the
-  refused draft shows under *changes need attention*. Two phones sharing one
+  refused draft shows under *changes need attention*. Neither have load and
+  estimate numbers: a logged load and an issued estimate are never
+  renumbered, so the refused row also shows there. Two phones sharing one
   device id (a cloned install) are not protected by any of this.
 
 ## Encryption at rest

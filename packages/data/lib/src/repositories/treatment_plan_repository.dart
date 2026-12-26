@@ -73,7 +73,14 @@ abstract class TreatmentPlanRepository {
   /// caller's (only [estimateFromPlan] applies the clinic's GST rule).
   /// Throws [ArgumentError] when `version > 1` and no justification is
   /// given; earlier issued versions for the same plan move to `superseded`.
-  /// An empty `number` is replaced with a minted draft number.
+  ///
+  /// The number is minted here, on the phone, and is final once the
+  /// estimate is issued: an estimate stored as issued (any status but
+  /// `draft`) with an empty or `DRAFT-` number gets `EST-00001` on the
+  /// clinic's primary device and `EST-<code>-00001` on any other, and keeps
+  /// it for good. An estimate stored as a draft with an empty number gets a
+  /// `DRAFT-EST-yyyyMM-<code>-0001` one until it is issued. An estimate
+  /// issued earlier keeps the number it has.
   Future<Estimate> issueEstimate(ActorContext ctx, Estimate estimate);
 
   /// Builds and stores the next estimate version from a plan's live lines,
@@ -91,7 +98,8 @@ abstract class TreatmentPlanRepository {
     DateTime? at,
   });
 
-  /// Changes an estimate's status.
+  /// Changes an estimate's status. A draft that leaves `draft` is issued
+  /// here and gets its final number, as in [issueEstimate].
   Future<Estimate> setEstimateStatus(
     ActorContext ctx,
     String id,

@@ -156,7 +156,7 @@ void main() {
       ]);
       final v1 = await plans.estimateFromPlan(ctx, 'plan-1', at: t0);
       expect(v1.version, 1);
-      expect(v1.number, startsWith('DRAFT-EST-'));
+      expect(v1.number, 'EST-00001');
       expect(v1.lines, hasLength(2));
       expect(v1.subtotal, const Money.rupees(16000));
       expect(v1.discountTotal, const Money.rupees(1000));

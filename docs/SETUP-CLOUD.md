@@ -455,6 +455,9 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
   takes the primary role, and every phone numbers above the highest number it has pulled. If two phones
   still pick the same patient number (they share a device code and both were offline), the server keeps
   the first; the other phone renumbers its patient at its next sync and records why in its audit log.
+- Estimate numbers follow the same scheme (`EST-00001` on the primary device, `EST-<code>-00001` on every
+  other phone) and are final from the moment the estimate is issued: the phone mints the number, with or
+  without a network, and the server keeps it as sent. Each version of an estimate has its own number.
 - Who a phone acts as (Settings > Members > a member's menu > *Act as this member*) is kept on that
   phone: switching on one phone never changes another phone's member.
 - Each phone pulls only its clinic (RLS and the `clinic_id` filter agree) and pages by

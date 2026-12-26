@@ -176,6 +176,7 @@ class Seeder {
       SettingKeys.patientNumberCounter,
       SettingKeys.draftInvoiceCounter,
       SettingKeys.draftEstimateCounter,
+      SettingKeys.estimateNumberCounter,
       SettingKeys.sterilisationCycleCounter,
     ];
     await db.batch((b) {
