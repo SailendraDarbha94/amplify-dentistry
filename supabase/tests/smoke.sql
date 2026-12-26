@@ -237,7 +237,9 @@ end
 $$;
 
 -- The plan an estimate was issued from (0016) is kept as a JSON object, or null; any other JSON value is
--- refused. The estimate written here is rolled back with its block, so nothing later in this file sees it.
+-- refused. Once stored it stays: an update that carries none, such as a phone that pulled the estimate on an
+-- older build sends, keeps it (0017). The estimate written here is rolled back with its block, so nothing
+-- later in this file sees it.
 do $$
 declare
   est uuid;
@@ -258,7 +260,20 @@ begin
       raise exception 'estimates.plan_snapshot accepted a JSON array';
     exception when check_violation then null;
     end;
-    update public.estimates set plan_snapshot = null where id = est;
+    update public.estimates set status = 'superseded', plan_snapshot = null
+     where id = est returning plan_snapshot into kept;
+    if kept ->> 'planTitle' is distinct from 'Lower left molar' then
+      raise exception 'an update without a plan_snapshot erased the stored one, got %', kept;
+    end if;
+    -- The same through the upsert a phone's push sends.
+    insert into public.estimates (id, clinic_id, patient_id, number, issued_at, issued_by, status, plan_snapshot)
+    values (est, 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-0000000000f1',
+            'DRAFT-EST-SMOKE-0001', now(), 'aaaaaaaa-0000-0000-0000-00000000000a', 'superseded', null)
+    on conflict (id) do update set status = excluded.status, plan_snapshot = excluded.plan_snapshot
+    returning plan_snapshot into kept;
+    if kept ->> 'planTitle' is distinct from 'Lower left molar' then
+      raise exception 'an upsert without a plan_snapshot erased the stored one, got %', kept;
+    end if;
     raise exception sqlstate 'SM016';
   exception when sqlstate 'SM016' then null;
   end;

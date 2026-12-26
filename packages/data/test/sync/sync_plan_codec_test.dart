@@ -373,12 +373,12 @@ void main() {
       );
     });
 
-    test('schema v7 keeps sync_state, the v6 columns and the plan frozen '
+    test('schema v8 keeps sync_state, the v6 columns and the plan frozen '
         'on an estimate', () async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
       final db = AppDatabase.inMemory(seedOnOpen: false);
       addTearDown(db.close);
-      expect(db.schemaVersion, 7);
+      expect(db.schemaVersion, 8);
       final estimateCols =
           (await db.customSelect('PRAGMA table_info(estimates)').get())
               .map((r) => r.read<String>('name'))

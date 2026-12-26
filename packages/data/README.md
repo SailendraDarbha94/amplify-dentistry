@@ -103,7 +103,10 @@ because the plan they were issued from can no longer be told from the
 plan as it is now. The server needs migration 0016 before a phone running
 this schema syncs: its push carries the column, and a server without it
 refuses the row. A phone on an older build ignores the column on pull and
-does not send it.
+does not send it. When it updates, its copies of estimates pulled before
+have no plan, and a push sends whole rows: migration 0017 keeps the
+server's plan when such a push carries none, and the upgrade to v8 forgets
+how far estimates were pulled, so the phone fetches the plans it missed.
 
 ## Errors
 
