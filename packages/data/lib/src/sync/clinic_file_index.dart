@@ -34,6 +34,11 @@ class ClinicFileRef {
   String toString() => 'ClinicFileRef(${kind.name})';
 }
 
+/// Name (without its extension) of the signature a patient drew when they
+/// accepted plan [planId]. The plan's row holds the drawing's hash and no
+/// path, so the name is worked out from the plan.
+String planSignatureName(String planId) => 'plan-$planId';
+
 /// Lists the files of a clinic and records what happened to their copies.
 class ClinicFileIndex {
   /// Creates the index over [db].
@@ -66,6 +71,27 @@ class ClinicFileIndex {
             .get();
     for (final row in signatures) {
       add(ClinicFileKind.signature, row.read(consents.signatureImagePath));
+    }
+    final plans = db.treatmentPlans;
+    final accepted =
+        await (db.selectOnly(plans)
+              ..addColumns([
+                plans.id,
+                plans.patientId,
+                plans.acceptedSignatureHash,
+              ])
+              ..where(
+                plans.clinicId.equals(clinicId) &
+                    plans.acceptedSignatureHash.isNotNull(),
+              ))
+            .get();
+    for (final row in accepted) {
+      add(
+        ClinicFileKind.signature,
+        'clinics/$clinicId/patients/${row.read(plans.patientId)}/signatures/'
+        '${planSignatureName(row.read(plans.id)!)}.png',
+        row.read(plans.acceptedSignatureHash),
+      );
     }
     final licences = db.licences;
     final scans =

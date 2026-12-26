@@ -1,7 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/features/consent/consent_model.dart';
+import 'package:ampdent_mobile/features/consent/consent_service.dart';
 import 'package:ampdent_mobile/features/plan/plan_model.dart';
 import 'package:ampdent_mobile/features/plan/plan_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +23,7 @@ void main() {
       chart: env.repos.chart,
       catalog: env.repos.catalog,
       clinics: env.repos.clinics,
+      signatures: env.signatures,
       ctx: testCtx,
     );
   });
@@ -113,6 +116,17 @@ void main() {
     expect(accepted.isAccepted, isTrue);
     expect(accepted.acceptedBySignerName, 'Asha Rao (Patient (self))');
     expect(accepted.acceptedSignatureHash, hasLength(64));
+    final drawing = await env.signatures.read(
+      SignatureStore.relativePath(
+        testClinicId,
+        testPatientId,
+        planSignatureName(editor.plan.id),
+      ),
+    );
+    expect(drawing, signature, reason: 'the drawing itself is kept');
+    final file = (await ClinicFileIndex(env.db).references(testClinicId))
+        .singleWhere((f) => f.sha256 == accepted.acceptedSignatureHash);
+    expect(await env.signatures.read(file.path), signature);
     expect(accepted.snapshotHash, isNotNull);
     final proc = await env.repos.chart.getProcedure('proc-rct');
     expect(proc!.status, ProcedureStatus.accepted);

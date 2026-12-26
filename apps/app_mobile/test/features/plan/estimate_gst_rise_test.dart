@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/features/consent/consent_service.dart';
 import 'package:ampdent_mobile/features/plan/plan_model.dart';
 import 'package:ampdent_mobile/features/plan/plan_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ void main() {
       chart: env.repos.chart,
       catalog: env.repos.catalog,
       clinics: env.repos.clinics,
+      signatures: InMemorySignatureStore(),
       ctx: testCtx,
     );
   }
