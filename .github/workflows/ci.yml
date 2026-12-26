@@ -38,6 +38,34 @@ jobs:
       - name: Test
         run: dart run melos run test
 
+  # The server side: every migration from an empty database, then the smoke
+  # files and the Edge Functions' tests (supabase/tests/run_local.sh). On
+  # PostgreSQL 17, the version the project runs (supabase/config.toml); the
+  # runner comes with 16.
+  database:
+    name: Database and Edge Functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install PostgreSQL 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Migrations, smoke tests and function tests
+        run: |
+          initdb --version
+          supabase/tests/run_local.sh
+
   # The chart and theme pictures are compared where they are made: on macOS.
   # On Linux the same tests draw them without comparing
   # (packages/*/test/flutter_test_config.dart).
@@ -68,7 +96,7 @@ jobs:
   build-android:
     name: Build Android (debug)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     needs: analyze-and-test
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +111,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart run melos run gen
+      # Shrinking and the release lint run only here. Signed with the debug
+      # key and thrown away: it is not a build for a clinic's phone.
+      - name: Check that the release build works
+        working-directory: apps/app_mobile
+        run: flutter build apk --release
       - name: Build debug APK
         working-directory: apps/app_mobile
         run: flutter build apk --debug
