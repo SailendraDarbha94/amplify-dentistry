@@ -57,6 +57,13 @@ index on `(clinic_id)` and the obvious secondary indexes; patient-scoped
 tables also reference `patients(id)`. Foreign keys are enabled in
 `beforeOpen`.
 
+Every index is declared on its table (`@TableIndex`). `beforeOpen` creates the
+ones a phone's file does not have yet (`AppDatabase.ensureIndexes`), so a new
+index needs no schema version. `sync_outbox` keeps the rows it has sent, which
+after a few years is nearly all of them: `sync_outbox_unacked` and
+`sync_outbox_unacked_row` hold only the rows still waiting, and a query on
+waiting rows must say `acked_at IS NULL` to use them.
+
 ## Append-only writes
 
 Every repository is a `DatabaseAccessor` with the `AuditedWriter` mixin.

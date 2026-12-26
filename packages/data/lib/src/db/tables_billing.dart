@@ -15,6 +15,7 @@ import 'tables_patient.dart';
 @TableIndex(name: 'invoices_clinic', columns: {#clinicId})
 @TableIndex(name: 'invoices_clinic_patient', columns: {#clinicId, #patientId})
 @TableIndex(name: 'invoices_clinic_status', columns: {#clinicId, #status})
+@TableIndex(name: 'invoices_patient', columns: {#patientId})
 @UseRowClass(Invoice, generateInsertable: true)
 class Invoices extends PatientScopedTable {
   TextColumn get number => text()();

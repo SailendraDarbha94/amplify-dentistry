@@ -262,6 +262,7 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       if (details.wasCreated) _log.info('schema created');
+      await ensureIndexes();
       if (seedOnOpen) {
         final report = await Seeder(this).seedGlobal();
         if (report.anyInserted) {
@@ -273,4 +274,25 @@ class AppDatabase extends _$AppDatabase {
       }
     },
   );
+
+  /// Creates every index the tables declare that the file does not have yet
+  /// and returns their names. Run on each open rather than as a schema step:
+  /// an index holds no data and an older build works with it unchanged, so
+  /// it needs no version of its own and a trip through an older build cannot
+  /// lose it.
+  Future<List<String>> ensureIndexes() async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    ).get();
+    final present = {for (final r in rows) r.read<String>('name')};
+    final missing = [
+      for (final index in allSchemaEntities.whereType<Index>())
+        if (!present.contains(index.entityName)) index,
+    ];
+    for (final index in missing) {
+      await createMigrator().createIndex(index);
+    }
+    if (missing.isNotEmpty) _log.info('${missing.length} indexes added');
+    return [for (final index in missing) index.entityName];
+  }
 }
