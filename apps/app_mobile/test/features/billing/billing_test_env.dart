@@ -9,6 +9,7 @@ import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -38,6 +39,7 @@ class BillingTestEnv {
     this.session,
     this.launched, {
     bool launchSucceeds = true,
+    List<Override> overrides = const [],
   }) : repos = DriftRepositories(db),
        container = ProviderContainer(
          overrides: [
@@ -48,6 +50,7 @@ class BillingTestEnv {
              launched.add(uri);
              return launchSucceeds;
            }),
+           ...overrides,
          ],
        ) {
     router = GoRouter(
@@ -84,10 +87,11 @@ class BillingTestEnv {
   /// Opens a fresh environment with a GST-registered clinic (one without a
   /// GSTIN when [gstRegistered] is false), owner dentist, one chair, the
   /// seed catalogue and an adult patient. [launchSucceeds] is what the
-  /// recorded deep-link launcher reports.
+  /// recorded deep-link launcher reports; [overrides] come last.
   static Future<BillingTestEnv> open({
     bool launchSucceeds = true,
     bool gstRegistered = true,
+    List<Override> overrides = const [],
   }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
@@ -117,6 +121,7 @@ class BillingTestEnv {
       ),
       <Uri>[],
       launchSucceeds: launchSucceeds,
+      overrides: overrides,
     );
   }
 

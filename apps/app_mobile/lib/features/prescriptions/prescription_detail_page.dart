@@ -5,6 +5,7 @@ import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:ampdent_messaging/ampdent_messaging.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
+import 'package:ampdent_mobile/core/patient_links.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/share_files.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
@@ -19,8 +20,8 @@ import 'rx_line_tile.dart';
 import 'rx_model.dart';
 
 /// Issued prescription: lines with Schedule H1 and caution tags, the
-/// verification code, and actions to preview/print, share the PDF, send the
-/// PRESCRIPTION_LINK on WhatsApp and repeat into a new draft.
+/// verification code, and actions to preview/print, send the PDF (and the
+/// PRESCRIPTION_LINK once patient pages exist) and repeat into a new draft.
 class PrescriptionDetailPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const PrescriptionDetailPage({
@@ -115,7 +116,7 @@ class _PrescriptionDetailPageState
   Future<void> _share(Prescription rx) => _run(() async {
     final bytes = await _pdf(rx);
     if (bytes == null) return;
-    await sharePdfBytes(
+    await ref.read(pdfSharerProvider)(
       bytes,
       fileName: 'prescription-${rx.verificationCode}.pdf',
       subject: 'Prescription ${rx.verificationCode}',
@@ -291,19 +292,21 @@ class _PrescriptionDetailPageState
                     const SizedBox(height: AppSpacing.sm),
                     BigActionButton(
                       key: const ValueKey('rx-share'),
-                      label: 'Share PDF',
+                      label: sendPdfLabel,
                       icon: Icons.share_outlined,
                       tonal: true,
                       onPressed: _busy ? null : () => _share(rx),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    BigActionButton(
-                      key: const ValueKey('rx-whatsapp'),
-                      label: 'Send link on WhatsApp',
-                      icon: Icons.chat_outlined,
-                      tonal: true,
-                      onPressed: _busy ? null : () => _sendLink(rx),
-                    ),
+                    if (ref.watch(patientLinksLiveProvider)) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      BigActionButton(
+                        key: const ValueKey('rx-whatsapp'),
+                        label: 'Send link on WhatsApp',
+                        icon: Icons.chat_outlined,
+                        tonal: true,
+                        onPressed: _busy ? null : () => _sendLink(rx),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -35,8 +35,9 @@ bool? snapshotIntact(TreatmentPlan plan, Iterable<TreatmentPlanLine> lines) {
   return hash == computePlanSnapshotHash(plan, lines);
 }
 
-/// Placeholder link sent in estimate messages until the patient portal
-/// exists; the UI tells the dentist to share the PDF itself.
+/// Placeholder link of the estimate message. The message is offered only
+/// when `patientLinksLiveProvider` is on, which must not happen before this
+/// points at a real page.
 const String pendingPortalLink = 'https://link.pending';
 
 /// `Phase 1`, `Phase 2`, ...

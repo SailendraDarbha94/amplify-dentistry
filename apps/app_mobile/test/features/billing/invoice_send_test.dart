@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/patient_links.dart';
 import 'package:ampdent_mobile/features/billing/billing_strings.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
 import 'package:flutter/material.dart';
@@ -9,13 +10,17 @@ import 'billing_test_env.dart';
 
 /// The invoice link leaves the phone only through [PatientMessenger]: the
 /// opt-in policy applies and the message-log row ends `sent` or `cancelled`,
-/// never stuck at `queued`.
+/// never stuck at `queued`. The link is offered only once patient pages
+/// exist, so these tests turn [patientLinksLiveProvider] on.
 void main() {
   late BillingTestEnv env;
   late Invoice invoice;
 
   Future<void> open(WidgetTester tester, {bool launchSucceeds = true}) async {
-    env = await BillingTestEnv.open(launchSucceeds: launchSucceeds);
+    env = await BillingTestEnv.open(
+      launchSucceeds: launchSucceeds,
+      overrides: [patientLinksLiveProvider.overrideWithValue(true)],
+    );
     addTearDown(env.close);
     invoice = await issueFixtureInvoice(env, await seedTwoProcedures(env));
     await env.pump(

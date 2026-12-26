@@ -7,6 +7,7 @@ import 'package:ampdent_mobile/features/recall/reason_sheet.dart';
 import 'package:ampdent_mobile/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,11 +36,13 @@ class FeatureHarness {
   final DateTime now;
 
   /// Opens a harness; see [AppTestEnv.open] for the fixture flags.
+  /// [overrides] come last.
   static Future<FeatureHarness> open({
     DateTime? now,
     bool withPatient = true,
     bool launchSucceeds = true,
     String initialLocation = '/recall',
+    List<Override> overrides = const [],
   }) async {
     final env = await AppTestEnv.open(withPatient: withPatient);
     final launched = <Uri>[];
@@ -63,6 +66,7 @@ class FeatureHarness {
           ref.onDispose(router.dispose);
           return router;
         }),
+        ...overrides,
       ],
     );
     return FeatureHarness._(env, container, launched, clock);

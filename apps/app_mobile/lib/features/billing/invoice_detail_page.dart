@@ -1,6 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
+import 'package:ampdent_mobile/core/patient_links.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -17,8 +18,8 @@ import 'payment_sheet.dart';
 import 'refund_sheet.dart';
 
 /// One invoice: header, lines, totals, payments and the actions (record
-/// payment, refund, PDF preview with print/share, WhatsApp link, void with
-/// reason). With [openPdf] the PDF preview opens on top right away.
+/// payment, refund, PDF preview with print/share, the PDF to the patient (or
+/// the WhatsApp link once patient pages exist), void with reason). With [openPdf] the PDF preview opens on top right away.
 class InvoiceDetailPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const InvoiceDetailPage({
@@ -43,6 +44,7 @@ class InvoiceDetailPage extends ConsumerStatefulWidget {
 
 class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
   bool _pdfOpened = false;
+  bool _sharing = false;
 
   InvoiceRef get _ref =>
       (patientId: widget.patientId, invoiceId: widget.invoiceId);
@@ -191,14 +193,24 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              OutlinedButton.icon(
-                key: const ValueKey('invoice-send'),
-                onPressed: clinic == null
-                    ? null
-                    : () => _sendLink(clinic, p, inv, payments),
-                icon: const Icon(Icons.chat_outlined),
-                label: Text(BillingStrings.sendLink),
-              ),
+              if (ref.watch(patientLinksLiveProvider))
+                OutlinedButton.icon(
+                  key: const ValueKey('invoice-send'),
+                  onPressed: clinic == null
+                      ? null
+                      : () => _sendLink(clinic, p, inv, payments),
+                  icon: const Icon(Icons.chat_outlined),
+                  label: Text(BillingStrings.sendLink),
+                )
+              else
+                OutlinedButton.icon(
+                  key: const ValueKey('invoice-share-pdf'),
+                  onPressed: clinic == null || _sharing
+                      ? null
+                      : () => _sharePdf(clinic, p, inv),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text(sendPdfLabel),
+                ),
               if (canRefund)
                 OutlinedButton.icon(
                   key: const ValueKey('invoice-refund'),
@@ -272,6 +284,42 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  /// Renders the invoice as its preview does, payments included, and hands
+  /// the PDF to the share sheet. The payments are read here so the document
+  /// never goes out from a list that is still loading.
+  Future<void> _sharePdf(
+    Clinic clinic,
+    Patient patient,
+    Invoice invoice,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.strings.somethingWentWrong;
+    setState(() => _sharing = true);
+    try {
+      final fonts = await ref.read(documentFontsProvider.future);
+      final payments = await ref
+          .read(billingRepositoryProvider)
+          .paymentsForInvoice(invoice.id);
+      final bytes = await renderInvoicePdf(
+        fonts: fonts,
+        clinic: clinic,
+        patient: patient,
+        invoice: invoice,
+        payments: payments,
+      );
+      await ref.read(pdfSharerProvider)(
+        bytes,
+        fileName: '${invoice.number}.pdf',
+        subject: invoice.number,
+      );
+    } on Object catch (e) {
+      const Logger('billing').warning('sharing an invoice failed', error: e);
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    } finally {
+      if (mounted) setState(() => _sharing = false);
     }
   }
 
