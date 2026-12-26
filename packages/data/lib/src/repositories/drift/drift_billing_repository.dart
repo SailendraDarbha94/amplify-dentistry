@@ -324,15 +324,22 @@ class DriftBillingRepository extends DatabaseAccessor<AppDatabase>
 
   @override
   Future<List<Invoice>> outstandingInvoices(String clinicId) =>
-      (select(invoicesTable)
-            ..where(
-              (t) =>
-                  t.clinicId.equals(clinicId) &
-                  t.status.isInValues(const [
-                    InvoiceStatus.issued,
-                    InvoiceStatus.partiallyPaid,
-                  ]),
-            )
-            ..orderBy([(t) => OrderingTerm.asc(t.issuedAt)]))
-          .get();
+      _outstandingQuery(clinicId).get();
+
+  @override
+  Stream<List<Invoice>> watchOutstandingInvoices(String clinicId) =>
+      _outstandingQuery(clinicId).watch();
+
+  SimpleSelectStatement<$InvoicesTable, Invoice> _outstandingQuery(
+    String clinicId,
+  ) => select(invoicesTable)
+    ..where(
+      (t) =>
+          t.clinicId.equals(clinicId) &
+          t.status.isInValues(const [
+            InvoiceStatus.issued,
+            InvoiceStatus.partiallyPaid,
+          ]),
+    )
+    ..orderBy([(t) => OrderingTerm.asc(t.issuedAt)]);
 }

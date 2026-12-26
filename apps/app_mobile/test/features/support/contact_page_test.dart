@@ -103,6 +103,8 @@ void main() {
       await env.go(tester, '/more');
       final entry = find.byKey(const ValueKey('more-$contactLocation'));
       await tester.scrollUntilVisible(entry, 200);
+      await tester.ensureVisible(entry);
+      await settle(tester);
       expect(
         find.descendant(of: entry, matching: find.text('Contact us')),
         findsOneWidget,

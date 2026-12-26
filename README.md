@@ -32,7 +32,8 @@ What works now, all offline on the phone's SQLite store:
   e-sign, clinical notes with versions, medical history red flags and photos,
   prescriptions with allergy and schedule checks, GST invoices, payments,
   refunds and ledger, procedure-triggered recall and incomplete-treatment
-  follow-up, lab cases with slips, sterilisation and licence log, patient and
+  follow-up, lab cases with slips, sterilisation and licence log, a Money page with the takings of
+  a day or month by payment method and everyone who owes, patient and
   clinic export with the audit trail, and a Today dashboard with the five
   KPIs.
 

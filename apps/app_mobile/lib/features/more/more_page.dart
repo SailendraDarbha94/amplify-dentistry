@@ -1,5 +1,6 @@
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/money/money_strings.dart';
 import 'package:ampdent_mobile/features/support/routes.dart'
     show contactLocation;
 import 'package:ampdent_mobile/features/support/support_strings.dart';
@@ -33,6 +34,12 @@ class MoreMenuEntry {
 
 /// Entries shown on the More page, in order.
 const List<MoreMenuEntry> moreMenuEntries = [
+  MoreMenuEntry(
+    icon: Icons.currency_rupee,
+    label: MoneyStrings.title,
+    route: '/money',
+    description: MoneyStrings.moreDescription,
+  ),
   MoreMenuEntry(
     icon: Icons.notifications_outlined,
     label: 'Recall',
@@ -77,8 +84,8 @@ const List<MoreMenuEntry> moreMenuEntries = [
   ),
 ];
 
-/// The More tab: links to recall, lab, compliance, export, audit, settings
-/// and the contact page, with the clinic and acting member on top.
+/// The More tab: links to money, recall, lab, compliance, export, audit,
+/// settings and the contact page, with the clinic and acting member on top.
 class MorePage extends ConsumerWidget {
   /// Creates the page.
   const MorePage({super.key});

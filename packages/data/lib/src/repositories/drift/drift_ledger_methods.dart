@@ -198,28 +198,36 @@ mixin DriftLedgerMethods
             ..orderBy([(t) => OrderingTerm.desc(t.receivedAt)]))
           .get();
 
+  SimpleSelectStatement<$PaymentsTable, Payment> _clinicPaymentsQuery(
+    String clinicId,
+    DateTime? from,
+    DateTime? to,
+  ) => select(_payments)
+    ..where((t) {
+      var where = t.clinicId.equals(clinicId);
+      if (from != null) {
+        where = where & t.receivedAt.isBiggerOrEqualValue(encodeIsoUtc(from));
+      }
+      if (to != null) {
+        where = where & t.receivedAt.isSmallerThanValue(encodeIsoUtc(to));
+      }
+      return where;
+    })
+    ..orderBy([(t) => OrderingTerm.desc(t.receivedAt)]);
+
   @override
   Future<List<Payment>> paymentsForClinic(
     String clinicId, {
     DateTime? from,
     DateTime? to,
-  }) =>
-      (select(_payments)
-            ..where((t) {
-              var where = t.clinicId.equals(clinicId);
-              if (from != null) {
-                where =
-                    where &
-                    t.receivedAt.isBiggerOrEqualValue(encodeIsoUtc(from));
-              }
-              if (to != null) {
-                where =
-                    where & t.receivedAt.isSmallerThanValue(encodeIsoUtc(to));
-              }
-              return where;
-            })
-            ..orderBy([(t) => OrderingTerm.desc(t.receivedAt)]))
-          .get();
+  }) => _clinicPaymentsQuery(clinicId, from, to).get();
+
+  @override
+  Stream<List<Payment>> watchPaymentsForClinic(
+    String clinicId, {
+    DateTime? from,
+    DateTime? to,
+  }) => _clinicPaymentsQuery(clinicId, from, to).watch();
 
   @override
   Future<List<Payment>> paymentsForInvoice(String invoiceId) =>
@@ -308,6 +316,21 @@ mixin DriftLedgerMethods
   @override
   Stream<Money> watchPatientBalance(String patientId) =>
       watchLedger(patientId).map(ledgerBalance);
+
+  @override
+  Stream<Map<String, Money>> watchOwingBalances(String clinicId) {
+    final balance = _ledger.amount.sum();
+    final query = selectOnly(_ledger)
+      ..addColumns([_ledger.patientId, balance])
+      ..where(_ledger.clinicId.equals(clinicId))
+      ..groupBy([_ledger.patientId], having: balance.isBiggerThanValue(0));
+    return query.watch().map(
+      (rows) => {
+        for (final row in rows)
+          row.read(_ledger.patientId)!: Money.paise(row.read(balance)!),
+      },
+    );
+  }
 
   @override
   Future<Map<String, Money>> aging(String clinicId, {DateTime? asOf}) async =>
