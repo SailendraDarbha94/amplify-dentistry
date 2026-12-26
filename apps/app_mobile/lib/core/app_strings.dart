@@ -26,6 +26,11 @@ abstract final class MobileStrings {
   /// Onboarding title.
   static const String setUpYourClinic = 'Set up your clinic';
 
+  /// Under the clinic's UPI id field, at setup and in settings: what the
+  /// id is used for.
+  static const String upiIdHint =
+      'Optional; patients scan a QR to pay, at payment and on invoices';
+
   /// Validation message for the mandatory council registration number.
   static const String registrationNumberRequired =
       'Registration number is required (DCI Code 3.4.1)';

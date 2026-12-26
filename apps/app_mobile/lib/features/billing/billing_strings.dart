@@ -24,7 +24,6 @@ abstract final class BillingStrings {
   static const String voidInvoice = 'Void invoice';
   static const String previewPdf = 'Preview / print PDF';
   static const String sendLink = 'Send on WhatsApp';
-  static const String openUpiApp = 'Open UPI app';
   static const String familyView = 'Family view';
   static const String familyViewHint =
       'Ledger across patients sharing this guardian phone (read-only)';
@@ -64,6 +63,20 @@ abstract final class BillingStrings {
   static const String payTo = 'Pay to';
   static const String upiNotConfigured =
       'No UPI ID in clinic settings. Add one under Settings > Clinic.';
+  static const String copyUpiId = 'Copy UPI ID';
+  static const String upiScanHint =
+      'The patient scans this with any UPI app. Save once the payment '
+      'shows.';
+  static const String upiQrNeedsAmount = 'Enter the amount to show the UPI QR.';
+  static const String upiQrAmountTooHigh =
+      'The amount is more than the balance, so no UPI QR is shown.';
+
+  /// Heading above the UPI QR; [amount] is already formatted.
+  static String scanToPay(String amount) => 'Scan to pay $amount';
+
+  /// What a screen reader says for the UPI QR.
+  static String upiQrLabel(String amount, String upiId) =>
+      'UPI QR code to pay $amount to $upiId';
   static const String amountRequired = 'Enter an amount';
   static const String amountExceedsBalance = 'Exceeds the outstanding balance';
   static const String amountExceedsPaid = 'Exceeds the amount paid';

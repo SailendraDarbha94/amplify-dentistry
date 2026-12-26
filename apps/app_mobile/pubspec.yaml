@@ -36,6 +36,8 @@ dependencies:
   collection: ^1.19.0
   signature: ^6.0.0
   printing: ^5.14.0
+  # Already resolved through pdf (barcode); draws the UPI QR on screen.
+  qr: ^3.0.2
   share_plus: ^13.0.0
   image_picker: ^1.1.2
   flutter_image_compress: ^2.5.0

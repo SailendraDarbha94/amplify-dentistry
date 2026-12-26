@@ -62,25 +62,6 @@ abstract final class PaymentValidators {
   }
 }
 
-/// `upi://pay?...` link for the clinic's static VPA, opened by any UPI app.
-Uri upiPaymentUri({
-  required String vpa,
-  required String payeeName,
-  required Money amount,
-  String? note,
-}) => Uri(
-  scheme: 'upi',
-  host: 'pay',
-  queryParameters: {
-    'pa': vpa,
-    'pn': payeeName,
-    'am':
-        '${amount.wholeRupees}.${amount.fractionPaise.toString().padLeft(2, '0')}',
-    'cu': 'INR',
-    if (note != null && note.isNotEmpty) 'tn': note,
-  },
-);
-
 /// Writes payments and refunds through the [BillingRepository] under one
 /// actor. Every write is append-only; the repository posts the ledger entry
 /// and updates the linked invoice in the same transaction.
