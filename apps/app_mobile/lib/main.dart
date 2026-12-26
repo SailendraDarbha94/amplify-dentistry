@@ -15,6 +15,7 @@ import 'core/cloud_auth.dart';
 import 'core/cloud_lifecycle.dart';
 import 'core/device_session_storage.dart';
 import 'core/device_vault.dart';
+import 'core/error_reports/error_reporting.dart';
 import 'core/logging.dart';
 import 'core/orphaned_session.dart';
 import 'core/providers.dart';
@@ -24,7 +25,10 @@ import 'core/temp_sweep.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  installLogging();
+  // Before anything can fail: from here on an error becomes a report with
+  // no text in it (README.md, "Error reports").
+  final errors = installErrorReporting();
+  installLogging(onError: errors.recordLogged);
   await initializeDateFormatting('en_IN');
   // The store folder first: it moves an older build's files out of the
   // documents directory before anything opens them (README.md, "Phone
@@ -33,6 +37,10 @@ Future<void> main() async {
   // Temporary copies a share, a pick or an earlier build left behind (README
   // "Where data lives"); runs alongside the launch and never in the store.
   unawaited(sweepTemporaryCopiesAtLaunch(store: store.directory));
+  // Reports wait in the store folder until they can be sent.
+  unawaited(
+    errors.attachStore(FileErrorReportStore(() async => store.directory)),
+  );
   final db = AppDatabase.open(databaseName, directory: appStoreDirectory);
   const config = CloudConfig.fromEnvironment();
   const vault = PlatformDeviceVault();
@@ -47,6 +55,7 @@ Future<void> main() async {
   );
   final session = await bootstrapSession(db);
   final client = cloudAllowed ? await connectCloud(config, vault) : null;
+  if (client != null) sendErrorReportsThrough(errors, client);
   final continueOffline = await readContinueOffline(db);
   runApp(
     ProviderScope(
@@ -56,6 +65,7 @@ Future<void> main() async {
         cloudConfigProvider.overrideWithValue(config),
         cloudClientProvider.overrideWithValue(client),
         initialContinueOfflineProvider.overrideWithValue(continueOffline),
+        errorReporterProvider.overrideWithValue(errors),
       ],
       child: const AmpDentApp(),
     ),

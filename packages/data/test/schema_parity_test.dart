@@ -36,6 +36,9 @@ const Set<String> serverOnlyTables = {
   // dantAI usage meter (0015): one row per billable call, inserted by the
   // Edge Functions; read through `get_dantai_status`, never replicated.
   'dantai_usage',
+  // Error reports from the phones (0019): sent through `report_app_errors`,
+  // read by the service role only; the phone keeps its own in a file.
+  'app_error_reports',
 };
 
 void main() {

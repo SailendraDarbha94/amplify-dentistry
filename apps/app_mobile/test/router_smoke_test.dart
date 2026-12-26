@@ -45,6 +45,7 @@ const List<String> contractPaths = [
   '/settings/account',
   '/settings/whatsapp',
   '/sign-in',
+  '/contact',
   '/compliance',
   '/export',
   '/audit',
@@ -88,6 +89,27 @@ void main() {
       expect(
         sessionRedirect(hasClinic: false, signInGate: true, location: '/today'),
         '/sign-in',
+      );
+    });
+
+    test('the contact page is reachable with and without a clinic', () {
+      for (final hasClinic in [false, true]) {
+        for (final gate in [false, true]) {
+          expect(
+            sessionRedirect(
+              hasClinic: hasClinic,
+              signInGate: gate,
+              location: '/contact',
+            ),
+            isNull,
+            reason: 'hasClinic=$hasClinic gate=$gate',
+          );
+        }
+      }
+      // Only that page: nothing else is let through by its name.
+      expect(
+        sessionRedirect(hasClinic: false, location: '/contact/patients'),
+        '/onboarding',
       );
     });
   });

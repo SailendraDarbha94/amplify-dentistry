@@ -8,6 +8,9 @@ library;
 
 import 'dart:io';
 
+import 'package:ampdent_mobile/core/cloud_config.dart' show appBuildVersion;
+import 'package:ampdent_mobile/core/error_reports/error_reporting.dart'
+    show ErrorEnvironment, ErrorReporter, errorReporterProvider;
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/reachability.dart'
     show reachabilityProvider;
@@ -16,6 +19,8 @@ import 'package:ampdent_mobile/core/session.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_providers.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_session.dart';
 import 'package:ampdent_mobile/features/plan/plan_providers.dart';
+import 'package:ampdent_mobile/features/support/contact_page.dart';
+import 'package:ampdent_mobile/features/support/support_contact.dart';
 import 'package:ampdent_mobile/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +35,13 @@ import 'harness.dart';
 import 'screens.dart';
 import 'seed.dart';
 import 'tokens.dart';
+
+/// The build the contact page names on the board.
+const ErrorEnvironment _demoBuild = ErrorEnvironment(
+  appVersion: appBuildVersion,
+  platform: 'android',
+  osVersion: '',
+);
 
 /// The ids `FIGMA_EXPORT_ONLY` names (comma separated), or null for all of
 /// them. `first_run` stands for the onboarding steps.
@@ -156,6 +168,19 @@ void main() {
           dantaiBackendProvider.overrideWithValue(dantai.backend),
           microphoneProvider.overrideWithValue(dantai.microphone),
           dantaiStatusProvider.overrideWith((ref) async => DantaiDemo.status),
+          // The contact page with example details, on a named build: the
+          // real ones come from env.json and are not in the repository.
+          supportContactProvider.overrideWithValue(
+            const SupportContact(
+              whatsapp: '+91 90000 00001',
+              email: 'help@example.com',
+            ),
+          ),
+          appEnvironmentProvider.overrideWithValue(_demoBuild),
+          // Reporting on, as in a release build, with nothing waiting.
+          errorReporterProvider.overrideWithValue(
+            ErrorReporter(environment: _demoBuild),
+          ),
         ],
       );
       closers.add(() async {
