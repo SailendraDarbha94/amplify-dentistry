@@ -29,6 +29,19 @@ void main() {
     updatedAt: t,
   );
 
+  // The number tiles sit below the day's list and the shortcuts.
+  Future<void> scrollTo(WidgetTester tester, String key) async {
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey(key)),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settle(tester);
+  }
+
+  double top(WidgetTester tester, String key) =>
+      tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+
   setUp(() async {
     env = await FeatureTestEnv.open(withPatient: true);
     final r = env.repos;
@@ -135,6 +148,7 @@ void main() {
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
     expect(env.location, '/today');
+    await scrollTo(tester, 'kpi-noshow');
     expect(find.byKey(const ValueKey('kpi-production')), findsOneWidget);
     expect(
       find.text(Money.rupees(5000).format(showPaise: false)),
@@ -162,6 +176,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
+    await scrollTo(tester, 'kpi-noshow');
     expect(
       tester.getSemantics(find.byKey(const ValueKey('kpi-noshow'))).label,
       'No-show rate this month: 50%',
@@ -174,6 +189,7 @@ void main() {
   ) async {
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
+    await scrollTo(tester, 'kpi-production');
     await tester.tap(find.byKey(const ValueKey('kpi-production')));
     await settle(tester, frames: 12);
     expect(find.byKey(const ValueKey('completed-today-sheet')), findsOneWidget);
@@ -187,6 +203,7 @@ void main() {
   ) async {
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
+    await scrollTo(tester, 'kpi-unscheduled');
     await tester.tap(find.byKey(const ValueKey('kpi-unscheduled')));
     await settle(tester, frames: 12);
     expect(find.byKey(const ValueKey('unscheduled-sheet')), findsOneWidget);
@@ -195,6 +212,80 @@ void main() {
     await settle(tester, frames: 12);
     expect(env.location, '/schedule/new');
     expect(find.byKey(const ValueKey('unscheduled-sheet')), findsNothing);
+  });
+
+  testWidgets('the page opens on the day\'s patients: the next one and its '
+      'Start visit are on the first screen, above the shortcuts and the '
+      'numbers', (tester) async {
+    await env.pumpApp(tester);
+    await settle(tester, frames: 12);
+    // On screen before anything is scrolled.
+    expect(
+      find.byKey(const ValueKey('start-visit-appt-next')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      top(tester, 'today-appointment-appt-next'),
+      lessThan(top(tester, 'qa-new-patient')),
+    );
+    await scrollTo(tester, 'kpi-production');
+    expect(top(tester, 'qa-recall'), lessThan(top(tester, 'kpi-production')));
+  });
+
+  testWidgets('patients still to be seen are listed above the appointments '
+      'that are done for today', (tester) async {
+    await env.pumpApp(tester);
+    await settle(tester, frames: 12);
+    // 11:00 scheduled, then the heading, then 09:00 completed and 10:00
+    // no-show in time order.
+    final heading = top(tester, 'today-done-heading');
+    expect(top(tester, 'today-appointment-appt-next'), lessThan(heading));
+    expect(heading, lessThan(top(tester, 'today-appointment-appt-done')));
+    expect(
+      top(tester, 'today-appointment-appt-done'),
+      lessThan(top(tester, 'today-appointment-appt-noshow')),
+    );
+    expect(find.text('Done for today (2)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('today-no-one-left')), findsNothing);
+  });
+
+  testWidgets('once everyone has been seen the list says so', (tester) async {
+    await env.repos.appointments.upsert(
+      testCtx,
+      appointment(
+        'appt-next',
+        today.add(const Duration(hours: 11)),
+        AppointmentStatus.completed,
+      ),
+    );
+    await env.pumpApp(tester);
+    await settle(tester, frames: 12);
+    expect(find.byKey(const ValueKey('today-no-one-left')), findsOneWidget);
+    expect(find.text('Done for today (3)'), findsOneWidget);
+    expect(
+      top(tester, 'today-no-one-left'),
+      lessThan(top(tester, 'today-done-heading')),
+    );
+  });
+
+  testWidgets('the dantAI button stays on screen while the page scrolls', (
+    tester,
+  ) async {
+    await env.pumpApp(tester);
+    await settle(tester, frames: 12);
+    final dantai = find.byKey(const ValueKey('qa-dantai-home'));
+    expect(dantai.hitTestable(), findsOneWidget);
+    final before = tester.getTopLeft(dantai);
+    await scrollTo(tester, 'kpi-noshow');
+    expect(dantai.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(dantai), before);
+    // It ends above the page's last tile, not over it.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await settle(tester);
+    expect(
+      tester.getBottomLeft(find.byKey(const ValueKey('kpi-noshow'))).dy,
+      lessThanOrEqualTo(tester.getTopLeft(dantai).dy),
+    );
   });
 
   testWidgets('today list offers Start visit and opens the patient', (
