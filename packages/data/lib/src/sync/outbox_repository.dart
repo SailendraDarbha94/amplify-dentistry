@@ -116,6 +116,9 @@ abstract class OutboxRepository {
   /// Whether [rowId] of [targetTable] still has an unacknowledged entry (of
   /// any status: a held local change still protects the local row).
   Future<bool> hasPending(String targetTable, String rowId);
+
+  /// Those of [rowIds] for which [hasPending] holds.
+  Future<Set<String>> pendingAmong(String targetTable, Iterable<String> rowIds);
 }
 
 /// Drift implementation of [OutboxRepository].
@@ -356,5 +359,21 @@ class DriftOutboxRepository extends DatabaseAccessor<AppDatabase>
       readsFrom: {_t},
     ).get();
     return rows.isNotEmpty;
+  }
+
+  @override
+  Future<Set<String>> pendingAmong(
+    String targetTable,
+    Iterable<String> rowIds,
+  ) async {
+    final wanted = rowIds.toSet();
+    if (wanted.isEmpty) return const {};
+    final rows = await customSelect(
+      'SELECT DISTINCT row_id FROM sync_outbox '
+      'WHERE target_table = ? AND acked_at IS NULL',
+      variables: [Variable.withString(targetTable)],
+      readsFrom: {_t},
+    ).get();
+    return {for (final r in rows) r.read<String>('row_id')}..retainAll(wanted);
   }
 }

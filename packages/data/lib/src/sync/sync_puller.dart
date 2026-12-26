@@ -2,9 +2,11 @@
 /// under the per-table conflict policy.
 library;
 
+import 'dart:async';
+
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:drift/drift.dart';
-import 'package:supabase/supabase.dart';
+import 'package:supabase/supabase.dart' hide TableUpdate;
 
 import '../db/app_database.dart';
 import '../db/converters.dart';
@@ -67,6 +69,8 @@ class PullReport {
   int get applied => tables.fold(0, (n, t) => n + t.inserted + t.updated);
 }
 
+typedef _FirstPage = List<Map<String, dynamic>>;
+
 /// Pulls one clinic's rows for every synced table.
 class TablePuller {
   /// Creates the puller.
@@ -77,6 +81,7 @@ class TablePuller {
     required this.outbox,
     required this.clinicId,
     this.pageSize = 1000,
+    this.parallelRequests = 6,
     this.includeServerAuthored = false,
     this.numberRepair,
   });
@@ -101,6 +106,9 @@ class TablePuller {
   /// Rows per page.
   final int pageSize;
 
+  /// How many tables are asked for their first page at the same time.
+  final int parallelRequests;
+
   /// Frees a pulled patient's number when another local patient holds it,
   /// so the pull never trips the local unique index (null: no repair).
   final PatientNumberRepair? numberRepair;
@@ -113,11 +121,41 @@ class TablePuller {
 
   /// Pulls every table. With [since] non-null every watermark is lowered to
   /// that instant first.
+  ///
+  /// Most tables have nothing new on most pulls, so the time goes into
+  /// waiting for one answer after another: the first pages are requested
+  /// [parallelRequests] at a time. They are applied one table at a time in
+  /// [syncTables] order, parents before the rows that reference them.
   Future<PullReport> pullAll({DateTime? since}) async {
     final wasFull = await syncState.hasNoWatermarks;
     final reports = <TablePullReport>[];
-    for (final table in syncTables) {
-      reports.add(await pullTable(table, since: since));
+    final firstPages = [
+      for (final _ in syncTables) Completer<_FirstPage>()..future.ignore(),
+    ];
+    var next = 0;
+    var stopped = false;
+    Future<void> request() async {
+      while (!stopped && next < syncTables.length) {
+        final i = next++;
+        try {
+          firstPages[i].complete(await _firstPage(syncTables[i], since));
+        } catch (e, st) {
+          // Reported when its turn comes; the tables before it still apply.
+          firstPages[i].completeError(e, st);
+        }
+      }
+    }
+
+    final requests = [for (var i = 0; i < parallelRequests; i++) request()];
+    try {
+      for (final (i, table) in syncTables.indexed) {
+        reports.add(await _pullTable(table, await firstPages[i].future));
+      }
+    } finally {
+      // A pull that failed must not leave requests behind that overlap the
+      // next push.
+      stopped = true;
+      await Future.wait(requests);
     }
     if (wasFull) {
       await syncState.writeInstant(
@@ -129,55 +167,46 @@ class TablePuller {
   }
 
   /// Pulls one table page by page, advancing its watermark after each page.
-  Future<TablePullReport> pullTable(SyncTable table, {DateTime? since}) async {
-    final report = TablePullReport(table.name);
-    final codec = SyncRowCodec(
-      _tableInfo(table.name),
-      jsonTextColumns: table.jsonTextColumns,
-    );
+  Future<TablePullReport> pullTable(SyncTable table, {DateTime? since}) async =>
+      _pullTable(table, await _firstPage(table, since));
+
+  Future<_FirstPage> _firstPage(SyncTable table, DateTime? since) async {
     var wm = await syncState.watermark(table.name);
     if (since != null) {
       final floor = SyncWatermark(encodeIsoUtc(since));
       if (wm == null || parseInstant(wm.updatedAt).isAfter(since)) wm = floor;
     }
-    while (true) {
-      final List<Map<String, dynamic>> rows;
-      try {
-        rows = await _page(table, wm);
-      } catch (e) {
-        throw classifySyncError(e, table: table.name);
-      }
+    return _page(table, wm);
+  }
+
+  Future<TablePullReport> _pullTable(SyncTable table, _FirstPage first) async {
+    final report = TablePullReport(table.name);
+    final codec = SyncRowCodec(
+      _tableInfo(table.name),
+      jsonTextColumns: table.jsonTextColumns,
+    );
+    var rows = first;
+    while (rows.isNotEmpty) {
       report.fetched += rows.length;
-      if (rows.isEmpty) break;
-      // A patient renumbered to free a pulled number must clear the whole
-      // page, not only the row that collided.
-      final pageNumbers = table.name == 'patients'
-          ? [for (final r in rows) '${r['patient_number']}']
-          : const <String>[];
-      await db.transaction(() async {
-        for (final row in rows) {
-          await _apply(
-            table,
-            codec,
-            row.cast<String, Object?>(),
-            report,
-            pageNumbers,
-          );
-        }
-      });
+      final page = [for (final r in rows) r.cast<String, Object?>()];
+      await db.transaction(() => _applyPage(table, codec, page, report));
       final last = rows.last;
-      wm = SyncWatermark(
+      final wm = SyncWatermark(
         '${last['updated_at']}',
         lastKey: '${last[table.orderKey]}',
       );
       await syncState.setWatermark(table.name, wm);
       if (rows.length < pageSize) break;
+      rows = await _page(table, wm);
     }
     if (report.fetched > 0) _log.info('$report');
     return report;
   }
 
-  Future<List<Map<String, dynamic>>> _page(SyncTable table, SyncWatermark? wm) {
+  Future<List<Map<String, dynamic>>> _page(
+    SyncTable table,
+    SyncWatermark? wm,
+  ) async {
     var q = client.from(table.name).select().eq(table.scopeColumn, clinicId);
     if (table.skipServerAuthored && !includeServerAuthored) {
       q = q.neq('device_id', 'server').not('actor_id', 'is', null);
@@ -191,10 +220,125 @@ class TablePuller {
               '${table.orderKey}.gt."${wm.lastKey}")',
             );
     }
-    return q
-        .order('updated_at', ascending: true)
-        .order(table.orderKey, ascending: true)
-        .limit(pageSize);
+    try {
+      return await q
+          .order('updated_at', ascending: true)
+          .order(table.orderKey, ascending: true)
+          .limit(pageSize);
+    } catch (e) {
+      throw classifySyncError(e, table: table.name);
+    }
+  }
+
+  /// Writes one page under the conflict policy. What the policy needs to
+  /// know about the page's rows is read once for all of them and new rows
+  /// go in as one batch: a query per row made the first pull of a clinic
+  /// with years of records take minutes.
+  Future<void> _applyPage(
+    SyncTable table,
+    SyncRowCodec codec,
+    List<Map<String, Object?>> page,
+    TablePullReport report,
+  ) async {
+    if (!table.hasIdKey || await _numbersCollide(table, page)) {
+      // `settings` (a two-part key, few rows), and a page of patients whose
+      // numbers must be freed one after the other.
+      final numbers = table.name == 'patients'
+          ? [for (final r in page) '${r['patient_number']}']
+          : const <String>[];
+      for (final row in page) {
+        await _apply(table, codec, row, report, numbers);
+      }
+      return;
+    }
+    final info = codec.table;
+    final ids = [for (final r in page) '${r['id']}'];
+    final marks = List.filled(ids.length, '?').join(', ');
+    final vars = [for (final id in ids) Variable.withString(id)];
+    final at = codec.hasUpdatedAt ? '"updated_at"' : 'NULL';
+    final local = {
+      for (final r
+          in await db
+              .customSelect(
+                'SELECT "id", $at AS at FROM "${table.name}" '
+                'WHERE "id" IN ($marks)',
+                variables: vars,
+              )
+              .get())
+        r.read<String>('id'): r.read<String?>('at'),
+    };
+    final fresh = [
+      for (final r in page)
+        if (!local.containsKey('${r['id']}')) codec.fromServer(r),
+    ];
+    if (fresh.isNotEmpty) {
+      await db.batch((b) {
+        for (final values in fresh) {
+          final (sql, args) = codec.insertSql(values);
+          b.customStatement(
+            sql,
+            [for (final v in args) v.value],
+            [TableUpdate.onTable(info, kind: UpdateKind.insert)],
+          );
+        }
+      });
+      for (final values in fresh) {
+        await _afterInsert(table, ['${values['id']}']);
+      }
+      report.inserted += fresh.length;
+    }
+    if (local.isEmpty) return;
+    if (table.policy == SyncConflictPolicy.appendOnly) {
+      report.keptAppendOnly += local.length;
+      return;
+    }
+    final pending = await outbox.pendingAmong(table.name, local.keys);
+    for (final row in page) {
+      final id = '${row['id']}';
+      if (!local.containsKey(id)) continue;
+      if (pending.contains(id)) {
+        report.keptPending++;
+        continue;
+      }
+      if (local[id] case final localAt?
+          when !parseInstant('${row['updated_at']}')
+              .isAfter(parseInstant(localAt))) {
+        report.keptNewer++;
+        continue;
+      }
+      final (sql, args) = codec.updateSql(
+        codec.fromServer(row),
+        table.keyColumns,
+      );
+      await db.customUpdate(sql, variables: args, updates: {info});
+      report.updated++;
+    }
+  }
+
+  /// Whether a patient of [page] comes with a number another local patient
+  /// holds.
+  Future<bool> _numbersCollide(
+    SyncTable table,
+    List<Map<String, Object?>> page,
+  ) async {
+    if (table.name != 'patients') return false;
+    final byNumber = {
+      for (final r in page) '${r['patient_number']}': '${r['id']}',
+    };
+    final marks = List.filled(byNumber.length, '?').join(', ');
+    final holders = await db
+        .customSelect(
+          'SELECT "id", "patient_number" FROM "patients" '
+          'WHERE "clinic_id" = ? AND "patient_number" IN ($marks)',
+          variables: [
+            Variable.withString(clinicId),
+            for (final n in byNumber.keys) Variable.withString(n),
+          ],
+        )
+        .get();
+    return holders.any(
+      (h) => byNumber[h.read<String>('patient_number')] != h.read<String>('id'),
+    );
   }
 
   Future<void> _apply(

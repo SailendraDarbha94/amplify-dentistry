@@ -75,10 +75,17 @@ class FakePostgrest {
   /// Number of upsert requests answered per table (diagnostics).
   final Map<String, int> upserts = {};
 
+  /// Tables whose reads are refused (403).
+  final Set<String> refuseReads = {};
+
   /// Extra latency per request (for concurrency tests).
   Duration latency = Duration.zero;
   int inFlight = 0;
   int maxInFlight = 0;
+
+  /// Whether a read and a write were ever in flight together.
+  bool mixedInFlight = false;
+  final Map<String, int> _methodsInFlight = {};
 
   int _micros = DateTime.utc(2026, 10, 20, 8).microsecondsSinceEpoch;
   int invoiceCounter = 0;
@@ -130,6 +137,8 @@ class FakePostgrest {
   Future<http.Response> handle(http.Request req) async {
     inFlight++;
     if (inFlight > maxInFlight) maxInFlight = inFlight;
+    _methodsInFlight.update(req.method, (n) => n + 1, ifAbsent: () => 1);
+    if (_methodsInFlight.length > 1) mixedInFlight = true;
     try {
       if (latency > Duration.zero) await Future<void>.delayed(latency);
       final segments = req.url.pathSegments;
@@ -155,6 +164,11 @@ class FakePostgrest {
         res = switch (req.method) {
           'POST' when rpc => _rpc(segments.last, body),
           'POST' => _upsert(table, req, body is List ? body : [body]),
+          'GET' when refuseReads.contains(table) => _error(
+            403,
+            'injected refusal',
+            pgCode: '42501',
+          ),
           'GET' => _select(table, req.url.queryParameters),
           _ => _error(405, 'unsupported'),
         };
@@ -169,6 +183,8 @@ class FakePostgrest {
       );
     } finally {
       inFlight--;
+      _methodsInFlight.update(req.method, (n) => n - 1);
+      _methodsInFlight.removeWhere((_, n) => n == 0);
     }
   }
 

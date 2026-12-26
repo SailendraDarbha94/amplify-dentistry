@@ -584,8 +584,14 @@ table, `audit_events` included, a server-assigned `updated_at` and an index on
 of a pull that started with none. `pullSince(DateTime)` lowers every
 watermark to that instant first; `resetWatermarks()` forces a full re-pull.
 
+Most tables have nothing new on most pulls, so the first pages are requested
+six at a time; they are applied one table at a time in push order. A pull that
+fails waits for the requests it still has open, so nothing of it overlaps the
+next push.
+
 Pulled rows are written straight into the tables (no audit event, no outbox
-row) inside one transaction per page, under the per-table policy:
+row) inside one transaction per page, under the per-table policy. What the policy
+needs to know about a page's rows is read once for the page:
 
 | Tables | Policy | On pull when the row exists locally |
 |---|---|---|
