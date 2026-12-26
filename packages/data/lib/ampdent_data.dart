@@ -30,6 +30,7 @@ export 'src/repositories/clinical_repository.dart';
 export 'src/repositories/compliance_repository.dart';
 export 'src/repositories/consent_repository.dart';
 export 'src/repositories/drift/audited_writer.dart';
+export 'src/repositories/drift/clinic_overview.dart';
 export 'src/repositories/drift/drift_appointment_repository.dart';
 export 'src/repositories/drift/drift_audit_repository.dart';
 export 'src/repositories/drift/drift_billing_repository.dart';

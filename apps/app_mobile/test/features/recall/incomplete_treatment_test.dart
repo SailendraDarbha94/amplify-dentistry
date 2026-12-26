@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/features/recall/incomplete_treatment.dart';
+import 'package:ampdent_terminology/ampdent_terminology.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'feature_harness.dart';
@@ -161,5 +162,20 @@ void main() {
     expect(isCrownCode('CRN-PFM'), isTrue);
     expect(isCrownCode('IMP-CROWN'), isTrue);
     expect(isCrownCode('COMP-POST-1'), isFalse);
+  });
+
+  test('every root canal and crown of the catalogue has a code the '
+      'clinic-wide query loads', () {
+    final codes = indianProcedureCatalogue
+        .map((p) => p.code)
+        .where((c) => isRootCanalCode(c) || isCrownCode(c));
+    expect(codes, isNotEmpty);
+    for (final code in codes) {
+      expect(
+        rootCanalAndCrownCodePrefixes.any(code.startsWith),
+        isTrue,
+        reason: code,
+      );
+    }
   });
 }

@@ -1,12 +1,13 @@
 /// Live data behind the Today dashboard.
 ///
 /// Repositories are patient-scoped by design, so the clinic-wide aggregates
-/// (production, collections, accepted plans) read the Drift tables directly
-/// through [databaseProvider] and filter in Dart; these are read-only
-/// streams and every write still goes through a repository.
+/// (production, collections, accepted plans) come from [ClinicOverview];
+/// these are read-only streams and every write still goes through a
+/// repository.
 library;
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -83,16 +84,18 @@ final StreamProvider<List<Appointment>> horizonAppointmentsProvider =
           .watchRange(clinicId, from.toUtc(), to.toUtc());
     });
 
-/// Every procedure row of the clinic (live, read-only).
-final StreamProvider<List<ProcedureRecord>> clinicProceduresProvider =
+/// Procedures completed on the local calendar day of now (live, read-only).
+final StreamProvider<List<ProcedureRecord>> todaysProceduresProvider =
     StreamProvider<List<ProcedureRecord>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final db = ref.watch(databaseProvider);
-      return db
-          .select(db.procedures)
-          .watch()
-          .map((rows) => rows.where((p) => p.clinicId == clinicId).toList());
+      final start = startOfLocalDay(ref.watch(clockProvider)());
+      return ClinicOverview(ref.watch(databaseProvider))
+          .watchCompletedProcedures(
+            clinicId,
+            from: start,
+            to: DateTime(start.year, start.month, start.day + 1),
+          );
     });
 
 /// Payments received by the clinic this month (live, read-only).
@@ -101,80 +104,46 @@ final StreamProvider<List<Payment>> monthPaymentsProvider =
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
       final now = ref.watch(clockProvider)();
-      final db = ref.watch(databaseProvider);
-      return db
-          .select(db.payments)
-          .watch()
-          .map(
-            (rows) => rows
-                .where(
-                  (p) =>
-                      p.clinicId == clinicId &&
-                      sameLocalMonth(p.receivedAt, now),
-                )
-                .toList(),
-          );
+      return ClinicOverview(ref.watch(databaseProvider)).watchPayments(
+        clinicId,
+        from: startOfLocalMonth(now),
+        to: startOfNextLocalMonth(now),
+      );
     });
 
-/// Accepted treatment plans of the clinic (live, read-only).
-final StreamProvider<List<TreatmentPlan>> acceptedPlansProvider =
-    StreamProvider<List<TreatmentPlan>>((ref) {
+/// Accepted plans, the lines still open on them and the procedures of those
+/// lines (live, read-only).
+final StreamProvider<AcceptedWork> acceptedWorkProvider =
+    StreamProvider<AcceptedWork>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
-      if (clinicId == null) return Stream.value(const []);
-      final db = ref.watch(databaseProvider);
-      return db
-          .select(db.treatmentPlans)
-          .watch()
-          .map(
-            (rows) => rows
-                .where(
-                  (p) =>
-                      p.clinicId == clinicId &&
-                      p.status == TreatmentPlanStatus.accepted,
-                )
-                .toList(),
-          );
-    });
-
-/// Lines of every accepted plan, loaded through the repository so removed
-/// lines are excluded.
-final StreamProvider<List<TreatmentPlanLine>> acceptedPlanLinesProvider =
-    StreamProvider<List<TreatmentPlanLine>>((ref) {
-      final plans = ref.watch(acceptedPlansProvider).value;
-      if (plans == null || plans.isEmpty) return Stream.value(const []);
-      final repo = ref.watch(treatmentPlanRepositoryProvider);
-      return Stream.fromFuture(() async {
-        final all = <TreatmentPlanLine>[];
-        for (final plan in plans) {
-          all.addAll(await repo.linesForPlan(plan.id));
-        }
-        return all;
-      }());
+      if (clinicId == null) {
+        return Stream.value((plans: [], lines: [], procedures: []));
+      }
+      return ClinicOverview(ref.watch(databaseProvider))
+          .watchAcceptedWork(clinicId);
     });
 
 /// The five dashboard numbers; null until every input has loaded once.
 final Provider<TodayKpis?> todayKpisProvider = Provider<TodayKpis?>((ref) {
-  final procedures = ref.watch(clinicProceduresProvider).value;
+  final procedures = ref.watch(todaysProceduresProvider).value;
   final payments = ref.watch(monthPaymentsProvider).value;
   final recalls = ref.watch(dueRecallsProvider).value;
-  final plans = ref.watch(acceptedPlansProvider).value;
-  final lines = ref.watch(acceptedPlanLinesProvider).value;
+  final accepted = ref.watch(acceptedWorkProvider).value;
   final appointments = ref.watch(horizonAppointmentsProvider).value;
   if (procedures == null ||
       payments == null ||
       recalls == null ||
-      plans == null ||
-      lines == null ||
+      accepted == null ||
       appointments == null) {
     return null;
   }
   return TodayKpis.compute(
     now: ref.watch(clockProvider)(),
-    procedures: procedures,
+    procedures: [...procedures, ...accepted.procedures],
     payments: payments,
     dueRecalls: recalls,
-    plans: plans,
-    lines: lines,
+    plans: accepted.plans,
+    lines: accepted.lines,
     appointments: appointments,
   );
 });

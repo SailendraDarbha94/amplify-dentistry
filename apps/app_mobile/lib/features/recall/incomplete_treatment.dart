@@ -69,6 +69,18 @@ class IncompleteTreatment {
   }
 }
 
+/// How the codes this file looks at begin: the root canals and crowns that
+/// [isRootCanalCode] and [isCrownCode] pick out. A query that loads rows for
+/// [detectIncompleteTreatments] may leave out other finished work.
+const List<String> rootCanalAndCrownCodePrefixes = [
+  'RCT-',
+  'RERCT',
+  'CRN-',
+  'BRG-',
+  'IMP-CROWN',
+  'ONLAY-CER',
+];
+
 /// Whether [code] is a root canal catalogue code (`RCT-*`, `RERCT`).
 bool isRootCanalCode(String code) => code.startsWith('RCT-') || code == 'RERCT';
 
@@ -104,6 +116,14 @@ List<IncompleteTreatment> detectIncompleteTreatments(
   final out = <IncompleteTreatment>[];
   final stalledBefore = now.subtract(const Duration(days: stalledAfterDays));
   final crownBefore = now.subtract(const Duration(days: crownGraceDays));
+  // By patient, so a root canal is held against that patient's few crowns
+  // and not against every procedure the clinic ever did.
+  final crowns = <String, List<ProcedureRecord>>{};
+  for (final p in all) {
+    if (isCrownCode(p.code) && _countsAsPlanned(p.status)) {
+      (crowns[p.patientId] ??= []).add(p);
+    }
+  }
 
   for (final p in all) {
     if (p.status == ProcedureStatus.inProgress) {
@@ -129,12 +149,8 @@ List<IncompleteTreatment> detectIncompleteTreatments(
     final completedAt = p.completedAt!;
     if (!completedAt.isBefore(crownBefore)) continue;
     final tooth = p.tooth!;
-    final crowned = all.any(
-      (c) =>
-          c.patientId == p.patientId &&
-          isCrownCode(c.code) &&
-          _countsAsPlanned(c.status) &&
-          _coversTooth(c, tooth),
+    final crowned = (crowns[p.patientId] ?? const []).any(
+      (c) => _coversTooth(c, tooth),
     );
     if (crowned) continue;
     out.add(

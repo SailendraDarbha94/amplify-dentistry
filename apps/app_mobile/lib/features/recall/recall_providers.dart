@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,20 +50,18 @@ groupedRecallsProvider = Provider<AsyncValue<Map<RecallGroup, List<Recall>>>>((
       .whenData((list) => groupRecalls(filterRecallsByType(list, filter), now));
 });
 
-/// Every live procedure of the clinic, across patients. `ChartRepository`
-/// only queries per patient, so this is a read-only Drift select on the
-/// procedures table; no write ever goes this way.
+/// The clinic's procedures that can be, or can complete, an incomplete
+/// treatment, across patients: work in progress, root canals and crowns.
+/// Read-only; `ChartRepository` only queries per patient.
 final StreamProvider<List<ProcedureRecord>> clinicProceduresProvider =
     StreamProvider<List<ProcedureRecord>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final db = ref.watch(databaseProvider);
-      return (db.select(
-        db.procedures,
-      )..where((t) => t.clinicId.equals(clinicId))).watch().map(
-        (rows) =>
-            rows.where((p) => p.status != ProcedureStatus.deleted).toList(),
-      );
+      return ClinicOverview(ref.watch(databaseProvider))
+          .watchFollowUpProcedures(
+            clinicId,
+            codePrefixes: rootCanalAndCrownCodePrefixes,
+          );
     });
 
 /// Incomplete-treatment findings for the clinic as of now.
