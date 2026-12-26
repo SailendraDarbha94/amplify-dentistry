@@ -21,6 +21,7 @@ import 'package:ampdent_mobile/features/plan/routes.dart';
 import 'package:ampdent_mobile/features/prescriptions/routes.dart';
 import 'package:ampdent_mobile/features/recall/routes.dart';
 import 'package:ampdent_mobile/features/settings/routes.dart';
+import 'package:ampdent_mobile/features/support/routes.dart';
 import 'package:ampdent_mobile/features/today/routes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,8 +57,8 @@ const String inviteLinkLocation = '/invite';
 /// Decides where a navigation must be redirected given whether a clinic
 /// exists and whether the sign-in gate is up (cloud configured, nobody
 /// signed in, no clinic, "continue offline" not chosen). Returns null to
-/// allow [location] unchanged. The sign-in page and the invite link route
-/// are always reachable.
+/// allow [location] unchanged. The sign-in page, the invite link route and
+/// the contact page are always reachable.
 String? sessionRedirect({
   required bool hasClinic,
   required String location,
@@ -65,6 +66,7 @@ String? sessionRedirect({
 }) {
   if (location.startsWith(signInLocation)) return null;
   if (location.startsWith('$inviteLinkLocation/')) return null;
+  if (location == contactLocation) return null;
   final onOnboarding = location.startsWith(onboardingLocation);
   if (!hasClinic) {
     if (signInGate) return signInLocation;
@@ -94,6 +96,7 @@ GoRouter buildRouter({
     routes: [
       ...onboardingRoutes,
       ...authRoutes,
+      ...supportRoutes,
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),

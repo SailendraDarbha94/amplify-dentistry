@@ -42,6 +42,10 @@ cp env.example.json env.json          # env.json is gitignored
 flutter run -d "iPhone 17" --dart-define-from-file=env.json
 ```
 
+The same file names how a clinic reaches you, on the contact page (see
+[Contact page](#contact-page)): `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL` and
+`SUPPORT_PHONE`, each optional.
+
 iOS plugins are resolved with Swift Package Manager (no CocoaPods step).
 Android needs the SDK platform the Flutter Gradle plugin asks for; the first
 build downloads it.
@@ -64,7 +68,7 @@ and a one-time code) or continue offline.
 | WhatsApp | deep link (wa.me) from the phone, logged with `MessageLog.provider = deeplink` | Settings > WhatsApp reads `get_whatsapp_status`; the owner saves the Meta credentials through `set_whatsapp_config` (token to Vault, never stored locally) and can pause sending; while enabled the `CloudQueueMessagingProvider` queues rows (`MessageLog.provider = cloudApi`, `optInReason` = the DPDP rule that allowed the send) for the `whatsapp-send` Edge Function and the patient timeline shows queued / sent / delivered / read / failed |
 
 Everything is testable without a project: `test/cloud/fake_supabase.dart`
-fakes GoTrue, PostgREST and the RPCs (WhatsApp and member invites) behind
+fakes GoTrue, PostgREST and the RPCs (WhatsApp, member invites, error reports) behind
 `package:http`'s `MockClient`, and `AppTestEnv.open(cloudClient: ...)` wires
 it in (with the reachability probe stubbed to null; pass `reachability:` to
 test it over a `MockClient`). Two fake-clock rules for widget tests that
@@ -152,6 +156,7 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Licence documents | `licences/` in the store folder, as image_picker resized them but without metadata (`writeWithoutMetadata`, `lib/core/image_metadata.dart`; image_picker's resize copies the source's EXIF, GPS included) | referenced from `Licence` rows; not synced; anything but a JPEG or PNG is refused |
 | Exports and shared files (patient record bundle, clinic export, audit CSV, sterilisation register, Rx, invoice, consent and lab slip PDFs) | a new `ampdent-share/<id>/` folder in the temporary (cache) directory, handed to the share sheet (`lib/core/share_files.dart`) | deleted as soon as the share sheet closes or the share fails; a patient export's images are shared from the store folder and stay there. On Android share_plus first copies every shared file (images too) into `cache/share_plus/` and clears that only at the next share; the launch sweep removes it as well. Phone backups never include the cache |
 | Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS, with the source's EXIF and GPS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
+| Error reports waiting to be sent | `diagnostics/error-reports.json` in the store folder (`FileErrorReportStore`, `lib/core/error_reports/error_report_store.dart`) | at most 30 reports of class names, result codes and stack frames, no text from the app's data (see [Error reports](#error-reports)); deleted once sent or after 30 days; like everything in the store folder, in no phone backup |
 | Message log | `message_logs` table | every deep-link send and every Cloud API queue row, never clinical content in a body; the server writes delivery status back through sync |
 
 **Temporary copies.** Every launch sweeps what a crash, a killed process or an
@@ -342,6 +347,84 @@ synchronizable, never bind the Android key to the lock screen or user authentica
 while the phone is locked), and never call `signOut` to drop a session that came with a backup or a
 copy (it revokes the session on the phone that still uses it).
 
+## Error reports
+
+When something fails on a clinic's phone, the app tells its maker without anyone
+having to call. `main` installs the reporter before anything else
+(`installErrorReporting`, `lib/core/error_reports/error_reporting.dart`), and
+from then on three things become an `ErrorReport`:
+
+| Kind | What | Caught by |
+|---|---|---|
+| `flutter` | an error while building, laying out, painting or handling a tap; in a release build part of the screen shows grey | `FlutterError.onError` |
+| `uncaught` | an error nobody caught | `PlatformDispatcher.onError` |
+| `logged` | an error the app caught, told the user about and logged at error level | the `Logger` sink (`installLogging(onError:)`) |
+
+**What a report holds, and the rule.** A report is made of names from the code
+and of numbers: the error's class (`PostgrestException`), a result code where the
+class keeps one apart from its message (`42501`, `SQLITE_CONSTRAINT_UNIQUE
+patients`, `errno 28`), the stack trace reduced to frames (`function
+(package:...dart:line:col)`), a logger tag, the Flutter library, a count, two
+times, the app version, the platform and the system's version. **It never holds
+text written at run time**: no exception message, no log line, no Flutter error
+description, because those can quote what was on the screen or in a row (a name
+in a format error, a widget's text in a layout error). Of a log line only the
+error class it names is kept (`sign-in failed: AuthApiException`). Every text
+field has a shape it must match (`lib/core/error_reports/error_scrub.dart`: a
+class name has a space only after a comma, the Flutter library is one of
+Flutter's own names), is
+checked when a report is built and again when one is read back from the file,
+and the server checks the same shapes once more (`supabase/migrations/0019`).
+Rules for changes: build reports only through `ErrorReport.build`, never add a
+field for free text, and never read an error's `message`, `details` or
+`toString()` in `lib/core/error_reports/`. `test/error_reports/` plants a
+patient's name, number and note in every kind of error and finds none of it in
+what is stored or sent; `test/platform/error_report_policy_test.dart` keeps the
+code in that shape.
+
+**How many.** The same error in the same place is one report while it waits; a
+repeat raises its count. At most 30 wait, at most 60 new ones are made per
+launch, and a report not sent for 30 days is dropped. "No connection" errors the
+app caught and logged are not reports (`expectedOfflineErrors`); the same error
+caught by nobody is.
+
+**Where they go.** Reports wait in the store folder and are sent to the clinic's
+Supabase project through `report_app_errors` under the signed-in account: at
+launch, when someone signs in, when the app returns to the foreground and when a
+new report is made, at most every 10 minutes after a failed send. Nothing is
+sent from a phone that is not signed in or has no `env.json`; its reports wait.
+The transport is an interface (`ErrorReportTransport`), so another destination
+replaces one class. A debug build reports nothing (`errorReportingEnabled`).
+Reading them: `supabase/README.md`, "Error reports".
+
+**Not covered.** A crash below Dart never reaches these handlers: the system
+killing the app for memory, a crash inside a native plugin, an app that stops
+answering. A build made with `--obfuscate` would report unreadable frames; the
+documented build commands do not use it. An error before the store folder is
+known is kept in memory and saved once it is; if the process dies first, it is
+lost.
+
+## Contact page
+
+More > *Contact us* (`/contact`, `lib/features/support/`) is how a clinic writes
+to or calls you. The page is outside the first-run gate, and the sign-in and
+onboarding pages carry a help button to it, so a clinic that cannot sign in can
+still reach you. It offers what the build names in `env.json`:
+
+| Key | Shown as | Opens |
+|---|---|---|
+| `SUPPORT_WHATSAPP` | WhatsApp, with the number | a chat with that number (`wa.me`), the app's name, version and system typed in and not sent |
+| `SUPPORT_EMAIL` | Email, with the address | a new message in the mail app, same opening |
+| `SUPPORT_PHONE` | Call, with the number | the dialler |
+
+Numbers carry their country code (`+91 ...`). A value that is not a number or an
+address counts as not set, and a build that names none shows a card saying so
+instead of the options. The details are yours to choose and are not in the
+repository. The page asks the clinic to leave patient details out of a message,
+shows the version, copies the app details (version, system and one line per
+waiting error report) for pasting into a message, and says what an error report
+holds.
+
 ## Layout
 
 ```
@@ -352,12 +435,14 @@ lib/core/                     providers (database, repositories, messaging, font
                               switch, sync repair providers, WhatsApp RPCs, sync banner,
                               device info, reachability probe, lifecycle hooks;
                               store folder, device vault (session stores, install
-                              check, launch guard)
+                              check, launch guard); error_reports/ (what a report may
+                              hold, the reporter, its file and its transport)
 lib/features/<feature>/       routes.dart + pages, providers, models and services per feature
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
                               member invite sheet; export: audit log with the server toggle;
                               dantai: dictation page, review page, add-on status, the microphone
-                              and the Edge Function client; logic in packages/dantai)
+                              and the Edge Function client; logic in packages/dantai;
+                              support: the contact page and the maker's contact details)
 integration_test/             on-device smoke test
 test/                         widget and unit tests (see above); test/cloud/ runs against the fake Supabase
 ```

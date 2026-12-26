@@ -9,6 +9,8 @@
 #      and tests/smoke_member_invites.sql (staff invite codes: mint, claim, expiry, mismatch, RLS, owner unlink
 #      ending the account's sessions) and tests/smoke_register_device.sql (device takeover within a clinic,
 #      primary flag, non-members refused) and tests/smoke_dantai.sql (dantAI add-on switch, gate, usage meter)
+#      and tests/smoke_app_error_reports.sql (error reports from the phones: shape checks, sent twice stored
+#      once, the daily limit, nobody but the service role reads them)
 #   5. run the Deno tests of the Edge Functions when deno is on PATH (AMPDENT_SKIP_DENO=1 to skip)
 # Requires PostgreSQL 15+ binaries (initdb, pg_ctl, psql) on PATH; Homebrew's postgresql@17 is added below.
 # Environment: AMPDENT_PG_PORT (default 54329), AMPDENT_PG_SCRATCH (default mktemp -d), AMPDENT_KEEP=1 to keep the cluster.
@@ -75,6 +77,9 @@ echo "smoke     tests/smoke_register_device.sql"
 
 echo "smoke     tests/smoke_dantai.sql"
 "${PSQL[@]}" -d "$DB" -f "$SUPABASE_DIR/tests/smoke_dantai.sql"
+
+echo "smoke     tests/smoke_app_error_reports.sql"
+"${PSQL[@]}" -d "$DB" -f "$SUPABASE_DIR/tests/smoke_app_error_reports.sql"
 
 TABLES=$("${PSQL[@]}" -d "$DB" -At -c "select count(*) from pg_tables where schemaname = 'public'")
 POLICIES=$("${PSQL[@]}" -d "$DB" -At -c "select count(*) from pg_policies where schemaname in ('public', 'storage')")

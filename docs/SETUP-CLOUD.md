@@ -58,7 +58,7 @@ by the platform; you never set those three as function secrets.
 - Optional, to validate the SQL and the Edge Functions on this Mac before touching the project:
   Homebrew `postgresql@17` and `deno` (`brew install postgresql@17 deno`), then
   `supabase/tests/run_local.sh`. It initdbs a throwaway cluster, applies every migration, runs the
-  smoke files and the Deno tests, and prints `ok: 41 public tables, ... migrations + smoke tests passed`
+  smoke files and the Deno tests, and prints `ok: 42 public tables, ... migrations + smoke tests passed`
   and `ok: edge function tests passed`. No Docker.
 - The app builds: `flutter pub get && dart run melos run gen` at the repo root (see `apps/app_mobile/README.md`).
 
@@ -85,7 +85,7 @@ fallbacks below apply).
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
 supabase link --project-ref <project-ref>       # CLI 2.116 links and pushes through your login; older ones ask for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0018_accepted_estimate.sql
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0019_app_error_reports.sql
 supabase db push
 ```
 
@@ -259,6 +259,7 @@ Settings > API also lists the JWT expiry; the default (1 hour, refreshed automat
 cd apps/app_mobile
 cp env.example.json env.json            # env.json is gitignored
 # fill in SUPABASE_URL and SUPABASE_ANON_KEY from Settings > API
+# and how a clinic reaches you on the contact page: SUPPORT_WHATSAPP, SUPPORT_EMAIL, SUPPORT_PHONE (each optional)
 flutter run -d "iPhone 17" --dart-define-from-file=env.json
 flutter build apk --release --dart-define-from-file=env.json
 flutter build ipa --dart-define-from-file=env.json
@@ -267,6 +268,11 @@ flutter build ipa --dart-define-from-file=env.json
 Without `env.json` the app is fully offline: `NoopSyncEngine`, WhatsApp opened from the phone via wa.me,
 and Settings > Account shows "Cloud not configured". Everything else is identical, so the same build
 flag is the only switch.
+
+A release build also sends its own error reports to this project (class names, codes and stack frames, no
+patient data; `apps/app_mobile/README.md`, "Error reports"). They need migration 0019 on the server and are
+read in the SQL editor with `select * from app_error_summary;` (`supabase/README.md`, "Error reports"). Until
+0019 is applied the phones keep their reports and try again later.
 
 ### 9.2 First phone: the owner
 
@@ -466,7 +472,7 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 ## 12. Checklist
 
 - [ ] Project in ap-south-1, Postgres 17, database password stored
-- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 41 public tables; `cron.job` has `ampdent-whatsapp-send`
+- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 42 public tables; `cron.job` has `ampdent-whatsapp-send`
 - [ ] `app.runtime_config.functions_base_url` set; Vault secret `ampdent_cron_bearer` created
 - [ ] `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` set; both functions deployed; `curl` to `whatsapp-send` returns the zero report
 - [ ] Owner and staff accounts created and auto-confirmed; UUIDs noted
