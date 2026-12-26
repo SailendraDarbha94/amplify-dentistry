@@ -84,6 +84,7 @@ List<Screen> workingClinicScreens() {
       'Account and sync',
       '/settings/account',
     ),
+    ('10 Settings', 'settings_app_lock', 'App lock', '/settings/app-lock'),
     ('10 Settings', 'settings_about', 'About', '/settings/about'),
     (
       '10 Settings',

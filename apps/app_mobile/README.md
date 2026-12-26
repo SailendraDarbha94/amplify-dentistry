@@ -146,6 +146,7 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Active member | `sync_state` table (`app.active_member_id`) | written on activation and by Settings > Members > *Act as this member* (each records a `login` audit event); `bootstrapSession` falls back to the member the clinic link was made for, then the owner. Older builds kept it in the clinic setting `session.activeMemberId`, which syncs between phones: a phone carries over its own last choice from its audit log, never the setting's value, and never writes the setting |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
+| App lock | settings in the `sync_state` table (`app.lock`: on or off, fingerprint or face allowed, time away, wrong PINs in a row and when the last one was); the PIN's check value in the device vault (`app-lock-pin`) | the PIN itself is stored nowhere: the vault holds a salted PBKDF2-HMAC-SHA256 value (`lib/features/app_lock/pin_code.dart`). Neither syncs, and neither is in a phone backup. A new database removes a check value an earlier install left (`bootstrapAppLock`). See [App lock](#app-lock) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
 | Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the bytes are not synced, only the rows. When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
 | Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
@@ -342,10 +343,91 @@ synchronizable, never bind the Android key to the lock screen or user authentica
 while the phone is locked), and never call `signOut` to drop a session that came with a backup or a
 copy (it revokes the session on the phone that still uses it).
 
+## App lock
+
+Settings > App lock puts a 4-digit PIN, and a fingerprint or face if the dentist allows one, in front
+of the app. It is off until someone turns it on, and it belongs to the phone: each phone of a clinic
+has its own lock and PIN, nothing about it syncs.
+
+**What it is and is not.** The lock is a cover over the app (`AppLockGate` in `MaterialApp.builder`,
+above the navigator), not encryption: the database file is as readable to someone who can read the
+phone's storage as it was before. It keeps a person holding an unlocked phone out of the records.
+
+**It needs the phone's own screen lock.** The lock turns on only on a phone that has a screen lock
+(`PhoneAuth.hasScreenLock`: a secure keyguard on Android, a passcode on iOS), because that is how a
+forgotten PIN is reset, and because on a phone without one anybody could set one and reset the PIN.
+Known gap: if the phone's screen lock is removed later, the settings page warns, but the reset still
+accepts a screen lock set afterwards. Refusing it would leave a dentist who forgot the PIN with no
+way back to records that may exist nowhere else; closing the gap properly needs a Keystore key that
+dies with the screen lock, which is native work not done here.
+
+**When it locks.** At every cold start, and when the app comes back after being out of sight for the
+chosen time (1, 5 or 15 minutes; 5 by default), from Lock now on the settings page, and when the
+phone's clock went backwards while the app was away. Only `hidden` and `paused` count as out of
+sight; `inactive` alone is a system dialog over the app (a permission, the fingerprint prompt, the
+notification shade). The time is counted from the clock, not from a timer, so nothing has to run in
+the background.
+
+**Locking stops nothing.** The app underneath stays mounted: a half-filled form, a draft under
+review and a dictation with the microphone on are all still there after the PIN. While locked it is
+not drawn, cannot be touched, takes no keyboard focus and is hidden from screen readers. A dictation
+therefore carries on while the phone lies on the tray; the dentist sees the draft after unlocking.
+(If Android kills the app in the background, an unapproved draft is lost, with or without the lock:
+a draft lives in memory only.) A snack bar or a banner of `rootScaffoldMessengerKey` sits under the
+gate too and is not drawn over the lock screen.
+
+**Back.** The gate is a `WidgetsBindingObserver` registered before the router, and answers "handled"
+to the back button while locked. Flutter's default Android page transition
+(`PredictiveBackPageTransitionsBuilder`) lets each page follow the back gesture of Android 14 and
+later by itself, without asking any observer, so a page could be popped under the lock screen. Under
+the gate Android pages use `FadeForwardsPageTransitionsBuilder` instead: the same transition without
+the gesture preview, and the gesture arrives as an ordinary back press. Do not set another Android
+page transition below the gate without the test in `app_lock_gate_test.dart` that sends the gesture.
+
+**The PIN.** Four digits; one repeated digit and straight runs (1234, 4321) are refused. The phone
+keeps a salted PBKDF2-HMAC-SHA256 check value in the device vault, never the PIN, and no log, audit
+entry or setting ever holds a digit of it. A 4-digit PIN has 10,000 values, so the check value alone
+does not protect it against someone who can read the vault; the vault does.
+
+**Wrong PINs.** Four are free. After that each wrong PIN earns a wait before the next try: 30 s,
+1 min, 5 min, 15 min, then 1 h each time. The count and the time of the last wrong PIN are stored,
+so closing the app or restarting the phone does not clear a wait, and a clock set back starts it
+again. Nothing is ever deleted after wrong PINs: the phone may hold records that have not synced.
+
+**Forgotten PIN.** "Forgot PIN?" on the lock screen asks for the phone's own screen lock (its PIN,
+pattern, password, fingerprint or face, through `local_auth`); when that passes, the dentist chooses
+a new app PIN. Nothing on the phone is deleted or signed out, so unsynced work is kept, and the
+reset is written to the audit log. A phone that has lost its screen lock cannot reset the PIN until
+it has one again, and the lock screen says so; the owner chose this over a reset with the clinic
+account's password (2026-12-26), which would need the network. The same reset covers a PIN whose check value the vault
+no longer holds.
+
+**Fingerprint or face.** Allowed only after the phone has confirmed one on the settings page, and
+asked for once per lock; the PIN always works. `local_auth` needs `FlutterFragmentActivity`
+(`MainActivity.kt`), the `USE_BIOMETRIC` permission, AppCompat launch and normal themes
+(`res/values*/styles.xml`) and `NSFaceIDUsageDescription` in `Info.plist`;
+`test/platform/ios_permissions_test.dart` checks the two manifests.
+
+**Audit.** Turning the lock on or off, changing or resetting the PIN and allowing or removing the
+fingerprint are `settingsChange` events on the entity `AppLock` with the device id, once the phone
+has a clinic. Unlocking is not audited.
+
+Rules for changes: never make the lock a route, never stop or discard anything when it comes on,
+never delete data after wrong PINs, never store the PIN or put the check value anywhere but the
+device vault, and never let an address or a setting turn the lock off or replace the PIN without the
+current PIN or the phone's screen lock. Not done: the recent-apps picture of Android still shows the
+last screen (`FLAG_SECURE` would also block screenshots of the app).
+
+Tests: `test/features/app_lock/` (PIN check value against published PBKDF2 vectors, the waits, the
+controller against the database and a memory vault, the gate over the real app with a dictation
+running, the settings pages). They cannot show the phone's own prompts, `FlutterFragmentActivity` or
+real time away: check those on a phone.
+
 ## Layout
 
 ```
 lib/main.dart                 database, session bootstrap, ProviderScope, MaterialApp.router
+                              (with the app lock's gate as its builder)
 lib/core/                     providers (database, repositories, messaging, fonts, clock),
                               router, shell, session, AppStrings hook, formatting, logging,
                               cloud: config, auth, clinic link, member invites, sync/messaging
@@ -357,7 +439,9 @@ lib/features/<feature>/       routes.dart + pages, providers, models and service
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
                               member invite sheet; export: audit log with the server toggle;
                               dantai: dictation page, review page, add-on status, the microphone
-                              and the Edge Function client; logic in packages/dantai)
+                              and the Edge Function client; logic in packages/dantai;
+                              app_lock: the gate over the navigator, the lock screen, the PIN's
+                              check value, the settings pages)
 integration_test/             on-device smoke test
 test/                         widget and unit tests (see above); test/cloud/ runs against the fake Supabase
 ```
