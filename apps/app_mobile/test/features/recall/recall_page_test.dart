@@ -213,7 +213,12 @@ void main() {
     await settle(tester, frames: 10);
     final logs = await h.env.repos.messages.forPatient(testPatientId);
     expect(logs.single.templateCode, 'TREATMENT_INCOMPLETE');
-    expect(logs.single.renderedPreview, contains('a crown on tooth 36'));
+    expect(logs.single.renderedPreview, contains('is not finished yet'));
+    expect(
+      logs.single.renderedPreview.toLowerCase(),
+      isNot(anyOf(contains('crown'), contains('canal'), contains('tooth'))),
+    );
+    expect(logs.single.variables, isNot(contains('next_step')));
     expect(h.launched, hasLength(1));
   });
 }

@@ -6,7 +6,11 @@ import 'post_op_templates.dart';
 // Every default template is English; Hindi and Telugu bodies arrive later
 // under the same codes with a different languageCode. No body carries
 // clinical content: findings, diagnoses, radiographs and medication details
-// live behind the authenticated {link}. Procedure names are allowed.
+// live behind the authenticated {link}. The booking nudges
+// (TREATMENT_INCOMPLETE, LAB_READY_SEAT_APPT) name no treatment, tooth or lab
+// item, because a lock screen shows them to whoever holds the phone. Recall
+// notices carry the visit type; consent and after-care notices carry the
+// procedure name.
 
 /// Appointment lifecycle templates (confirmation, reminders, changes).
 const List<MessageTemplate> appointmentTemplates = [
@@ -224,38 +228,25 @@ const List<MessageTemplate> followUpTemplates = [
     channel: MessageChannel.whatsapp,
     category: MessageCategory.utility,
     body:
-        'Hi {patient_name}, your {procedure_name} at {clinic_name} started on '
-        '{started_date} is not yet complete. The next step is {next_step}. '
-        'Book here: {link} or call {clinic_phone}.',
-    variables: [
-      'patient_name',
-      'procedure_name',
-      'clinic_name',
-      'started_date',
-      'next_step',
-      'link',
-      'clinic_phone',
-    ],
+        'Hi {patient_name}, your treatment at {clinic_name} is not finished '
+        'yet. Please book your next visit here: {link} or call '
+        '{clinic_phone}.',
+    variables: ['patient_name', 'clinic_name', 'link', 'clinic_phone'],
     description:
         'Nudge for a multi-sitting procedure left open, e.g. a root canal '
-        'treatment without its crown.',
+        'treatment without its crown. Names neither.',
   ),
   MessageTemplate(
     code: 'LAB_READY_SEAT_APPT',
     channel: MessageChannel.whatsapp,
     category: MessageCategory.utility,
     body:
-        'Hi {patient_name}, your {lab_item} has arrived at {clinic_name} and '
-        'is ready to fit. Book your appointment here: {link} or call '
-        '{clinic_phone}.',
-    variables: [
-      'patient_name',
-      'lab_item',
-      'clinic_name',
-      'link',
-      'clinic_phone',
-    ],
-    description: 'Sent when a lab case passes quality check.',
+        'Hi {patient_name}, {clinic_name} is ready for your next visit. '
+        'Please book here: {link} or call {clinic_phone}.',
+    variables: ['patient_name', 'clinic_name', 'link', 'clinic_phone'],
+    description:
+        'Sent when a lab case is back and ready to fit. Does not name the '
+        'item.',
   ),
   MessageTemplate(
     code: 'REVIEW_REQUEST',

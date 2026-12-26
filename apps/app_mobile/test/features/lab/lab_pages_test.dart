@@ -126,7 +126,12 @@ void main() {
     await settle(tester, frames: 10);
     final logs = await h.env.repos.messages.forPatient(testPatientId);
     expect(logs.single.templateCode, 'LAB_READY_SEAT_APPT');
-    expect(logs.single.renderedPreview, contains('zirconia crown'));
+    expect(logs.single.renderedPreview, contains('ready for your next visit'));
+    expect(
+      logs.single.renderedPreview.toLowerCase(),
+      isNot(anyOf(contains('crown'), contains('zirconia'))),
+    );
+    expect(logs.single.variables, isNot(contains('lab_item')));
     expect(logs.single.status, MessageStatus.sent);
     expect(h.launched.single.host, 'wa.me');
   });
