@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'today_providers.dart';
+import 'today_strings.dart';
 
 /// Moves an appointment into the chair and opens (or reuses) the visit.
 class VisitStarter {
@@ -91,7 +92,16 @@ bool canStartVisit(AppointmentStatus status) =>
     status == AppointmentStatus.confirmed ||
     status == AppointmentStatus.arrived;
 
+/// Whether the patient of an appointment in [status] is still to be seen
+/// today (booked, confirmed, waiting or in the chair). The rest of the day's
+/// list needs nothing more: completed, cancelled, no-show, rescheduled.
+bool stillToBeSeen(AppointmentStatus status) => status.occupiesChair;
+
 /// Today's appointments with status chips and a one-tap "Start visit".
+///
+/// The patients still to be seen come first, in time order, so the next one
+/// is at the top of the page at any hour; the appointments that are done for
+/// today follow under their own heading (`today-done-heading`).
 class TodayAppointmentList extends ConsumerWidget {
   /// Creates the list.
   const TodayAppointmentList({super.key});
@@ -140,20 +150,45 @@ class TodayAppointmentList extends ConsumerWidget {
         ),
       );
     }
+    final muted = Theme.of(context).textTheme.labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    Widget row(Appointment a) => _AppointmentRow(
+      key: ValueKey('today-appointment-${a.id}'),
+      appointment: a,
+      patient: patients[a.patientId],
+      onStart: canStartVisit(a.status)
+          ? () => _startVisit(context, ref, a)
+          : null,
+      onOpen: a.status == AppointmentStatus.inChair
+          ? () => context.push('/patients/${a.patientId}')
+          : null,
+    );
+    final waiting = appointments.where((a) => stillToBeSeen(a.status));
+    final done = appointments.where((a) => !stillToBeSeen(a.status));
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final a in appointments)
-          _AppointmentRow(
-            key: ValueKey('today-appointment-${a.id}'),
-            appointment: a,
-            patient: patients[a.patientId],
-            onStart: canStartVisit(a.status)
-                ? () => _startVisit(context, ref, a)
-                : null,
-            onOpen: a.status == AppointmentStatus.inChair
-                ? () => context.push('/patients/${a.patientId}')
-                : null,
+        if (waiting.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Text(
+              TodayStrings.noOneLeft,
+              key: const ValueKey('today-no-one-left'),
+              style: muted,
+            ),
           ),
+        ...waiting.map(row),
+        if (done.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Text(
+              TodayStrings.doneForToday(done.length),
+              key: const ValueKey('today-done-heading'),
+              style: muted,
+            ),
+          ),
+          ...done.map(row),
+        ],
       ],
     );
   }
