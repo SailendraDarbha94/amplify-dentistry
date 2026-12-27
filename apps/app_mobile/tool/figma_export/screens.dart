@@ -65,6 +65,7 @@ List<Screen> workingClinicScreens() {
     ('9 More', 'export', 'Export', '/export'),
     ('9 More', 'data_ownership', 'Data ownership', '/export/data-ownership'),
     ('9 More', 'audit', 'Audit log', '/audit'),
+    ('9 More', 'contact', 'Contact us', '/contact'),
     ('10 Settings', 'settings', 'Settings', '/settings'),
     ('10 Settings', 'settings_clinic', 'Clinic profile', '/settings/clinic'),
     ('10 Settings', 'settings_members', 'Members', '/settings/members'),

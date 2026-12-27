@@ -31,6 +31,8 @@ migrations/0017_keep_estimate_plan_snapshot.sql  an update that carries no plan_
                                pulled the estimate on an older build has none to send); apply together with 0016
 migrations/0018_accepted_estimate.sql  Drift v9 parity: treatment_plans.accepted_estimate_id (the estimate the patient signed), kept
                                while its acceptance stands; apply before a phone on a v9 build syncs
+migrations/0019_app_error_reports.sql  error reports from the phones: app_error_reports (class names, codes and stack frames, each
+                               column with a shape, no message text; no API access), report_app_errors RPC, view app_error_summary
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart
@@ -50,6 +52,8 @@ tests/smoke_member_invites.sql  invite codes (mint, claim, expiry, mismatch), ow
 tests/smoke_register_device.sql  register_device: takeover within a clinic, primary flag rules, non-members refused
 tests/smoke_dantai.sql         dantAI: switch off by default and not writable by members, gate by role and switch, usage booked
                                by the service role only, status per member and per Indian month
+tests/smoke_app_error_reports.sql  error reports: only reports in shape stored, text dropped from stacks, a batch sent twice
+                               stored once, the daily limit per account, no reads or writes through the API
 tests/run_local.sh             initdb a scratch cluster, run everything above, then the Deno tests when deno is installed
 ```
 
@@ -136,7 +140,7 @@ own log. Only settings the client writes through its audited writer reach it: `g
 
 Server-side only (no Drift table; `packages/data/test/schema_parity_test.dart` lists them under
 `serverOnlyTables`): `profiles`, `gst_rates`, `devices` (0008), `clinic_whatsapp_configs` (0008),
-`member_invites` (0010), `clinic_addons` and `dantai_usage` (0015).
+`member_invites` (0010), `clinic_addons` and `dantai_usage` (0015), `app_error_reports` (0019).
 
 Internal (`app` schema, not exposed): `app.invoice_counters (clinic_id, fy_start, last_value)`,
 `app.patient_counters (clinic_id, last_value)`, `app.runtime_config (key, value)` (0009, service role only),
@@ -294,7 +298,31 @@ phone (CloudQueueMessagingProvider)            server                           
 | `unlink_member(p_member)` | owner of the member's clinic | boolean; sets `clinic_members.user_id` to null (the account stops seeing the clinic), retires the member's live code, deletes the account's `auth.sessions` and `auth.refresh_tokens` rows (0014: every phone signed in with it is signed out when its access token expires), leaves a `clinic_members` / `statusChange` audit row with `sessions_ended`; refuses an unbound member and the caller's own row (`invalid_parameter_value`) |
 | `register_device(p_id, p_clinic, p_platform, p_app_version default '', p_is_primary default null)` | active member of `p_clinic` | the `devices` row; inserts or refreshes it with `user_id` = the caller and `last_seen_at = now()`; `p_is_primary` applies for the owner only (null keeps the flag; a second primary is a `unique_violation`), anyone else's new row starts without it; refuses a non-member and a row of another clinic (`insufficient_privilege`) |
 
+| `report_app_errors(p_reports jsonb)` | any signed-in user | integer: how many reports were newly stored; a report whose id is stored already, or that is not in shape, is skipped without an error; at most 50 a call and 200 an account a day |
+
 Function secrets and deployment steps: `docs/SETUP-CLOUD.md`.
+
+## Error reports (0019)
+
+The app reports its own errors (what, and what never: `apps/app_mobile/README.md`, "Error reports"). The server
+side is one table with no clinic and no patient in it, written through one function and read by the service
+role only.
+
+- `app_error_reports`: one row per report. `kind` (`flutter`, `uncaught`, `logged`), `error_type` (a class
+  name), `code`, `library`, `tag`, `stack` (frames only), `fingerprint` (the same error in the same place),
+  `occurrences`, `first_seen_at`, `last_seen_at`, `app_version`, `platform`, `os_version`, plus `user_id` (the
+  account that sent it) and `received_at`. Every text column has a check on its shape, and
+  `app.error_report_frames` keeps only the lines of a stack that are stack frames, so text cannot be stored
+  even by a build that sent it. Row level security is on with no policy, and `anon` and `authenticated` have
+  no privilege on the table: the API neither reads nor writes it.
+- `report_app_errors(p_reports)` is the only way in (see the RPC table).
+- `app_error_summary` (view, `security_invoker`, service role only): one line per error and place, newest
+  first, with `occurrences`, `reports`, `accounts`, `first_seen_at`, `last_seen_at`, `app_versions`,
+  `platforms`, `top_frame` and `clinics` (the clinics the sending accounts belong to).
+
+Reading them: in the dashboard's SQL editor, `select * from app_error_summary;`, then
+`select * from app_error_reports where fingerprint = '<fingerprint>' order by last_seen_at desc;` for the full
+stack. Nothing notifies anyone when a row arrives, and nothing deletes old rows yet.
 
 ## Storage (0004)
 

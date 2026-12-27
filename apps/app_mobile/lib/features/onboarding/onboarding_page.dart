@@ -4,6 +4,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/clinic_link.dart';
 import 'package:ampdent_mobile/core/router.dart';
+import 'package:ampdent_mobile/features/support/contact_us_button.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,6 +97,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               )
             : null,
         automaticallyImplyLeading: false,
+        actions: const [ContactUsButton()],
       ),
       body: Column(
         children: [

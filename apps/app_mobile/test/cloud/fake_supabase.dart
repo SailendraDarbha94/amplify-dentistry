@@ -1,7 +1,7 @@
 /// In-memory Supabase stand-in for the app tests: GoTrue (password sign-in,
 /// phone OTP, sign-out), PostgREST (eq filters, upsert on conflict),
-/// the WhatsApp RPCs, the member-invite RPCs and `register_device`, all
-/// behind `package:http`'s `MockClient`. Enough for the linker rules, the
+/// the WhatsApp RPCs, the member-invite RPCs, `register_device` and
+/// `report_app_errors`, all behind `package:http`'s `MockClient`. Enough for the linker rules, the
 /// sign-in gate, the provider switch, the config form, invites and the
 /// device registry.
 library;
@@ -383,6 +383,23 @@ class FakeSupabase {
     }
   }
 
+  /// `report_app_errors` as 0019 defines it for what the app tests need:
+  /// one `app_error_reports` row per report id, the sender on it, and the
+  /// number of new rows as the answer.
+  http.Response _reportAppErrors(Object? reports, String? caller) {
+    if (caller == null) return _pgError(403, 'sign in', code: '42501');
+    final stored = tables.putIfAbsent('app_error_reports', () => []);
+    var added = 0;
+    for (final report in reports is List ? reports : const <Object?>[]) {
+      if (report is! Map || stored.any((r) => r['id'] == report['id'])) {
+        continue;
+      }
+      stored.add({...report.cast<String, Object?>(), 'user_id': caller});
+      added++;
+    }
+    return _json(added);
+  }
+
   http.Response _rpc(String fn, Object? body, String? caller) {
     final params = body is Map
         ? body.cast<String, Object?>()
@@ -418,6 +435,8 @@ class FakeSupabase {
         return _claimMemberInvite('${params['p_code']}');
       case 'unlink_member':
         return _unlinkMember('${params['p_member']}');
+      case 'report_app_errors':
+        return _reportAppErrors(params['p_reports'], caller);
       default:
         return _pgError(404, 'function $fn not found');
     }

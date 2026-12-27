@@ -15,6 +15,13 @@ void main() {
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
     final tile = find.byKey(const ValueKey('kpi-noshow'));
+    // The numbers are the last section of the page.
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settle(tester);
     expect(tile, findsOneWidget);
     expect(find.descendant(of: tile, matching: find.text('-')), findsOneWidget);
     expect(

@@ -1,5 +1,8 @@
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/support/routes.dart'
+    show contactLocation;
+import 'package:ampdent_mobile/features/support/support_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,10 +69,16 @@ const List<MoreMenuEntry> moreMenuEntries = [
     route: '/settings',
     description: 'Clinic, members, GST, chairs, labs, notation',
   ),
+  MoreMenuEntry(
+    icon: Icons.help_outline,
+    label: SupportStrings.contactUs,
+    route: contactLocation,
+    description: SupportStrings.moreDescription,
+  ),
 ];
 
-/// The More tab: links to recall, lab, compliance, export, audit and
-/// settings, with the clinic and acting member on top.
+/// The More tab: links to recall, lab, compliance, export, audit, settings
+/// and the contact page, with the clinic and acting member on top.
 class MorePage extends ConsumerWidget {
   /// Creates the page.
   const MorePage({super.key});

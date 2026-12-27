@@ -1,5 +1,6 @@
 /// Minimal structured logger with no Flutter dependency. The app installs a
-/// sink (console in debug, crash reporter later); packages log through it.
+/// sink (the console, and its error reporter for the error level); packages
+/// log through it.
 /// Never log patient identifiers or clinical text.
 enum LogLevel { debug, info, warning, error }
 

@@ -137,6 +137,8 @@ Future<void> runSmokeFlow(WidgetTester tester, SmokeEnv env) async {
     ),
   );
   await env.waitForLocation(tester, '/today');
+  // The numbers are the last section of the page, below the day's list.
+  await reveal(tester, 'kpi-production');
   final production = AppFormat.money(completed.netFee, showPaise: false);
   try {
     await waitFor(tester, _kpi('kpi-production', production));
