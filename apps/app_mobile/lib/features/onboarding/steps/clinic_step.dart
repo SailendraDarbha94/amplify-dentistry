@@ -1,3 +1,4 @@
+import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_terminology/ampdent_terminology.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -118,7 +119,7 @@ class ClinicStep extends ConsumerWidget {
                 initialValue: draft.upiVpa,
                 decoration: const InputDecoration(
                   labelText: 'UPI id',
-                  helperText: 'Optional; prints a QR on invoices',
+                  helperText: MobileStrings.upiIdHint,
                   prefixIcon: Icon(Icons.qr_code_2_outlined),
                 ),
                 validator: OnboardingValidators.upiVpa,

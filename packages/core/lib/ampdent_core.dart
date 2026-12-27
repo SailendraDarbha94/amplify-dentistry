@@ -12,5 +12,6 @@ export 'src/dental/surfaces.dart';
 export 'src/dental/tooth_id.dart';
 export 'src/entities/entities.dart';
 export 'src/money/money.dart';
+export 'src/money/upi_link.dart';
 export 'src/util/ids.dart';
 export 'src/util/logger.dart';

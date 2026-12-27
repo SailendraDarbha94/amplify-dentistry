@@ -4,17 +4,17 @@ import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'billing_strings.dart';
 import 'payment_form_model.dart';
+import 'upi_qr_block.dart';
 
 /// Bottom sheet that records a payment: amount (defaults to the balance),
 /// method, reference, last-4 and network for cards (never a PAN), and for UPI
-/// the clinic's VPA with an `upi://pay` button. Partial payments are allowed;
-/// overpaying an invoice is not.
+/// a QR of the amount typed that the patient scans with their own UPI app
+/// ([UpiQrBlock]). Partial payments are allowed; overpaying an invoice is
+/// not.
 class RecordPaymentSheet extends ConsumerStatefulWidget {
   /// Creates the sheet.
   const RecordPaymentSheet({
@@ -64,6 +64,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
   );
   final _reference = TextEditingController();
   final _last4 = TextEditingController();
+  final _upiKey = GlobalKey();
   PaymentMethod _method = PaymentMethod.cash;
   String? _brand;
   bool _saving = false;
@@ -77,6 +78,25 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
   }
 
   Money? get _max => widget.invoice?.balance;
+
+  /// Picks [method]. For UPI with an amount that can be paid, the keyboard
+  /// is put away and the QR scrolled into view: the phone is about to be
+  /// held out to the patient.
+  void _select(PaymentMethod method) {
+    setState(() => _method = method);
+    if (method != PaymentMethod.upi) return;
+    if (PaymentValidators.amount(_amount.text, max: _max) != null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final block = _upiKey.currentContext;
+      if (block == null || !block.mounted) return;
+      Scrollable.ensureVisible(
+        block,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,16 +148,23 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
                       key: ValueKey('pay-method-${m.name}'),
                       label: Text(BillingStrings.paymentMethodLabel(m)),
                       selected: _method == m,
-                      onSelected: (_) => setState(() => _method = m),
+                      onSelected: (_) => _select(m),
                     ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
               if (_method == PaymentMethod.upi)
-                _UpiBlock(
-                  clinic: clinic,
-                  amount: PaymentValidators.parseAmount(_amount.text),
-                  note: widget.invoice?.number,
+                // Rebuilt as the amount is typed, so the QR never asks for
+                // an amount other than the one on screen.
+                ListenableBuilder(
+                  listenable: _amount,
+                  builder: (context, _) => UpiQrBlock(
+                    key: _upiKey,
+                    clinic: clinic,
+                    amount: PaymentValidators.parseAmount(_amount.text),
+                    max: _max,
+                    note: widget.invoice?.number,
+                  ),
                 ),
               if (_method == PaymentMethod.card) ...[
                 TextFormField(
@@ -215,71 +242,5 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.toString())));
     }
-  }
-}
-
-class _UpiBlock extends StatelessWidget {
-  const _UpiBlock({required this.clinic, required this.amount, this.note});
-
-  final Clinic? clinic;
-  final Money? amount;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final vpa = clinic?.upiVpa;
-    if (vpa == null || vpa.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.md),
-        child: Text(
-          BillingStrings.upiNotConfigured,
-          style: TextStyle(color: AppColors.of(context).warning),
-        ),
-      );
-    }
-    final uri = amount == null || amount! <= const Money.zero()
-        ? null
-        : upiPaymentUri(
-            vpa: vpa,
-            payeeName: clinic!.name,
-            amount: amount!,
-            note: note,
-          );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LabeledValue(
-            key: const ValueKey('pay-upi-vpa'),
-            label: BillingStrings.payTo,
-            value: vpa,
-            trailing: IconButton(
-              tooltip: context.strings.ok,
-              icon: const Icon(Icons.copy_outlined),
-              onPressed: () => Clipboard.setData(ClipboardData(text: vpa)),
-            ),
-          ),
-          OutlinedButton.icon(
-            key: const ValueKey('pay-upi-open'),
-            onPressed: uri == null
-                ? null
-                : () async {
-                    final ok = await launchUrl(
-                      uri,
-                      mode: LaunchMode.externalApplication,
-                    ).catchError((_) => false);
-                    if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(BillingStrings.couldNotOpenApp)),
-                      );
-                    }
-                  },
-            icon: const Icon(Icons.qr_code_2_outlined),
-            label: Text(BillingStrings.openUpiApp),
-          ),
-        ],
-      ),
-    );
   }
 }
