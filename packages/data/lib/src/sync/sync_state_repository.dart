@@ -57,6 +57,13 @@ abstract final class SyncStateKeys {
   /// When this device last upserted its `devices` heartbeat row.
   static const String lastHeartbeatAt = 'last_heartbeat_at';
 
+  /// The earliest time recorded on changes confirmed since the last
+  /// completed pull (`SentCopies.stamp`).
+  static const String sentSince = 'sent_since';
+
+  /// When the copies of sent changes were last cleared (`SentCopies.clear`).
+  static const String sentClearedAt = 'sent_cleared_at';
+
   /// The acting member and its local role (`<member id>:<role>`) the last
   /// time the outbox entries held for a role were checked against them:
   /// `SyncAccess.releaseHolds` releases holds only when this changes
@@ -144,6 +151,10 @@ abstract class SyncStateRepository {
   /// Whether no table has a watermark yet.
   Future<bool> get hasNoWatermarks;
 
+  /// The latest server time any watermark holds: the server clock as this
+  /// phone last saw it, whatever its own clock says. Null before a pull.
+  Future<DateTime?> latestServerTime();
+
   /// This device's id, minted and stored on first call.
   Future<String> ensureDeviceId();
 
@@ -218,6 +229,19 @@ class DriftSyncStateRepository extends DatabaseAccessor<AppDatabase>
 
   @override
   Future<bool> get hasNoWatermarks async => (await _watermarkRows()).isEmpty;
+
+  @override
+  Future<DateTime?> latestServerTime() async {
+    DateTime? latest;
+    for (final row in await _watermarkRows()) {
+      final mark = SyncWatermark.fromJson(
+        (jsonDecode(row.value!) as Map).cast<String, Object?>(),
+      );
+      final at = DateTime.tryParse(mark.updatedAt)?.toUtc();
+      if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+    }
+    return latest;
+  }
 
   @override
   Future<String> ensureDeviceId() => transaction(() async {

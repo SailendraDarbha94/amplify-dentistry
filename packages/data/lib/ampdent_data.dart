@@ -67,6 +67,7 @@ export 'src/sync/outbox_repository.dart';
 export 'src/sync/reachability.dart';
 export 'src/sync/remote_clinic_linker.dart';
 export 'src/sync/row_codec.dart';
+export 'src/sync/sent_copies.dart';
 export 'src/sync/supabase_sync_engine.dart';
 export 'src/sync/sync_access.dart';
 export 'src/sync/sync_engine.dart';

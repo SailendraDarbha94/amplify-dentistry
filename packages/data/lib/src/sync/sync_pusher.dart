@@ -87,6 +87,7 @@ class OutboxPusher {
     this.maxPasses = 50,
     this.authorized,
     this.access,
+    this.stamp,
     Future<void> Function(Duration)? sleep,
   }) : _sleep = sleep ?? _defaultSleep;
 
@@ -101,6 +102,10 @@ class OutboxPusher {
   /// nobody is signed in) stops the push as [SyncFailureKind.notReady],
   /// with nothing more sent or quarantined. Null: no check.
   final Future<bool> Function()? authorized;
+
+  /// The time to record on entries the server confirmed
+  /// (`SentCopies.stamp`). Null: this phone's clock.
+  final Future<DateTime> Function()? stamp;
 
   static const Logger _log = Logger('OutboxPusher');
 
@@ -201,9 +206,10 @@ class OutboxPusher {
       rows += await _runStep(step, entries, byTable, counters);
       if (step.isFinal && entries.isNotEmpty) {
         final ids = entries.values.expand((l) => l).map((e) => e.id).toList();
-        await outbox.ack(ids);
+        final at = await stamp?.call();
+        await outbox.ack(ids, at: at);
         // Older rejected states of the same rows are obsolete now.
-        await outbox.ackHeldRows(step.table.name, entries.keys);
+        await outbox.ackHeldRows(step.table.name, entries.keys, at: at);
         acked += ids.length;
         _log.info('${step.table.name}: ${entries.length} rows pushed');
       }

@@ -1,14 +1,15 @@
 import 'package:drift/drift.dart';
 
 import '../db/app_database.dart';
+import '../db/converters.dart';
 import '../db/tables_clinic.dart';
 import 'outbox_role_holds.dart';
 
 export 'outbox_role_holds.dart' show RoleHold;
 
-/// Reads, holds and acknowledges `sync_outbox` rows. Rows are never deleted
-/// here; `ack` stamps `ackedAt` and pending queries exclude acknowledged
-/// rows. Besides `pending`, an unacknowledged row can be `quarantined`
+/// Reads, holds and acknowledges `sync_outbox` rows. `ack` stamps `ackedAt`
+/// and pending queries exclude acknowledged rows; only [clearSent] deletes,
+/// and only rows the server confirmed some time ago. Besides `pending`, an unacknowledged row can be `quarantined`
 /// (rejected by the server for good), `blockedBy` (waiting on a quarantined
 /// parent), `awaitingRole` (refused for the signed-in account's role,
 /// waiting for an account whose role may write it) or `discarded` (dropped
@@ -119,6 +120,29 @@ abstract class OutboxRepository {
 
   /// Those of [rowIds] for which [hasPending] holds.
   Future<Set<String>> pendingAmong(String targetTable, Iterable<String> rowIds);
+
+  /// Sets `ackedAt` to [at] on the sent rows acknowledged at or after [from]
+  /// and, when given, before [to]; returns how many (`SentCopies`).
+  Future<int> restampSent(
+    String clinicId, {
+    required DateTime from,
+    required DateTime at,
+    DateTime? to,
+  });
+
+  /// Deletes up to [limit] rows of [tables] that were sent and acknowledged
+  /// before [confirmedBefore]; returns how many.
+  ///
+  /// Left alone, whatever their age: rows that are not acknowledged, rows
+  /// that ever ended `quarantined`, `blockedBy`, `awaitingRole` or
+  /// `discarded`, and a row another one still names as the parent it waits
+  /// for ([releaseBlocked] has to find it).
+  Future<int> clearSent(
+    String clinicId, {
+    required DateTime confirmedBefore,
+    required Set<String> tables,
+    required int limit,
+  });
 }
 
 /// Drift implementation of [OutboxRepository].
@@ -375,5 +399,59 @@ class DriftOutboxRepository extends DatabaseAccessor<AppDatabase>
       readsFrom: {_t},
     ).get();
     return {for (final r in rows) r.read<String>('row_id')}..retainAll(wanted);
+  }
+
+  /// Sent and accepted: acknowledged, and not from one of the holds or from
+  /// a discard, which keep their status when they are acknowledged.
+  Expression<bool> _isSent($SyncOutboxTable t, String clinicId) =>
+      t.clinicId.equals(clinicId) &
+      t.ackedAt.isNotNull() &
+      t.status.equalsValue(OutboxStatus.pending);
+
+  static String _sql(DateTime at) => const IsoUtcDateTimeConverter().toSql(at);
+
+  @override
+  Future<int> restampSent(
+    String clinicId, {
+    required DateTime from,
+    required DateTime at,
+    DateTime? to,
+  }) =>
+      (update(_t)..where((t) {
+            final since =
+                _isSent(t, clinicId) &
+                t.ackedAt.isBiggerOrEqualValue(_sql(from));
+            return to == null
+                ? since
+                : since & t.ackedAt.isSmallerThanValue(_sql(to));
+          }))
+          .write(SyncOutboxCompanion(ackedAt: Value(at.toUtc())));
+
+  @override
+  Future<int> clearSent(
+    String clinicId, {
+    required DateTime confirmedBefore,
+    required Set<String> tables,
+    required int limit,
+  }) {
+    if (tables.isEmpty) return Future.value(0);
+    final marks = List.filled(tables.length, '?').join(', ');
+    return customUpdate(
+      'DELETE FROM sync_outbox WHERE id IN (SELECT o.id FROM sync_outbox o '
+      "WHERE o.clinic_id = ? AND o.status = 'pending' "
+      'AND o.acked_at IS NOT NULL AND o.acked_at < ? '
+      'AND o.target_table IN ($marks) '
+      'AND NOT EXISTS (SELECT 1 FROM sync_outbox w '
+      'WHERE w.clinic_id = o.clinic_id AND w.acked_at IS NULL '
+      "AND w.status = 'blockedBy' AND w.blocked_by = o.id) LIMIT ?)",
+      variables: [
+        Variable.withString(clinicId),
+        Variable.withString(_sql(confirmedBefore)),
+        for (final t in tables) Variable.withString(t),
+        Variable.withInt(limit),
+      ],
+      updates: {_t},
+      updateKind: UpdateKind.delete,
+    );
   }
 }
