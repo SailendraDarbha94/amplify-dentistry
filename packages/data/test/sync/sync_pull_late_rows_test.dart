@@ -1,4 +1,3 @@
-import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 // ignore: implementation_imports
 import 'package:ampdent_data/src/db/app_database.dart';
