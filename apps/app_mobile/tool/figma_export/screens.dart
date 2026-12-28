@@ -61,6 +61,7 @@ List<Screen> workingClinicScreens() {
       '/schedule/new?patientId=${fx.patientId}&at=2026-10-18T16:00',
     ),
     ('8 Schedule', 'appointment', 'Appointment', '/schedule/appt-2'),
+    ('8 Schedule', 'reminders', 'Reminders', '/schedule/reminders'),
     ('9 More', 'more', 'More', '/more'),
     ('9 More', 'compliance', 'Sterilisation and licences', '/compliance'),
     ('9 More', 'export', 'Export', '/export'),
@@ -183,6 +184,14 @@ List<OverlayShot> overlayShots() => const [
     page: '$patientPath/plan/plan-1',
     tap: 'plan-menu',
     note: null,
+  ),
+  (
+    section: '8 Schedule',
+    id: 'reminder_consent',
+    title: 'Reminder consent (sheet)',
+    page: '/schedule/reminders',
+    tap: 'reminder-consent-ask-patient-2',
+    note: 'A patient who was never asked',
   ),
   (
     section: '10 Settings',

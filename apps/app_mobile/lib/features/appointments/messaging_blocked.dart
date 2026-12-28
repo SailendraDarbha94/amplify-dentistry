@@ -30,6 +30,7 @@ class MessagingBlocked extends ConsumerStatefulWidget {
     required this.decision,
     required this.consents,
     this.reasonKey,
+    this.beside,
   });
 
   /// The patient the message is about.
@@ -43,6 +44,10 @@ class MessagingBlocked extends ConsumerStatefulWidget {
 
   /// Key of the reason's text.
   final Key? reasonKey;
+
+  /// A button to sit beside this one; without it the button takes the whole
+  /// width.
+  final Widget? beside;
 
   @override
   ConsumerState<MessagingBlocked> createState() => _MessagingBlockedState();
@@ -95,6 +100,20 @@ class _MessagingBlockedState extends ConsumerState<MessagingBlocked> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ask = canAskForReminderConsent(widget.decision, widget.consents);
+    final id = widget.patient.id;
+    final button = ask
+        ? FilledButton.tonalIcon(
+            key: ValueKey('reminder-consent-ask-$id'),
+            onPressed: _busy ? null : _ask,
+            icon: const Icon(Icons.how_to_reg_outlined),
+            label: const OneLine(ReminderConsentStrings.ask),
+          )
+        : OutlinedButton.icon(
+            key: ValueKey('reminder-fix-patient-$id'),
+            onPressed: () => context.push('/patients/$id/edit'),
+            icon: const Icon(Icons.edit_outlined),
+            label: const OneLine(ReminderConsentStrings.openPatient),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -106,21 +125,14 @@ class _MessagingBlockedState extends ConsumerState<MessagingBlocked> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (ask)
-          FilledButton.icon(
-            key: ValueKey('reminder-consent-ask-${widget.patient.id}'),
-            onPressed: _busy ? null : _ask,
-            icon: const Icon(Icons.how_to_reg_outlined),
-            label: const OneLine(ReminderConsentStrings.ask),
+        if (widget.beside case final beside?)
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [button, beside],
           )
         else
-          OutlinedButton.icon(
-            key: ValueKey('reminder-fix-patient-${widget.patient.id}'),
-            onPressed: () =>
-                context.push('/patients/${widget.patient.id}/edit'),
-            icon: const Icon(Icons.edit_outlined),
-            label: const OneLine(ReminderConsentStrings.openPatient),
-          ),
+          button,
       ],
     );
   }
@@ -130,7 +142,7 @@ class _MessagingBlockedState extends ConsumerState<MessagingBlocked> {
 /// later).
 abstract final class ReminderConsentStrings {
   /// Button that opens the question.
-  static const String ask = 'Ask for consent';
+  static const String ask = 'Get consent';
 
   /// Button that opens the patient form.
   static const String openPatient = 'Edit patient';

@@ -201,6 +201,13 @@ class _ReminderRowState extends ConsumerState<_ReminderRow> {
     final sentAt = widget.day.sentAt(a);
     final confirmed = a.status == AppointmentStatus.confirmed;
     final blocked = decision != null && !decision.allowed;
+    final confirmButton = confirmed
+        ? null
+        : OutlinedButton(
+            key: ValueKey('reminder-confirm-${a.id}'),
+            onPressed: _busy ? null : _confirm,
+            child: const Text('Confirmed'),
+          );
     return Card(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.gutter,
@@ -245,50 +252,43 @@ class _ReminderRowState extends ConsumerState<_ReminderRow> {
                 key: ValueKey('reminder-state-${a.id}'),
                 style: theme.textTheme.bodySmall,
               ),
-              if (blocked)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: MessagingBlocked(
-                    patient: patient!,
-                    decision: decision,
-                    consents: consents!,
-                    reasonKey: ValueKey('reminder-blocked-${a.id}'),
-                  ),
+              // No send button while the note says what has to come first.
+              if (blocked) ...[
+                const SizedBox(height: AppSpacing.xs),
+                MessagingBlocked(
+                  patient: patient!,
+                  decision: decision,
+                  consents: consents!,
+                  reasonKey: ValueKey('reminder-blocked-${a.id}'),
+                  beside: confirmButton,
                 ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  // No send button while the note above says what has to come
-                  // first.
-                  if (blocked)
-                    ...const <Widget>[]
-                  else if (sentAt == null)
-                    FilledButton.tonalIcon(
-                      key: ValueKey('reminder-send-${a.id}'),
-                      onPressed: _busy || !(decision?.allowed ?? false)
-                          ? null
-                          : () => _send(patient!),
-                      icon: const Icon(Icons.chat_outlined),
-                      label: const Text('Send reminder'),
-                    )
-                  else
-                    OutlinedButton(
-                      key: ValueKey('reminder-resend-${a.id}'),
-                      onPressed: _busy || !(decision?.allowed ?? false)
-                          ? null
-                          : () => _send(patient!),
-                      child: const Text('Send again'),
-                    ),
-                  if (!confirmed)
-                    OutlinedButton(
-                      key: ValueKey('reminder-confirm-${a.id}'),
-                      onPressed: _busy ? null : _confirm,
-                      child: const Text('Confirmed'),
-                    ),
-                ],
-              ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    if (sentAt == null)
+                      FilledButton.tonalIcon(
+                        key: ValueKey('reminder-send-${a.id}'),
+                        onPressed: _busy || decision == null
+                            ? null
+                            : () => _send(patient!),
+                        icon: const Icon(Icons.chat_outlined),
+                        label: const Text('Send reminder'),
+                      )
+                    else
+                      OutlinedButton(
+                        key: ValueKey('reminder-resend-${a.id}'),
+                        onPressed: _busy || decision == null
+                            ? null
+                            : () => _send(patient!),
+                        child: const Text('Send again'),
+                      ),
+                    ?confirmButton,
+                  ],
+                ),
+              ],
             ],
           ),
         ),

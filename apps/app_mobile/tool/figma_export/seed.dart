@@ -128,6 +128,28 @@ Future<void> seedDemoClinic(fx.TestEnv data) async {
           .appointment(id: 'appt-4', startsAt: at(17), endsAt: at(17, 30))
           .copyWith(patientId: 'patient-4', reason: 'Review'),
     );
+    // Tomorrow, for the reminders page: one patient who agreed to them and
+    // one who was never asked.
+    for (final (id, patientId, start, reason) in [
+      ('appt-5', fx.patientId, at(34), 'Crown fitting'),
+      ('appt-6', 'patient-2', at(35), 'Review'),
+    ]) {
+      await repos.appointments.upsert(
+        ctx,
+        Appointment(
+          id: id,
+          clinicId: fx.clinicId,
+          patientId: patientId,
+          providerId: fx.dentistId,
+          chairId: 'chair-1',
+          startsAt: start,
+          endsAt: start.add(const Duration(minutes: 30)),
+          reason: reason,
+          createdAt: fx.t0,
+          updatedAt: fx.t0,
+        ),
+      );
+    }
   });
   await attempt('catalogue item', () async {
     await repos.catalog.saveClinicItem(ctx, fx.clinicCatalogItem());
