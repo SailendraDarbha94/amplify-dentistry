@@ -109,6 +109,11 @@ class FakePostgrest {
     return '$base.$frac+00:00';
   }
 
+  /// The server clock, and a way to let time pass on it.
+  DateTime get now => DateTime.fromMicrosecondsSinceEpoch(_micros, isUtc: true);
+
+  void passTime(Duration d) => _micros += d.inMicroseconds;
+
   /// Next monotonic server timestamp.
   String nextTimestamp() {
     _micros += 1000;

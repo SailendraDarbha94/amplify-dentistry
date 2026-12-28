@@ -59,8 +59,8 @@ tables also reference `patients(id)`. Foreign keys are enabled in
 
 Every index is declared on its table (`@TableIndex`). `beforeOpen` creates the
 ones a phone's file does not have yet (`AppDatabase.ensureIndexes`), so a new
-index needs no schema version. `sync_outbox` keeps the rows it has sent, which
-after a few years is nearly all of them: `sync_outbox_unacked` and
+index needs no schema version. `sync_outbox` keeps the rows it has sent for 30
+days ("Sent copies" below), so most of it is no longer waiting: `sync_outbox_unacked` and
 `sync_outbox_unacked_row` hold only the rows still waiting, and a query on
 waiting rows must say `acked_at IS NULL` to use them.
 
@@ -80,7 +80,9 @@ unaccepted plan get `removedAt`; signed notes are superseded by a new version;
 perio exams, medical histories, payments, ledger entries, consents,
 prescriptions, tooth states and sterilisation cycles refuse re-writes.
 `test/audit_export_test.dart` greps the sources to prove no drift delete API
-is called.
+is called. Its one exception is `OutboxRepository.clearSent`, which deletes
+copies of changes the server has confirmed ("Sent copies"), never a record or
+its audit events.
 
 Append-only tables are listed in `appendOnlyTables` (`audited_writer.dart`).
 `audited()` calls `ensureAbsent(table, id)` before a create on one of them and
@@ -366,6 +368,7 @@ used. Everything lives in `lib/src/sync/`:
 | `remote_clinic_linker.dart` | `RemoteClinicLinker`: first-device push / second-device adopt |
 | `sync_errors.dart` | `SyncFailure`, `classifySyncError`, `inferHttpStatus`, `BackoffPolicy` |
 | `sync_repair_service.dart` | `SyncRepairService`: list, retry and discard quarantined rows (`SyncProblem`) |
+| `sent_copies.dart` | `SentCopies`: clears outbox rows 30 days after the server confirmed them |
 | `sync_labels.dart` | `entityTypeForTable`, `entityLabelFor`: how a synced row is named on the repair screen and in audit reasons |
 | `sync_access.dart` | `SyncAccess`: what a refusal by row-level security means for the account; releases rows held for a role |
 | `outbox_role_holds.dart` | the outbox queries behind `awaitingRole` holds and their `RoleHold` summary |
@@ -463,6 +466,27 @@ skips its automatic runs too.
    repeat it. A heartbeat failure is logged and never fails the push; a
    transient one is tried again after the next push, a refusal (not a member,
    or a server without 0013) only after an interval.
+
+### Sent copies
+
+An outbox row is a copy of the record as it was after a write. Once the server
+has confirmed it nothing reads it again: the push sends the record itself, and
+the audit log keeps the same JSON. After a completed pull, at most once a day,
+`SentCopies.clear` deletes the ones confirmed 30 days ago or earlier, 500 per
+statement and 5,000 per sync.
+
+* **Only sent rows.** `acked_at` is set and `status` is still `pending`. Rows
+  that wait, that were `quarantined`, `blockedBy`, `awaitingRole` or
+  `discarded` (also when a later write made them obsolete), that another row
+  names in `blocked_by`, or that belong to a table acknowledged without being
+  sent stay for good.
+* **Age is the server's.** "Now" is the earlier of the phone's clock and the
+  newest server `updated_at` any watermark holds, so a clock set ahead makes
+  nothing look old. A copy stamped by a clock that was behind is moved up to
+  the server time shown by the pull after the push (`sent_since` in
+  `sync_state`); one stamped in the future is moved back once the clock is
+  right. A clinic where nothing changes clears nothing.
+* The file does not get smaller; the freed pages are used for new rows.
 
 ### Quarantine and repair
 

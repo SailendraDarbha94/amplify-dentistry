@@ -316,6 +316,10 @@ void main() {
       final forbidden = RegExp(
         r'\.delete\(|deleteWhere\(|deleteAll\(|\bDELETE\b|deleteReturning\(',
       );
+      // The one exception, once: copies of changes the server has confirmed
+      // (test/sync/sent_copies_test.dart). Never a record or its history.
+      const sentCopies =
+          "'DELETE FROM sync_outbox WHERE id IN (SELECT o.id FROM sync_outbox o '";
       final files = dirs
           .where((d) => d.existsSync())
           .expand((d) => d.listSync(recursive: true))
@@ -325,7 +329,9 @@ void main() {
           );
       expect(files, isNotEmpty);
       for (final f in files) {
-        final matches = forbidden.allMatches(f.readAsStringSync());
+        final matches = forbidden.allMatches(
+          f.readAsStringSync().replaceFirst(sentCopies, ''),
+        );
         expect(
           matches,
           isEmpty,

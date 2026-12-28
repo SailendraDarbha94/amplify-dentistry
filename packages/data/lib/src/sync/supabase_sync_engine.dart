@@ -17,6 +17,7 @@ import 'device_heartbeat.dart';
 import 'outbox_repository.dart';
 import 'patient_number_repair.dart';
 import 'row_codec.dart';
+import 'sent_copies.dart';
 import 'sync_access.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
@@ -44,6 +45,8 @@ typedef AccessTokenProvider = Future<String?> Function();
 ///   (`SyncAccess`): it stops the push for an account that is no longer a
 ///   member ([SyncState.accessLost]) and holds a billing or owner-only
 ///   table for a role the account lacks (`OutboxRepository.roleHolds`).
+/// * After a completed pull the copies of changes the server confirmed 30
+///   days ago or earlier are cleared from `sync_outbox` (`SentCopies`).
 /// * After a successful push the device heartbeat (`devices` row) is
 ///   refreshed at most once per [heartbeatInterval] when [deviceInfo] is
 ///   given.
@@ -83,6 +86,12 @@ class SupabaseSyncEngine implements SyncEngine {
       syncState: this.syncState,
       sessionUserId: sessionUserId,
     );
+    _sentCopies = SentCopies(
+      outbox: this.outbox,
+      syncState: this.syncState,
+      clinicId: clinicId,
+      clock: _clock,
+    );
     _pusher = OutboxPusher(
       db: db,
       outbox: this.outbox,
@@ -93,6 +102,7 @@ class SupabaseSyncEngine implements SyncEngine {
       sleep: sleep,
       authorized: _accountMatches,
       access: access,
+      stamp: _sentCopies.stamp,
     );
     _puller = TablePuller(
       db: db,
@@ -189,6 +199,7 @@ class SupabaseSyncEngine implements SyncEngine {
 
   final DateTime Function() _clock;
   final AsyncMutex _lock = AsyncMutex();
+  late final SentCopies _sentCopies;
   late final OutboxPusher _pusher;
   late final TablePuller _puller;
   late final DeviceHeartbeat? _heartbeat;
@@ -317,6 +328,18 @@ class SupabaseSyncEngine implements SyncEngine {
     await syncState.writeInstant(SyncStateKeys.lastPullAt, at);
     _emit(_current.copyWith(lastPulledAt: at));
     await _publishPrimaryDevice();
+    await _clearSentCopies();
+  }
+
+  /// Housekeeping after a completed pull (`SentCopies`). A failure is logged
+  /// and never fails the pull; the next one tries again.
+  Future<void> _clearSentCopies() async {
+    try {
+      await _sentCopies.settle();
+      await _sentCopies.clear();
+    } on Object catch (e) {
+      _log.warning('sent copies not cleared: ${e.runtimeType}');
+    }
   }
 
   /// After a completed pull the creating phone records the clinic's
