@@ -62,7 +62,12 @@ class DriftAuditRepository extends DatabaseAccessor<AppDatabase>
                   t.entityId.equals(entityId),
             )
             ..orderBy([
-              (t) => OrderingTerm.asc(t.occurredAt),
+              // The unary plus keeps SQLite off `audit_events_occurred`: it
+              // would read the clinic's whole log in time order to save
+              // sorting the few events of one record.
+              (_) => OrderingTerm.asc(
+                const CustomExpression<String>('+"occurred_at"'),
+              ),
               (t) => OrderingTerm.asc(t.rowId),
             ]))
           .get();

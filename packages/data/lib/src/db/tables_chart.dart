@@ -86,6 +86,7 @@ class CatalogItems extends IdTable {
   name: 'procedures_clinic_patient_status',
   columns: {#clinicId, #patientId, #status},
 )
+@TableIndex(name: 'procedures_patient', columns: {#patientId})
 @UseRowClass(ProcedureRecord, generateInsertable: true)
 class Procedures extends PatientScopedTable {
   TextColumn get visitId => text().nullable()();
@@ -151,6 +152,7 @@ class TreatmentPlans extends PatientScopedTable {
 /// deleted, so the companion for this table is written by hand.
 @TableIndex(name: 'treatment_plan_lines_clinic', columns: {#clinicId})
 @TableIndex(name: 'treatment_plan_lines_plan', columns: {#planId})
+@TableIndex(name: 'treatment_plan_lines_patient', columns: {#patientId})
 @UseRowClass(TreatmentPlanLine)
 class TreatmentPlanLines extends PatientScopedTable {
   TextColumn get planId => text().references(TreatmentPlans, #id)();

@@ -135,9 +135,22 @@ enum OutboxStatus {
 
 /// Append-only queue of local writes awaiting upload. One row per entity
 /// write, carrying the full JSON payload of the row after the write.
+///
+/// Sent rows stay in the table, so after a few years nearly all of it is
+/// acknowledged. The two partial indexes hold only what is not: counting and
+/// reading what still waits, and asking whether one row waits, then cost the
+/// same however many changes the phone has ever sent.
 @TableIndex(
   name: 'sync_outbox_clinic_created',
   columns: {#clinicId, #createdAt},
+)
+@TableIndex.sql(
+  'CREATE INDEX sync_outbox_unacked ON sync_outbox '
+  '(clinic_id, status, created_at, row_id) WHERE acked_at IS NULL',
+)
+@TableIndex.sql(
+  'CREATE INDEX sync_outbox_unacked_row ON sync_outbox '
+  '(target_table, row_id) WHERE acked_at IS NULL',
 )
 @DataClassName('OutboxEntry')
 class SyncOutbox extends IdTable {
