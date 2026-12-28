@@ -438,6 +438,41 @@ void main() {
       expect(lockScreen, findsNothing);
     });
 
+    testWidgets("survives a screen-lock check that is a page of the phone's "
+        'own, whether it answers before or after the app is back', (
+      tester,
+    ) async {
+      env = await LockTestEnv.open(pin: testPin);
+      await env.app.pumpApp(tester);
+      for (final answersFirst in [true, false]) {
+        await _tap(tester, 'lock-forgot');
+        final prompt = env.phone.screenLockPrompt =
+            Completer<PhoneAuthResult>();
+        await _tap(tester, 'lock-reset');
+        await leaveApp(tester);
+        if (answersFirst) {
+          prompt.complete(PhoneAuthResult.passed);
+          await tester.pump();
+          await returnToApp(tester);
+        } else {
+          await returnToApp(tester);
+          prompt.complete(PhoneAuthResult.passed);
+          await settle(tester);
+        }
+        expect(
+          find.text(AppLockStrings.chooseNewPin),
+          findsOneWidget,
+          reason: 'answered ${answersFirst ? 'before' : 'after'} coming back',
+        );
+        // Leaving now, with no new PIN chosen, does start again.
+        await leaveApp(tester);
+        await returnToApp(tester);
+        expect(find.text(AppLockStrings.chooseNewPin), findsNothing);
+        expect(lockScreen, findsOneWidget);
+        await _tap(tester, 'lock-reset-back');
+      }
+    });
+
     testWidgets('is where a phone that lost the PIN lands', (tester) async {
       env = await LockTestEnv.open(pin: testPin);
       env.vault.values.clear();

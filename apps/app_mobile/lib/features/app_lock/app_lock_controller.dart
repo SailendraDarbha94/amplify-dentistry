@@ -141,8 +141,15 @@ class AppLockController extends Notifier<AppLockState> {
   /// The app went out of sight (another app, the home screen, the phone's
   /// screen off). Only the time is noted; whether to lock is decided when it
   /// comes back, since nothing runs reliably in between.
+  ///
+  /// Coming back passes through "out of sight" once more before "in sight"
+  /// (Flutter reports paused, hidden, inactive, resumed). That is not a
+  /// second leaving: on a phone whose screen-lock check is a page of its own,
+  /// the answer can arrive first, and dropping it here would ask again for
+  /// ever.
   void appHidden() {
-    _awaySince ??= _now();
+    if (_awaySince != null) return;
+    _awaySince = _now();
     // A reset that was left half-way starts again with the phone's check.
     if (state.resetAllowed) state = state.copyWith(resetAllowed: false);
   }
