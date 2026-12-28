@@ -15,6 +15,35 @@ void main() {
           .where((e) => e.targetTable == table)
           .toList();
 
+  group('a database that cannot serve', () {
+    for (final (status, code) in const [
+      (503, 'PGRST002'), // restarting
+      (504, 'PGRST003'), // no free connection
+      (500, '57014'), // statement timeout
+      (500, '40P01'), // deadlock
+      (405, '25006'), // read-only, the disk is full
+    ]) {
+      test('$code holds nothing back; all of it goes out later', () async {
+        await s.repos.appointments.upsert(ctx, appointment());
+        final waiting = await s.pendingCount();
+        s.fake.trouble = (status, code);
+        final engine = s.engine();
+        await engine.syncNow();
+
+        expect(engine.current.status, SyncStatus.offline);
+        expect(await s.repos.outbox.heldCount(clinicId), 0);
+        expect(await s.pendingCount(), waiting);
+
+        s.fake.trouble = null;
+        await engine.syncNow();
+        expect(engine.current.status, SyncStatus.idle);
+        expect(await s.pendingCount(), 0);
+        expect(s.fake.row('patients', patientId), isNotNull);
+        expect(s.fake.rows('appointments'), hasLength(1));
+      });
+    }
+  });
+
   group('quarantine', () {
     test(
       'a 409 poison row is isolated, its children blocked, the rest synced',

@@ -50,6 +50,10 @@ class FakePostgrest {
   /// Status codes to answer the next requests with (each consumed once).
   final Queue<int> failNext = Queue<int>();
 
+  /// While set, every request is answered with this status and error code: a
+  /// database that is down, restarting, full or overloaded.
+  (int, String)? trouble;
+
   /// Rows (by `id`) every upsert containing them is rejected with, keyed to
   /// the status code to answer: a poison row. The whole batch fails, as
   /// PostgREST's single-statement upsert does.
@@ -157,7 +161,9 @@ class FakePostgrest {
         ),
       );
       final http.Response res;
-      if (failNext.isNotEmpty) {
+      if (trouble case (final code, final pgCode)) {
+        res = _error(code, 'injected trouble', pgCode: pgCode);
+      } else if (failNext.isNotEmpty) {
         final code = failNext.removeFirst();
         res = _error(code, 'injected failure', pgCode: _pgCodeFor(code));
       } else {
