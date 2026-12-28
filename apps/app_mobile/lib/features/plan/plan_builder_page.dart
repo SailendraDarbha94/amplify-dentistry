@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'plan_builder_actions.dart';
 import 'plan_model.dart';
+import 'plan_next_step.dart';
 import 'plan_phase_section.dart';
 import 'plan_providers.dart';
 
@@ -93,8 +94,8 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
         ref.watch(planProceduresProvider(widget.patientId)).value ?? const [];
     final appointments =
         ref.watch(planAppointmentsProvider(widget.patientId)).value ?? const [];
-    final estimates =
-        ref.watch(planEstimatesProvider(e.plan.id)).value ?? const [];
+    final loadedEstimates = ref.watch(planEstimatesProvider(e.plan.id)).value;
+    final estimates = loadedEstimates ?? const <Estimate>[];
     final funnel = PlanFunnel.of(
       plan: e.plan,
       lines: e.lines,
@@ -127,6 +128,13 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
               ? 'Plan changed since estimate v${latest.version}. Issue a new '
                     'estimate before accepting.'
               : gstNote);
+    final nextStep = PlanNextStep.of(
+      dirty: e.dirty,
+      hasLines: e.lines.any((l) => !l.isAlternative),
+      estimateIsCurrent: loadedEstimates == null
+          ? null
+          : latest != null && integrityNote == null,
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text('${e.plan.title}  v${e.plan.version}'),
@@ -153,8 +161,8 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
                 value: PlanMenuAction.estimate,
                 child: Text(
                   estimates.isEmpty
-                      ? 'Save estimate'
-                      : 'Save estimate v${estimates.length + 1}',
+                      ? PlanStrings.createEstimate
+                      : PlanStrings.createEstimateVersion(estimates.length + 1),
                 ),
               ),
               if (estimates.isNotEmpty)
@@ -168,7 +176,7 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
                   key: const ValueKey('plan-menu-accept'),
                   value: PlanMenuAction.accept,
                   enabled: e.lines.any((l) => !l.isAlternative),
-                  child: const Text('Accept with signature'),
+                  child: const Text(PlanStrings.acceptAndSign),
                 ),
               if (e.plan.isAccepted)
                 const PopupMenuItem(
@@ -212,11 +220,27 @@ class _PlanBuilderPageState extends ConsumerState<PlanBuilderPage>
                         ],
                       ),
                     ),
-                    FilledButton.icon(
-                      key: const ValueKey('plan-save'),
-                      onPressed: e.dirty && !busy ? saveEditor : null,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(e.dirty ? s.save : 'Saved'),
+                    // Two thirds of the width at most: with large text the
+                    // label draws smaller and the total keeps its room.
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        heightFactor: 1,
+                        child: PlanNextStepButton(
+                          step: nextStep,
+                          nextVersion: estimates.length + 1,
+                          onPressed: busy
+                              ? null
+                              : () => switch (nextStep) {
+                                  PlanNextStep.save => saveEditor(),
+                                  PlanNextStep.estimate =>
+                                    issueEstimateAndPreview(),
+                                  PlanNextStep.accept => acceptPlan(),
+                                  PlanNextStep.none => null,
+                                },
+                        ),
+                      ),
                     ),
                   ],
                 ),
