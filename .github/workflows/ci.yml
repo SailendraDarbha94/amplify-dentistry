@@ -65,6 +65,19 @@ jobs:
         working-directory: packages/ui
         run: flutter test test/golden
 
+      # When a comparison fails, the picture this Mac drew is written into
+      # the log as text, between BEGIN-PICTURE and END-PICTURE lines. A new
+      # golden can be made from it without a Mac at hand: those lines,
+      # through `base64 --decode`, are the PNG.
+      - name: Print the pictures drawn here when a comparison fails
+        if: failure()
+        run: |
+          find packages -path '*/failures/*_testImage.png' | while read -r f; do
+            echo "BEGIN-PICTURE $f"
+            base64 -i "$f" | fold -w 76
+            echo "END-PICTURE $f"
+          done
+
   build-android:
     name: Build Android (debug)
     runs-on: ubuntu-latest
