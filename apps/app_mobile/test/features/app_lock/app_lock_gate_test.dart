@@ -347,6 +347,32 @@ void main() {
     expect(lockScreen, findsNothing);
   });
 
+  // Also on a phone whose uptime cannot be read: with the keypad off nobody
+  // can enter a PIN, so the countdown itself must start the wait again.
+  for (final uptime in [lockTestUptime, null]) {
+    testWidgets('a wait runs down on screen when the phone clock is set back '
+        '(uptime $uptime)', (tester) async {
+      env = await LockTestEnv.open(
+        pin: testPin,
+        wrongPins: 5,
+        lastFailure: LockMoment(lockTestStart, uptime: uptime),
+        uptime: uptime,
+      );
+      await env.app.pumpApp(tester);
+      env.setPhoneClock(const Duration(days: -2));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(
+        _pinMessage(tester),
+        AppLockStrings.tryAgainIn(const Duration(seconds: 30)),
+      );
+      env.advance(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 1));
+      await enterPin(tester, testPin);
+      expect(lockScreen, findsNothing);
+    });
+  }
+
   group('fingerprint or face', () {
     testWidgets('opens the app without the PIN', (tester) async {
       env = await LockTestEnv.open(pin: testPin, biometric: true);

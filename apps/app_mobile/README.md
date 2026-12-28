@@ -155,7 +155,7 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Active member | `sync_state` table (`app.active_member_id`) | written on activation and by Settings > Members > *Act as this member* (each records a `login` audit event); `bootstrapSession` falls back to the member the clinic link was made for, then the owner. Older builds kept it in the clinic setting `session.activeMemberId`, which syncs between phones: a phone carries over its own last choice from its audit log, never the setting's value, and never writes the setting |
 | Clinic link, pull watermarks, last sync, "continue offline" choice | `sync_state` table | written by `RemoteClinicLinker`, `SupabaseSyncEngine` and `ContinueOfflineNotifier` |
 | Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
-| App lock | settings in the `sync_state` table (`app.lock`: on or off, fingerprint or face allowed, time away, wrong PINs in a row and when the last one was); the PIN's check value in the device vault (`app-lock-pin`) | the PIN itself is stored nowhere: the vault holds a salted PBKDF2-HMAC-SHA256 value (`lib/features/app_lock/pin_code.dart`). Neither syncs, and neither is in a phone backup. A new database removes a check value an earlier install left (`bootstrapAppLock`). See [App lock](#app-lock) |
+| App lock | settings in the `sync_state` table (`app.lock`: on or off, fingerprint or face allowed, time away, wrong PINs in a row and when the last one was, by the clock and by the phone's uptime); the PIN's check value in the device vault (`app-lock-pin`) | the PIN itself is stored nowhere: the vault holds a salted PBKDF2-HMAC-SHA256 value (`lib/features/app_lock/pin_code.dart`). Neither syncs, and neither is in a phone backup. A new database removes a check value an earlier install left (`bootstrapAppLock`). See [App lock](#app-lock) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
 | Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the bytes are not synced, only the rows. When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
 | Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
@@ -451,11 +451,15 @@ way back to records that may exist nowhere else; closing the gap properly needs 
 dies with the screen lock, which is native work not done here.
 
 **When it locks.** At every cold start, and when the app comes back after being out of sight for the
-chosen time (1, 5 or 15 minutes; 5 by default), from Lock now on the settings page, and when the
-phone's clock went backwards while the app was away. Only `hidden` and `paused` count as out of
+chosen time (1, 5 or 15 minutes; 5 by default), and from Lock now on the settings page. Only `hidden` and `paused` count as out of
 sight; `inactive` alone is a system dialog over the app (a permission, the fingerprint prompt, the
-notification shade). The time is counted from the clock, not from a timer, so nothing has to run in
-the background.
+notification shade). Nothing has to run in the background: the time away is read off when the app comes
+back.
+
+**Time.** The lock measures with the time the phone has been on, sleep included (`phone_uptime.dart`,
+`clock_gettime` of the system's C library), not with the phone's date and time, which anyone holding
+the phone can move. Where the uptime cannot be read it falls back to the date and time; then a clock
+set back while away locks. Rule for changes: keep a moment the lock must remember as a `LockMoment`.
 
 **Locking stops nothing.** The app underneath stays mounted: a half-filled form, a draft under
 review and a dictation with the microphone on are all still there after the PIN. While locked it is
@@ -479,9 +483,9 @@ entry or setting ever holds a digit of it. A 4-digit PIN has 10,000 values, so t
 does not protect it against someone who can read the vault; the vault does.
 
 **Wrong PINs.** Four are free. After that each wrong PIN earns a wait before the next try: 30 s,
-1 min, 5 min, 15 min, then 1 h each time. The count and the time of the last wrong PIN are stored,
-so closing the app or restarting the phone does not clear a wait, and a clock set back starts it
-again. Nothing is ever deleted after wrong PINs: the phone may hold records that have not synced.
+1 min, 5 min, 15 min, then 1 h each time. The count and the moment of the last wrong PIN are stored,
+so closing the app does not clear a wait, moving the phone's date and time neither shortens nor
+stretches it, and restarting the phone starts it again (the uptime begins at zero). Nothing is ever deleted after wrong PINs: the phone may hold records that have not synced.
 
 **Forgotten PIN.** "Forgot PIN?" on the lock screen asks for the phone's own screen lock (its PIN,
 pattern, password, fingerprint or face, through `local_auth`); when that passes, the dentist chooses

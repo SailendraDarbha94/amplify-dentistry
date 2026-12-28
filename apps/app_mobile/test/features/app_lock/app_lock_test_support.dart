@@ -32,6 +32,9 @@ const String otherPin = '1357';
 /// When the tests start.
 final DateTime lockTestStart = DateTime.utc(2026, 12, 26, 10);
 
+/// How long the phone has been on by then.
+const Duration lockTestUptime = Duration(days: 3);
+
 /// A phone whose prompts the test answers.
 class FakePhoneAuth implements PhoneAuth {
   /// Whether the phone has a screen lock of its own.
@@ -95,14 +98,19 @@ class LockTestEnv {
     AppLockTimeout timeout = AppLockTimeout.fiveMinutes,
     bool withPatient = false,
     List<Override> overrides = const [],
+    int wrongPins = 0,
+    LockMoment? lastFailure,
+    Duration? uptime = lockTestUptime,
   }) async {
     final vault = MemoryDeviceVault();
     final phone = FakePhoneAuth();
-    final clock = _Clock();
+    final clock = _Clock()..uptime = uptime;
     final settings = AppLockSettings(
       enabled: pin != null,
       biometric: biometric,
       timeout: timeout,
+      failedAttempts: wrongPins,
+      lastFailure: lastFailure,
     );
     if (pin != null) {
       vault.values[appLockPinVaultKey] = PinSecret.of(pin, rounds: 2).encode();
@@ -113,6 +121,7 @@ class LockTestEnv {
         deviceVaultProvider.overrideWithValue(vault),
         phoneAuthProvider.overrideWithValue(phone),
         clockProvider.overrideWithValue(() => clock.now),
+        phoneUptimeProvider.overrideWithValue(() => clock.uptime),
         // The real count is checked in pin_code_test.dart; two keep the
         // widget tests quick.
         pinHashRoundsProvider.overrideWithValue(2),
@@ -129,8 +138,18 @@ class LockTestEnv {
   /// The time the app sees.
   DateTime get now => _clock.now;
 
-  /// Moves the clock.
-  void advance(Duration by) => _clock.now = _clock.now.add(by);
+  /// [now] with the phone's uptime, as the lock stores it.
+  LockMoment get moment => LockMoment(_clock.now, uptime: _clock.uptime);
+
+  /// Lets time pass.
+  void advance(Duration by) {
+    _clock.now = _clock.now.add(by);
+    if (_clock.uptime case final up?) _clock.uptime = up + by;
+  }
+
+  /// Sets the phone's date and time [by] further, or back, in its settings:
+  /// no time passes.
+  void setPhoneClock(Duration by) => _clock.now = _clock.now.add(by);
 
   /// The provider container.
   ProviderContainer get container => app.container;
@@ -156,6 +175,7 @@ class LockTestEnv {
 
 class _Clock {
   DateTime now = lockTestStart;
+  Duration? uptime;
 }
 
 /// The lock screen.

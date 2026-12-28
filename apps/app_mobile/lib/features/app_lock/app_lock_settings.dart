@@ -48,13 +48,51 @@ Duration waitAfterWrongPins(int failedAttempts) {
       : past - 1];
 }
 
+/// A moment as the lock remembers it. The phone's date and time can be moved
+/// by whoever holds the phone, so the time since it was started
+/// (`phone_uptime.dart`) counts whenever both moments have it.
+@immutable
+class LockMoment {
+  /// Creates a moment.
+  const LockMoment(this.clock, {this.uptime});
+
+  /// The phone's date and time.
+  final DateTime clock;
+
+  /// Time since the phone was started; null where it could not be read.
+  final Duration? uptime;
+
+  /// The time that passed from [earlier] to this moment, or null when it
+  /// cannot be told: the phone was restarted in between, or, without an
+  /// uptime to go by, its clock was set back. After a restart the uptime can
+  /// already have passed the earlier one again; the answer is then too
+  /// short, never too long.
+  Duration? since(LockMoment earlier) {
+    final (now, then) = (uptime, earlier.uptime);
+    final passed = now != null && then != null
+        ? now - then
+        : clock.difference(earlier.clock);
+    return passed.isNegative ? null : passed;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LockMoment && other.clock == clock && other.uptime == uptime;
+
+  @override
+  int get hashCode => Object.hash(clock, uptime);
+}
+
 /// Whether the app, out of sight since [awaySince], must ask for the PIN at
-/// [now]. A clock that went backwards while away locks too.
+/// [now]. Time that cannot be told locks too.
 bool lockDue({
-  required DateTime awaySince,
-  required DateTime now,
+  required LockMoment awaySince,
+  required LockMoment now,
   required AppLockTimeout timeout,
-}) => now.isBefore(awaySince) || now.difference(awaySince) >= timeout.away;
+}) {
+  final away = now.since(awaySince);
+  return away == null || away >= timeout.away;
+}
 
 /// What this phone remembers about its app lock, in the device-local
 /// `sync_state` table (`AppStateKeys.appLock`). It never syncs: a lock set
@@ -67,7 +105,7 @@ class AppLockSettings {
     this.biometric = false,
     this.timeout = AppLockTimeout.fiveMinutes,
     this.failedAttempts = 0,
-    this.lastFailureAt,
+    this.lastFailure,
   });
 
   /// No lock: how every install starts.
@@ -86,18 +124,24 @@ class AppLockSettings {
   final int failedAttempts;
 
   /// When the last wrong PIN was entered.
-  final DateTime? lastFailureAt;
+  final LockMoment? lastFailure;
 
-  /// When the next PIN may be tried, or null when it may be tried at [now].
-  /// A clock set back to before the last wrong PIN starts the wait again
-  /// from [now].
-  DateTime? retryAt(DateTime now) {
+  /// How long the next PIN must still wait at [now]; zero when it may be
+  /// tried. While the time since the last wrong PIN cannot be told
+  /// ([waitStartLost]) that is the whole wait.
+  Duration waitLeft(LockMoment now) {
     final wait = waitAfterWrongPins(failedAttempts);
-    final last = lastFailureAt;
-    if (wait == Duration.zero || last == null) return null;
-    final from = now.isBefore(last) ? now : last;
-    final at = from.add(wait);
-    return at.isAfter(now) ? at : null;
+    final last = lastFailure;
+    if (wait == Duration.zero || last == null) return Duration.zero;
+    final left = wait - (now.since(last) ?? Duration.zero);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whether the time since the last wrong PIN cannot be told at [now]. The
+  /// wait must then start again from [now], or it would never run down.
+  bool waitStartLost(LockMoment now) {
+    final last = lastFailure;
+    return last != null && now.since(last) == null;
   }
 
   /// Returns a copy with the given fields replaced; [clearLastFailure]
@@ -107,16 +151,14 @@ class AppLockSettings {
     bool? biometric,
     AppLockTimeout? timeout,
     int? failedAttempts,
-    DateTime? lastFailureAt,
+    LockMoment? lastFailure,
     bool clearLastFailure = false,
   }) => AppLockSettings(
     enabled: enabled ?? this.enabled,
     biometric: biometric ?? this.biometric,
     timeout: timeout ?? this.timeout,
     failedAttempts: failedAttempts ?? this.failedAttempts,
-    lastFailureAt: clearLastFailure
-        ? null
-        : lastFailureAt ?? this.lastFailureAt,
+    lastFailure: clearLastFailure ? null : lastFailure ?? this.lastFailure,
   );
 
   /// The stored form.
@@ -125,7 +167,8 @@ class AppLockSettings {
     'biometric': biometric,
     'timeout': timeout.name,
     'failedAttempts': failedAttempts,
-    'lastFailureAt': lastFailureAt?.toUtc().toIso8601String(),
+    'lastFailureAt': lastFailure?.clock.toUtc().toIso8601String(),
+    'lastFailureUptimeMs': lastFailure?.uptime?.inMilliseconds,
   });
 
   /// The settings in [stored]; [off] when there are none. A value that
@@ -137,7 +180,11 @@ class AppLockSettings {
       final json = jsonDecode(stored);
       if (json is! Map) return const AppLockSettings(enabled: true);
       final failed = json['failedAttempts'];
-      final lastFailure = json['lastFailureAt'];
+      final failureAt = json['lastFailureAt'];
+      final failureClock = failureAt is String
+          ? DateTime.tryParse(failureAt)
+          : null;
+      final failureUptime = json['lastFailureUptimeMs'];
       return AppLockSettings(
         enabled: json['enabled'] != false,
         biometric: json['biometric'] == true,
@@ -146,9 +193,14 @@ class AppLockSettings {
           orElse: () => AppLockTimeout.fiveMinutes,
         ),
         failedAttempts: failed is int && failed > 0 ? failed : 0,
-        lastFailureAt: lastFailure is String
-            ? DateTime.tryParse(lastFailure)
-            : null,
+        lastFailure: failureClock == null
+            ? null
+            : LockMoment(
+                failureClock,
+                uptime: failureUptime is int
+                    ? Duration(milliseconds: failureUptime)
+                    : null,
+              ),
       );
     } on FormatException {
       return const AppLockSettings(enabled: true);
@@ -162,9 +214,9 @@ class AppLockSettings {
       other.biometric == biometric &&
       other.timeout == timeout &&
       other.failedAttempts == failedAttempts &&
-      other.lastFailureAt == lastFailureAt;
+      other.lastFailure == lastFailure;
 
   @override
   int get hashCode =>
-      Object.hash(enabled, biometric, timeout, failedAttempts, lastFailureAt);
+      Object.hash(enabled, biometric, timeout, failedAttempts, lastFailure);
 }

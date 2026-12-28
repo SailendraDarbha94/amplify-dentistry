@@ -6,7 +6,6 @@ library;
 
 import 'dart:async';
 
-import 'package:ampdent_mobile/core/providers.dart' show clockProvider;
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -168,14 +167,16 @@ class _PinCheckEntryState extends ConsumerState<PinCheckEntry> {
   }
 
   /// Rebuilds every second while a wait runs, and once more when it ends.
-  void _followWait(DateTime? retryAt) {
-    if (retryAt == null) {
+  void _followWait(Duration wait) {
+    if (wait == Duration.zero) {
       _tick?.cancel();
       _tick = null;
       return;
     }
     _tick ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      unawaited(ref.read(appLockProvider.notifier).restartLostWait());
+      setState(() {});
     });
   }
 
@@ -197,16 +198,14 @@ class _PinCheckEntryState extends ConsumerState<PinCheckEntry> {
   Widget build(BuildContext context) {
     // The wrong tries are part of the state, so a new one rebuilds this.
     ref.watch(appLockProvider.select((s) => s.settings));
-    final retryAt = ref.read(appLockProvider.notifier).retryAt();
-    _followWait(retryAt);
+    final wait = ref.read(appLockProvider.notifier).waitLeft();
+    _followWait(wait);
     return PinEntry(
       title: widget.title,
-      enabled: retryAt == null,
-      message: retryAt == null
+      enabled: wait == Duration.zero,
+      message: wait == Duration.zero
           ? _message
-          : AppLockStrings.tryAgainIn(
-              retryAt.difference(ref.read(clockProvider)()),
-            ),
+          : AppLockStrings.tryAgainIn(wait),
       onCompleted: _submit,
     );
   }

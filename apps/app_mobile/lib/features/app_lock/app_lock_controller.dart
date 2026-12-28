@@ -9,6 +9,8 @@
 /// synced; a forgotten PIN is reset with the phone's own screen lock.
 library;
 
+import 'dart:async';
+
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/device_vault.dart';
@@ -20,6 +22,7 @@ import 'app_lock_settings.dart';
 import 'app_lock_store.dart';
 import 'app_lock_strings.dart';
 import 'phone_auth.dart';
+import 'phone_uptime.dart';
 import 'pin_code.dart';
 
 /// How a PIN check ended.
@@ -90,6 +93,10 @@ final Provider<PhoneAuth> phoneAuthProvider = Provider<PhoneAuth>(
   (ref) => LocalPhoneAuth(),
 );
 
+/// Time since the phone was started, sleep included; tests move it.
+final Provider<Duration? Function()> phoneUptimeProvider =
+    Provider<Duration? Function()>((ref) => phoneUptime);
+
 /// PBKDF2 rounds for a new PIN; tests lower them.
 final Provider<int> pinHashRoundsProvider = Provider<int>(
   (ref) => pinHashRounds,
@@ -112,18 +119,27 @@ class AppLockController extends Notifier<AppLockState> {
   static const Logger _log = Logger('app-lock');
 
   /// When the app went out of sight, while it is.
-  DateTime? _awaySince;
+  LockMoment? _awaySince;
 
   @override
   AppLockState build() {
-    final initial = ref.watch(initialAppLockProvider);
+    var initial = ref.watch(initialAppLockProvider);
+    final now = _now();
+    if (initial.waitStartLost(now)) {
+      // The phone was restarted during a wait: it runs again from here.
+      initial = initial.copyWith(lastFailure: now);
+      unawaited(_store.writeSettings(initial));
+    }
     // An app that starts with the lock on starts locked.
     return AppLockState(settings: initial, locked: initial.enabled);
   }
 
   AppLockStore get _store => ref.read(appLockStoreProvider);
 
-  DateTime _now() => ref.read(clockProvider)();
+  LockMoment _now() => LockMoment(
+    ref.read(clockProvider)(),
+    uptime: ref.read(phoneUptimeProvider)(),
+  );
 
   Future<void> _save(AppLockSettings settings) async {
     state = state.copyWith(settings: settings);
@@ -135,8 +151,8 @@ class AppLockController extends Notifier<AppLockState> {
     return PinSecret.of(pin, rounds: ref.read(pinHashRoundsProvider));
   }
 
-  /// When the next PIN may be tried, or null when one may be tried now.
-  DateTime? retryAt() => state.settings.retryAt(_now());
+  /// How long the next PIN must still wait; zero when one may be tried now.
+  Duration waitLeft() => state.settings.waitLeft(_now());
 
   /// The app went out of sight (another app, the home screen, the phone's
   /// screen off). Only the time is noted; whether to lock is decided when it
@@ -182,8 +198,8 @@ class AppLockController extends Notifier<AppLockState> {
 
   /// Checks [pin] and counts a wrong one. Does not unlock.
   Future<PinCheck> checkPin(String pin) async {
-    await _restartWaitIfClockWentBack();
-    if (retryAt() != null) return PinCheck.mustWait;
+    await restartLostWait();
+    if (waitLeft() > Duration.zero) return PinCheck.mustWait;
     final PinSecret? secret;
     try {
       secret = await _store.readPin();
@@ -197,7 +213,7 @@ class AppLockController extends Notifier<AppLockState> {
       await _save(
         settings.copyWith(
           failedAttempts: settings.failedAttempts + 1,
-          lastFailureAt: _now(),
+          lastFailure: _now(),
         ),
       );
       return PinCheck.wrong;
@@ -208,14 +224,13 @@ class AppLockController extends Notifier<AppLockState> {
     return PinCheck.right;
   }
 
-  /// A clock set back to before the last wrong PIN would stretch the wait
-  /// until the old time comes round again; the wait runs from now instead.
-  Future<void> _restartWaitIfClockWentBack() async {
-    final last = state.settings.lastFailureAt;
+  /// Starts the wait again from now when the time since the last wrong PIN
+  /// can no longer be told, which would otherwise stretch it without end (on
+  /// a phone whose uptime cannot be read, a clock set back does this).
+  Future<void> restartLostWait() async {
     final now = _now();
-    if (last != null && now.isBefore(last)) {
-      await _save(state.settings.copyWith(lastFailureAt: now));
-    }
+    if (!state.settings.waitStartLost(now)) return;
+    await _save(state.settings.copyWith(lastFailure: now));
   }
 
   /// Unlocks with [pin].
