@@ -116,6 +116,14 @@ estimate for as long as the acceptance stands. It is null when the patient
 declined a written estimate and on plans accepted before v9, for which
 `acceptedEstimateOf` in `ampdent_core` works it out.
 
+**Upgrade steps may run twice.** An older build installed over a newer one
+opens the newer file and writes its own, lower schema version into it. The
+next update then runs its steps on a file that already has them. So a step
+in `AppDatabase.migration` adds a column only when it is missing
+(`_addColumnIfMissing`, never `m.addColumn` directly) and rewrites rows only
+in a way that is safe to repeat. `test/reopen_after_older_build_test.dart`
+reopens a file from every earlier version.
+
 ## Errors
 
 `writeTransaction` rethrows SQLite failures as `RepositoryException`, which
