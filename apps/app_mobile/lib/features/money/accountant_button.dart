@@ -24,7 +24,9 @@ typedef AccountsSharer = Future<void> Function(
 final Provider<AccountsSharer> accountsSharerProvider =
     Provider<AccountsSharer>((ref) => shareGeneratedFiles);
 
-/// Sends the bills and payments of one month as two spreadsheet files.
+/// Sends the bills and payments of one month as two spreadsheet files. Only
+/// for the roles that get every phone's bills from the server: anyone else's
+/// file would hold just their own, and look complete.
 class AccountantButton extends ConsumerStatefulWidget {
   /// Creates the button for the month [span].
   const AccountantButton({super.key, required this.span});
@@ -103,10 +105,14 @@ class _AccountantButtonState extends ConsumerState<AccountantButton> {
   }
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    key: const ValueKey('money-accountant'),
-    icon: const Icon(Icons.table_chart_outlined),
-    label: const Text(MoneyStrings.sendToAccountant),
-    onPressed: _busy ? null : _send,
-  );
+  Widget build(BuildContext context) {
+    final role = ref.watch(currentMemberProvider).value?.role;
+    if (!(role?.canSeeLedger ?? false)) return const SizedBox.shrink();
+    return OutlinedButton.icon(
+      key: const ValueKey('money-accountant'),
+      icon: const Icon(Icons.table_chart_outlined),
+      label: const Text(MoneyStrings.sendToAccountant),
+      onPressed: _busy ? null : _send,
+    );
+  }
 }

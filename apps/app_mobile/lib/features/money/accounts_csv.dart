@@ -86,7 +86,7 @@ String paymentsCsv(AccountsExportBundle accounts) => _csv(paymentsCsvHeaders, [
       p.isRefund
           ? 'Refund'
           : p.invoiceId == null
-          ? 'Advance'
+          ? 'Payment without a bill'
           : 'Payment',
       csvText(accounts.invoiceNumbers[p.invoiceId] ?? ''),
       csvText(accounts.patientNumbers[p.patientId] ?? ''),

@@ -249,8 +249,8 @@ class AccountsExportBundle {
   });
 
   /// Bills issued in the span, oldest first. One that was cancelled since is
-  /// still here: the cancellation stands on its own day in [cancelled], so a
-  /// month that was handed over never changes later.
+  /// still here: the cancellation stands on its own day in [cancelled], and
+  /// leaves the month it was issued in as it was handed over.
   final List<Invoice> issued;
 
   /// Bills cancelled in the span, whenever they were issued, oldest first.

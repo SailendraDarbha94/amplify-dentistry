@@ -122,6 +122,18 @@ void main() {
     expect(title, endsWith('bills and payments, October 2026'));
   });
 
+  testWidgets('not offered to who gets only their own bills', (tester) async {
+    await open(tester);
+    final clinics = h.env.repos.clinics;
+    final me = (await clinics.getMember(testDentistId))!;
+    await clinics.upsertMember(
+      testCtx,
+      me.copyWith(role: ClinicRole.associateDentist),
+    );
+    await showMonth(tester);
+    expect(button, findsNothing);
+  });
+
   testWidgets('cancel sends nothing and records nothing', (tester) async {
     await open(tester);
     await pay(1500, h.now);

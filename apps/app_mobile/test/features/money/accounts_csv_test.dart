@@ -108,7 +108,7 @@ void main() {
     }
   });
 
-  test('payments: refunds are minus, an advance has no bill', () {
+  test('payments: refunds are minus, one without a bill says so', () {
     final rows = _rows(
       paymentsCsv(
         _accounts(
@@ -122,7 +122,7 @@ void main() {
     );
     expect(rows.skip(1), [
       '2026-12-05,Payment,INV/2026-27/0012,P-0007,UPI,412345678901,5000.00',
-      '2026-12-05,Advance,,P-0007,UPI,,700.00',
+      '2026-12-05,Payment without a bill,,P-0007,UPI,,700.00',
       '2026-12-05,Refund,INV/2026-27/0012,P-0007,UPI,,-200.00',
     ]);
   });

@@ -60,6 +60,7 @@ abstract final class MoneyStrings {
   }) => [
     'Two spreadsheet files, bills and payments. They show patient numbers, '
         'not names or treatments.',
+    'Sync every phone that takes payments first, or theirs are missing.',
     if (monthRunning) 'This month is not over yet.',
     if (unnumbered > 0)
       '${unnumbered == 1 ? '1 bill has' : '$unnumbered bills have'} no final '
