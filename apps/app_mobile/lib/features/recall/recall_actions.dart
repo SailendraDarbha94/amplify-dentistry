@@ -5,7 +5,6 @@ import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'incomplete_treatment.dart';
 import 'patient_messenger.dart';
 import 'recall_model.dart';
 
@@ -56,21 +55,16 @@ class RecallActions {
     return result;
   }
 
-  /// Sends TREATMENT_INCOMPLETE for [item].
+  /// Sends TREATMENT_INCOMPLETE, which names no treatment: what is left to do
+  /// stays on the clinic's screen.
   Future<PatientMessageResult> sendIncompleteNudge({
-    required IncompleteTreatment item,
     required Patient patient,
     required Clinic clinic,
-    required ToothNotation notation,
   }) => messenger.send(
     patient: patient,
     clinic: clinic,
     template: templateByCode('TREATMENT_INCOMPLETE')!,
-    variables: {
-      'procedure_name': item.procedure.name.toLowerCase(),
-      'started_date': AppFormat.date(item.procedure.startedAt ?? item.since),
-      'next_step': item.nextStep(notation),
-    },
+    variables: const {},
   );
 
   /// Dismisses [recallId]; [reason] is mandatory.

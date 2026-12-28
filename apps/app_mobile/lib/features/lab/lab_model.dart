@@ -212,25 +212,6 @@ Map<LabCaseStatus, List<LabCase>> groupCasesByStatus(
   return out;
 }
 
-/// Patient-facing name of the work for the LAB_READY_SEAT_APPT message
-/// (`{lab_item}`), e.g. `zirconia crown`.
-String labItemLabel(LabCase labCase) => switch (labCase.caseType) {
-  LabCaseType.crownPfm => 'ceramic crown',
-  LabCaseType.crownZirconia => 'zirconia crown',
-  LabCaseType.crownMetal => 'metal crown',
-  LabCaseType.bridge => 'bridge',
-  LabCaseType.inlayOnlay => 'inlay',
-  LabCaseType.veneer => 'veneer',
-  LabCaseType.completeDenture => 'denture',
-  LabCaseType.partialDenture => 'partial denture',
-  LabCaseType.castPartial => 'cast partial denture',
-  LabCaseType.nightGuard => 'night guard',
-  LabCaseType.aligner => 'aligners',
-  LabCaseType.retainer => 'retainer',
-  LabCaseType.implantCrown => 'implant crown',
-  LabCaseType.other => 'lab work',
-};
-
 /// `Crown - Zirconia, 16, A2` style one-liner for lists.
 String labCaseSummary(LabCase labCase, ToothNotation notation) => [
   labCaseTypeLabel(labCase.caseType),

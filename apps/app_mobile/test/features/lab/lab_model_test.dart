@@ -74,10 +74,9 @@ void main() {
       expect(parseTeethInput('16, 99'), isNull);
     });
 
-    test('every case type has a label, item name and material list', () {
+    test('every case type has a label and material list', () {
       for (final t in LabCaseType.values) {
         expect(labCaseTypeLabel(t), isNotEmpty);
-        expect(labItemLabel(labCaseFixture(id: 'x', caseType: t)), isNotEmpty);
         expect(materialsFor(t), isA<List<String>>());
       }
     });

@@ -17,9 +17,6 @@ const Map<String, String> _allValues = {
   'payment_date': '18 Oct 2026',
   'recall_type': 'scaling',
   'due_date': '15 Apr 2027',
-  'started_date': '2 Sep 2026',
-  'next_step': 'crown',
-  'lab_item': 'zirconia crown',
   'visit_date': '18 Oct 2026',
   'otp': '482913',
   'expiry_minutes': '10',
@@ -197,6 +194,40 @@ void main() {
           );
         }
       }
+    });
+
+    test('booking nudges name no treatment, tooth or lab item', () {
+      const contactOnly = {
+        'patient_name',
+        'clinic_name',
+        'link',
+        'clinic_phone',
+      };
+      for (final code in ['TREATMENT_INCOMPLETE', 'LAB_READY_SEAT_APPT']) {
+        final t = templateByCode(code)!;
+        expect(t.variables.toSet(), contactOnly, reason: code);
+        expect(t.placeholdersInBody.toSet(), contactOnly, reason: code);
+        expect(
+          t.body.toLowerCase(),
+          isNot(
+            matches(
+              RegExp('crown|canal|tooth|implant|denture|aligner|bridge|lab'),
+            ),
+          ),
+          reason: code,
+        );
+      }
+    });
+
+    test('only consent and after-care notices carry the procedure name', () {
+      final naming = [
+        for (final t in defaultTemplates)
+          if (t.variables.contains('procedure_name')) t.code,
+      ];
+      expect(
+        naming,
+        everyElement(isIn([...postOpTemplateCodes, 'CONSENT_LINK'])),
+      );
     });
 
     test('anything clinical points at a link variable', () {

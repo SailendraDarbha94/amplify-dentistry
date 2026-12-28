@@ -121,7 +121,7 @@ class _Body extends ConsumerWidget {
   ) async {
     final result = await ref
         .read(labCaseActionsProvider)
-        .notifyReady(labCase: labCase, patient: patient, clinic: clinic);
+        .notifyReady(patient: patient, clinic: clinic);
     if (context.mounted) showMessageResult(context, result);
   }
 

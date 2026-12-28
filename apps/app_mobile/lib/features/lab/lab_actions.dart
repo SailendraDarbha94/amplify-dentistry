@@ -5,8 +5,6 @@ import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'lab_model.dart';
-
 /// Write-side actions of the lab feature: case creation linked to its
 /// procedure, the timestamped status transitions, remakes and the
 /// lab-ready message. Widgets call these; tests drive them directly.
@@ -87,16 +85,15 @@ class LabCaseActions {
     return labs.cancelCase(ctx, id, trimmed);
   }
 
-  /// Sends LAB_READY_SEAT_APPT to the patient for [labCase].
+  /// Sends LAB_READY_SEAT_APPT, which does not name the lab item.
   Future<PatientMessageResult> notifyReady({
-    required LabCase labCase,
     required Patient patient,
     required Clinic clinic,
   }) => messenger.send(
     patient: patient,
     clinic: clinic,
     template: templateByCode('LAB_READY_SEAT_APPT')!,
-    variables: {'lab_item': labItemLabel(labCase)},
+    variables: const {},
   );
 
   /// Next transition offered for [labCase], or null when closed.

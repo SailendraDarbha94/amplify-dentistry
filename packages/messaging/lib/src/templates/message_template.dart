@@ -8,7 +8,7 @@ final RegExp templatePlaceholderPattern = RegExp(r'\{([a-z0-9_]+)\}');
 ///
 /// Bodies never carry clinical content. Anything clinical (prescription,
 /// estimate, consent text, after-care sheet) sits behind an authenticated
-/// `{link}`; only the procedure name may appear in the text.
+/// `{link}`; only consent and after-care notices name the procedure.
 class MessageTemplate {
   /// Creates a template. [variables] must list every placeholder in [body].
   const MessageTemplate({

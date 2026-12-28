@@ -49,7 +49,7 @@ class IncompleteTreatment {
   /// Patient the procedure belongs to.
   String get patientId => procedure.patientId;
 
-  /// The `{next_step}` text for the TREATMENT_INCOMPLETE template.
+  /// What is left to do, for the clinic's own list. Never sent to the patient.
   String nextStep(ToothNotation notation) => switch (kind) {
     IncompleteTreatmentKind.rctWithoutCrown =>
       'a crown on tooth ${notation.formatPlain(tooth!)}',

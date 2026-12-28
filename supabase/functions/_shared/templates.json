@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-25T05:45:58.774572Z",
+  "generatedAt": "2026-12-26T13:58:35.141761Z",
   "templates": [
     {
       "code": "APPT_CONFIRM",
@@ -306,16 +306,13 @@
       "category": "UTILITY",
       "bodyParams": [
         "patient_name",
-        "procedure_name",
         "clinic_name",
-        "started_date",
-        "next_step",
         "link",
         "clinic_phone"
       ],
       "buttons": [],
-      "body": "Hi {patient_name}, your {procedure_name} at {clinic_name} started on {started_date} is not yet complete. The next step is {next_step}. Book here: {link} or call {clinic_phone}.",
-      "metaBody": "Hi {{1}}, your {{2}} at {{3}} started on {{4}} is not yet complete. The next step is {{5}}. Book here: {{6}} or call {{7}}."
+      "body": "Hi {patient_name}, your treatment at {clinic_name} is not finished yet. Please book your next visit here: {link} or call {clinic_phone}.",
+      "metaBody": "Hi {{1}}, your treatment at {{2}} is not finished yet. Please book your next visit here: {{3}} or call {{4}}."
     },
     {
       "code": "LAB_READY_SEAT_APPT",
@@ -324,14 +321,13 @@
       "category": "UTILITY",
       "bodyParams": [
         "patient_name",
-        "lab_item",
         "clinic_name",
         "link",
         "clinic_phone"
       ],
       "buttons": [],
-      "body": "Hi {patient_name}, your {lab_item} has arrived at {clinic_name} and is ready to fit. Book your appointment here: {link} or call {clinic_phone}.",
-      "metaBody": "Hi {{1}}, your {{2}} has arrived at {{3}} and is ready to fit. Book your appointment here: {{4}} or call {{5}}."
+      "body": "Hi {patient_name}, {clinic_name} is ready for your next visit. Please book here: {link} or call {clinic_phone}.",
+      "metaBody": "Hi {{1}}, {{2}} is ready for your next visit. Please book here: {{3}} or call {{4}}."
     },
     {
       "code": "REVIEW_REQUEST",

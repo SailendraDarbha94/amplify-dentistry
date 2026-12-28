@@ -66,12 +66,7 @@ class IncompleteTreatmentTile extends ConsumerWidget {
   ) async {
     final result = await ref
         .read(recallActionsProvider)
-        .sendIncompleteNudge(
-          item: item,
-          patient: patient,
-          clinic: clinic,
-          notation: ref.read(notationProvider),
-        );
+        .sendIncompleteNudge(patient: patient, clinic: clinic);
     if (context.mounted) showMessageResult(context, result);
   }
 
