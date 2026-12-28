@@ -82,6 +82,9 @@ class FakePostgrest {
   /// Tables whose reads are refused (403).
   final Set<String> refuseReads = {};
 
+  /// Tables whose reads fail with the given status.
+  final Map<String, int> refuseReadsWith = {};
+
   /// Extra latency per request (for concurrency tests).
   Duration latency = Duration.zero;
   int inFlight = 0;
@@ -170,6 +173,10 @@ class FakePostgrest {
         res = switch (req.method) {
           'POST' when rpc => _rpc(segments.last, body),
           'POST' => _upsert(table, req, body is List ? body : [body]),
+          'GET' when refuseReadsWith.containsKey(table) => _error(
+            refuseReadsWith[table]!,
+            'injected failure',
+          ),
           'GET' when refuseReads.contains(table) => _error(
             403,
             'injected refusal',
