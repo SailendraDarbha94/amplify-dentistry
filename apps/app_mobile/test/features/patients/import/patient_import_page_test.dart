@@ -34,6 +34,7 @@ void main() {
     WidgetTester tester,
     String copied, {
     bool stopsOnce = false,
+    ClinicRole? role,
   }) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -56,6 +57,10 @@ void main() {
       ],
     );
     addTearDown(h.close);
+    if (role != null) {
+      final me = (await h.env.repos.clinics.getMember(testDentistId))!;
+      await h.env.repos.clinics.upsertMember(testCtx, me.copyWith(role: role));
+    }
     await h.pumpApp(tester);
     await settle(tester, frames: 10);
     await tester.tap(find.byKey(const ValueKey('patients-import')));
@@ -152,6 +157,38 @@ void main() {
     final patients = await all();
     expect(patients, hasLength(41));
     expect(patients.map((p) => p.phone).toSet(), hasLength(41));
+  });
+
+  testWidgets('leaving the page does not stop the saving', (tester) async {
+    await open(
+      tester,
+      [
+        'Name\tMobile',
+        for (var i = 0; i < 60; i++) 'Patient $i\t${9000000000 + i}',
+      ].join('\n'),
+    );
+    await tapKey(tester, 'import-paste');
+    await tapKey(tester, 'import-save');
+    await tester.tap(find.text(ImportStrings.confirm));
+    await tester.pump();
+    h.router.go('/today');
+    await settle(tester, frames: 40);
+    expect(h.location, '/today');
+    expect(await all(), hasLength(61));
+    expect(find.text(ImportStrings.done(60)), findsOneWidget);
+  });
+
+  testWidgets('dues are only offered to who the server takes them from', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      'Name\tMobile\tBalance\nVikram Shah\t9123456789\t1500\n',
+      role: ClinicRole.accountant,
+    );
+    await tapKey(tester, 'import-paste');
+    expect(find.text(ImportStrings.duesNeedRole), findsOneWidget);
+    expect(find.textContaining('of old dues'), findsNothing);
   });
 
   testWidgets('an empty clipboard says what to do', (tester) async {

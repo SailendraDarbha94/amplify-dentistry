@@ -3,9 +3,10 @@
 /// cell that holds a tab, a quote or a line break.
 library;
 
-/// The rows of [text], without the empty ones, each padded to the same
-/// number of cells. Tabs separate the cells when there are any, otherwise
-/// the commas or semicolons of a CSV file.
+/// The rows of [text], each padded to the same number of cells. Empty rows
+/// stay, so that a row's place is its number in the spreadsheet; only those
+/// at the end are left off. Tabs separate the cells when there are any,
+/// otherwise the commas or semicolons of a CSV file.
 List<List<String>> parseSheet(String text) {
   final source = text.startsWith('\uFEFF') ? text.substring(1) : text;
   final separator = _separatorOf(source);
@@ -23,7 +24,7 @@ List<List<String>> parseSheet(String text) {
 
   void endRow() {
     endCell();
-    if (row.any((c) => c.isNotEmpty)) rows.add(row);
+    rows.add(row);
     row = [];
   }
 
@@ -38,7 +39,7 @@ List<List<String>> parseSheet(String text) {
       } else {
         quoted = false;
       }
-    } else if (c == '"' && atStart) {
+    } else if (c == '"' && atStart && _closes(source, i, separator)) {
       quoted = true;
       atStart = false;
     } else if (c == separator) {
@@ -52,10 +53,30 @@ List<List<String>> parseSheet(String text) {
     }
   }
   endRow();
+  while (rows.isNotEmpty && rows.last.every((c) => c.isEmpty)) {
+    rows.removeLast();
+  }
   final width = rows.fold(0, (w, r) => r.length > w ? r.length : w);
   return [
     for (final r in rows) [...r, for (var i = r.length; i < width; i++) ''],
   ];
+}
+
+/// Whether the quote at [open] has a partner that ends its cell. One that
+/// was only typed (`"Shanti Niwas`) has none, and must not swallow the rows
+/// after it.
+bool _closes(String text, int open, String separator) {
+  for (var i = open + 1; i < text.length; i++) {
+    if (text[i] != '"') continue;
+    if (i + 1 == text.length) return true;
+    final next = text[i + 1];
+    if (next == '"') {
+      i++;
+    } else {
+      return next == separator || next == '\n' || next == '\r';
+    }
+  }
+  return false;
 }
 
 String _separatorOf(String text) {

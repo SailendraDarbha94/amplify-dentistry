@@ -6,10 +6,18 @@ library;
 
 import 'dart:convert';
 
-import 'package:ampdent_core/ampdent_core.dart' show Money;
+import 'package:ampdent_core/ampdent_core.dart' show Money, indianDateOf;
 import 'package:drift/drift.dart';
 
 import '../db/converters.dart';
+
+/// Columns that hold a day, not a moment: `date` on the server, by table.
+/// `schema_parity_test.dart` keeps this in step with the migrations.
+const Map<String, Set<String>> serverDayColumns = {
+  'patients': {'date_of_birth'},
+  'implant_records': {'expiry_date'},
+  'drugs': {'schedule_effective_from'},
+};
 
 /// Row mapping for one table.
 class SyncRowCodec {
@@ -82,6 +90,11 @@ class SyncRowCodec {
     if (v == null) return null;
     if (c.type == DriftSqlType.bool) return v is int ? v != 0 : v == true;
     if (isJsonColumn(c) && v is String) return jsonDecode(v);
+    // A date picker answers local midnight, which is 18:30 UTC the day
+    // before. Cut to a `date` as it stands, that is one day early.
+    if (serverDayColumns[tableName]?.contains(c.$name) ?? false) {
+      return encodeIsoUtc(indianDateOf(decodeIsoUtc('$v')));
+    }
     return v;
   }
 

@@ -10,24 +10,25 @@ import 'sheet_text.dart';
 /// A pasted list: its columns and its rows.
 @immutable
 class ImportSheet {
-  const ImportSheet._(this.headings, this.rows, this.firstRow);
+  const ImportSheet._(this.headings, this.rows, this.numbers);
 
   /// Reads pasted [text]; null when there is no row of patients in it. A
   /// first row with a mobile number in it is a patient, not the headings.
   static ImportSheet? read(String text) {
-    final rows = parseSheet(text);
-    if (rows.isEmpty) return null;
-    final bare = rows.first.any((c) => readMobiles(c).isNotEmpty);
-    if (bare) {
-      return ImportSheet._(
-        [for (var i = 1; i <= rows.first.length; i++) 'Column $i'],
-        rows,
-        1,
-      );
-    }
-    if (rows.length == 1) return null;
-    return ImportSheet._(rows.first, rows.sublist(1), 2);
+    final all = parseSheet(text).indexed.where((r) => r.$2.any(_filled));
+    if (all.isEmpty) return null;
+    final first = all.first.$2;
+    final bare = first.any((c) => readMobiles(c).isNotEmpty);
+    final patients = all.skip(bare ? 0 : 1).toList();
+    if (patients.isEmpty) return null;
+    return ImportSheet._(
+      bare ? [for (var i = 1; i <= first.length; i++) 'Column $i'] : first,
+      [for (final (_, row) in patients) row],
+      [for (final (i, _) in patients) i + 1],
+    );
   }
+
+  static bool _filled(String cell) => cell.isNotEmpty;
 
   /// Column headings, made up when the list has none.
   final List<String> headings;
@@ -35,9 +36,9 @@ class ImportSheet {
   /// Rows under the headings.
   final List<List<String>> rows;
 
-  /// Number of the first of [rows], counting the headings, as the
-  /// spreadsheet shows it when the list starts at its top.
-  final int firstRow;
+  /// Number of each of [rows], counting the headings and any empty rows, as
+  /// the spreadsheet shows it when the list starts at its top.
+  final List<int> numbers;
 
   /// The first filled cell of [column], to show what it holds.
   String sample(int column) => rows
@@ -70,6 +71,7 @@ class ImportPlan {
     required this.duesNotAdded,
     required this.skipped,
     required this.leftOut,
+    required this.sharedMobile,
     required this.withoutAge,
     required this.childrenWithoutGuardian,
   });
@@ -96,6 +98,12 @@ class ImportPlan {
       clinicId: clinicId,
       now: now,
     );
+    final byPhone = <String, List<Patient>>{};
+    for (final p in existing) {
+      for (final phone in {p.phone, ?p.altPhone}) {
+        (byPhone[phone] ??= []).add(p);
+      }
+    }
     final seen = {
       for (final p in existing) ...[
         _key(p.displayName, p.phone),
@@ -104,13 +112,28 @@ class ImportPlan {
     };
     final patients = <OldPatient>[];
     final skipped = <ImportNote>[];
+    final shared = <ImportNote>[];
     var alreadyHere = 0;
     var duesNotAdded = const Money.zero();
     for (final (i, row) in sheet.rows.indexed) {
-      final read = reader.read(row, sheet.firstRow + i, skipped);
+      final read = reader.read(row, sheet.numbers[i], skipped);
       if (read == null) continue;
-      if (seen.add(_key(read.patient.displayName, read.patient.phone))) {
+      final onPhone = byPhone[read.patient.phone] ?? const <Patient>[];
+      final file = _oldNumberOf(read.patient);
+      final sameFile =
+          file != null && onPhone.any((p) => _oldNumberOf(p) == file);
+      if (!sameFile &&
+          seen.add(_key(read.patient.displayName, read.patient.phone))) {
         patients.add(read);
+        if (onPhone.isNotEmpty) {
+          shared.add(
+            ImportNote(
+              sheet.numbers[i],
+              read.patient.displayName,
+              ImportStrings.sameMobileAs(onPhone.first.displayName),
+            ),
+          );
+        }
       } else {
         alreadyHere++;
         duesNotAdded += read.dues;
@@ -122,6 +145,7 @@ class ImportPlan {
       duesNotAdded: duesNotAdded,
       skipped: skipped,
       leftOut: reader.leftOut,
+      sharedMobile: shared,
       withoutAge: patients.where((p) => !p.patient.hasKnownAge).length,
       childrenWithoutGuardian: patients
           .where(
@@ -146,6 +170,10 @@ class ImportPlan {
   /// Cells that were not understood; their patient comes in without them.
   final List<ImportNote> leftOut;
 
+  /// Patients to add whose mobile someone already here has under another
+  /// name: family, or the same person after a spelling was corrected.
+  final List<ImportNote> sharedMobile;
+
   /// How many of [patients] have neither an age nor a date of birth.
   final int withoutAge;
 
@@ -155,9 +183,27 @@ class ImportPlan {
   /// Old dues of all [patients].
   Money get dues => patients.map((p) => p.dues).total;
 
-  static String _key(String name, String phone) =>
-      '${name.toLowerCase().replaceAll(RegExp(r'[\s.,]+'), '')}|$phone';
+  /// Name and mobile, without a title, spaces, dots or commas in the name.
+  static String _key(String name, String phone) {
+    final plain = name
+        .toLowerCase()
+        .replaceFirst(_title, '')
+        .replaceAll(RegExp(r'[\s.,]+'), '');
+    return '$plain|$phone';
+  }
+
+  /// The line of the notes that keeps the old file number, if there is one.
+  static String? _oldNumberOf(Patient p) => p.notes
+      ?.split('\n')
+      .where((l) => l.startsWith(ImportStrings.oldNumber('')))
+      .firstOrNull;
 }
+
+/// Mr, Mrs and the like in front of a name.
+final RegExp _title = RegExp(
+  r'^(mr|mrs|ms|miss|shri|smt)(\.\s*|\s+)(?=\S)',
+  caseSensitive: false,
+);
 
 class _RowReader {
   _RowReader({
@@ -182,7 +228,7 @@ class _RowReader {
     var first = cell(ImportField.firstName);
     var last = cell(ImportField.lastName);
     if (first.isEmpty) {
-      final words = cell(ImportField.name).split(' ');
+      final words = cell(ImportField.name).replaceFirst(_title, '').split(' ');
       first = words.first;
       last = [...words.skip(1), if (last.isNotEmpty) last].join(' ');
     }

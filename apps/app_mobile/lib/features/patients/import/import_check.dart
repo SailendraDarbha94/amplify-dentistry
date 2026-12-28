@@ -69,6 +69,12 @@ class ImportCheck extends StatelessWidget {
           plan.skipped,
         ),
         ..._notes(
+          'import-shared',
+          ImportStrings.sharedTitle,
+          ImportStrings.sharedHint,
+          plan.sharedMobile,
+        ),
+        ..._notes(
           'import-left-out',
           ImportStrings.leftOutTitle,
           ImportStrings.leftOutHint,

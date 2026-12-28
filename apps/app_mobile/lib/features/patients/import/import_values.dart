@@ -40,7 +40,8 @@ DateOrder dateOrderOf(Iterable<String> cells) {
 String _withoutTime(String cell) =>
     cell.trim().replaceFirst(RegExp(r'[ T]\d{1,2}:\d\d.*$'), '');
 
-/// A date not after [now] and within the 120 years before it.
+/// A date not after [now] and within the 120 years before it, as UTC
+/// midnight of that day.
 DateTime? readDate(String cell, DateOrder order, {required DateTime now}) {
   final text = _withoutTime(cell);
   final int year;
@@ -61,7 +62,7 @@ DateTime? readDate(String cell, DateOrder order, {required DateTime now}) {
   } else {
     return null;
   }
-  final date = DateTime(year, month, day);
+  final date = DateTime.utc(year, month, day);
   // DateTime rolls 31 April over to 1 May.
   if (date.month != month || date.day != day) return null;
   return date.isAfter(now) || year < now.year - 120 ? null : date;
@@ -107,8 +108,19 @@ Sex? readSex(String cell) => switch (cell.trim().toLowerCase()) {
 List<String> readMobiles(String cell) => [
   for (final part in cell.split(RegExp(r'[/,;&]|\bor\b')))
     // A number cell copied as `9876543210.0`.
-    ?PhoneNumbers.tryNormaliseIndian(part.replaceFirst(RegExp(r'\.0+$'), '')),
+    if (PhoneNumbers.tryNormaliseIndian(part.replaceFirst(_decimals, ''))
+        case final one?)
+      one
+    else
+      // Two with only a space or a line break between them.
+      for (final m in _mobile.allMatches(part))
+        ?PhoneNumbers.tryNormaliseIndian(m[0]!),
 ];
+
+final RegExp _decimals = RegExp(r'\.0+$');
+final RegExp _mobile = RegExp(
+  r'(?<!\d)(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)',
+);
 
 /// Money still owed: `1,500`, `₹1500.00`, `1500/-`; an empty cell, a dash or
 /// `nil` is nothing. Null for a minus amount too, since lists use it both
@@ -118,6 +130,7 @@ Money? readDues(String cell) {
   if (const {'', '-', 'nil', 'no', 'none', 'paid'}.contains(text)) {
     return const Money.zero();
   }
+  if (text.length > 15) return null;
   final amount = Money.tryParse(text.replaceFirst(RegExp(r'^(rs\.?|inr)'), ''));
   return amount == null || amount.isNegative ? null : amount;
 }

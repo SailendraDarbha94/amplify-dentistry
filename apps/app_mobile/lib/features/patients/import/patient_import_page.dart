@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_data/ampdent_data.dart' show SyncWriters;
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'import_check.dart';
 import 'import_field.dart';
 import 'import_plan.dart';
+import 'import_run.dart';
 import 'import_strings.dart';
 
 /// Adds a clinic's old patients from a list copied in Excel or Google
@@ -17,10 +19,6 @@ import 'import_strings.dart';
 class PatientImportPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const PatientImportPage({super.key});
-
-  /// Patients saved in one transaction. Small, so that the app stays usable
-  /// and little is lost when it is closed half way.
-  static const int batchSize = 25;
 
   @override
   ConsumerState<PatientImportPage> createState() => _PatientImportPageState();
@@ -32,14 +30,15 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
   List<Patient> _existing = const [];
   ImportPlan? _plan;
 
-  /// Patients saved so far while saving; null otherwise.
-  int? _saved;
-
   /// Shown over the button after saving stopped part of the way.
   String? _stopped;
 
-  bool get _mayAddDues =>
-      ref.read(currentMemberProvider).value?.role.canSeeLedger ?? false;
+  /// Only the roles whose dues the server takes. Anyone else's would stay on
+  /// this phone, and the clinic would see a patient who owes nothing.
+  bool get _mayAddDues => switch (ref.read(currentMemberProvider).value) {
+    final member? => SyncWriters.billing.admits(member.role),
+    null => false,
+  };
 
   bool get _ready =>
       _fields.contains(ImportField.phone) &&
@@ -108,40 +107,34 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
       confirmLabel: ImportStrings.confirm,
     );
     if (!ok || !mounted) return;
-    final patients = ref.read(patientRepositoryProvider);
-    final ctx = ref.read(actorContextProvider);
-    var done = 0;
-    setState(() {
-      _saved = 0;
-      _stopped = null;
-    });
-    try {
-      while (done < all.length) {
-        final batch = all.skip(done).take(PatientImportPage.batchSize).toList();
-        await patients.addOldPatients(
-          ctx,
-          batch,
-          duesReason: ImportStrings.duesReason,
-        );
-        done += batch.length;
-        if (!mounted) return;
-        setState(() => _saved = done);
-      }
-      _say(ImportStrings.done(done));
-      context.canPop() ? context.pop() : context.go('/patients');
-    } on Object catch (error, stackTrace) {
-      const Logger('patients.import')
-          .error('import stopped', error: error, stackTrace: stackTrace);
-      if (!mounted) return;
-      _existing = await _patientsNow();
-      if (!mounted) return;
-      setState(() {
-        _stopped = ImportStrings.stopped(done, all.length);
-        _check();
-      });
-    } finally {
-      if (mounted) setState(() => _saved = null);
+    // The app's own messenger: it still shows once this page is closed.
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _stopped = null);
+    final done = await ref.read(importRunProvider.notifier).save(all);
+    final finished = done == all.length;
+    if (finished || !mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            finished
+                ? ImportStrings.done(done)
+                : ImportStrings.stoppedAway(done, all.length),
+          ),
+        ),
+      );
     }
+    if (!mounted) return;
+    if (finished) {
+      context.canPop() ? context.pop() : context.go('/patients');
+      return;
+    }
+    final existing = await _patientsNow();
+    if (!mounted) return;
+    setState(() {
+      _existing = existing;
+      _stopped = ImportStrings.stopped(done, all.length);
+      _check();
+    });
   }
 
   @override
@@ -150,8 +143,8 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
     ref.watch(currentMemberProvider);
     final sheet = _sheet;
     final plan = _plan;
-    final saved = _saved;
-    final busy = saved != null;
+    final run = ref.watch(importRunProvider);
+    final busy = run != null;
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -164,7 +157,9 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
           child: ListView(
             padding: AppSpacing.screenPadding,
             children: [
-              if (sheet == null)
+              if (sheet == null && busy)
+                const Text(ImportStrings.stillSaving)
+              else if (sheet == null)
                 const SectionCard(
                   title: ImportStrings.howTitle,
                   child: Column(
@@ -216,7 +211,7 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
                   key: const ValueKey('import-paste'),
                   label: ImportStrings.paste,
                   icon: Icons.content_paste,
-                  onPressed: _paste,
+                  onPressed: busy ? null : _paste,
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -231,12 +226,9 @@ class _PatientImportPageState extends ConsumerState<PatientImportPage> {
                       ),
                     BigActionButton(
                       key: const ValueKey('import-save'),
-                      label: saved == null
+                      label: run == null
                           ? ImportStrings.bringIn(plan?.patients.length ?? 0)
-                          : ImportStrings.progress(
-                              saved,
-                              plan!.patients.length,
-                            ),
+                          : ImportStrings.progress(run.done, run.all),
                       icon: Icons.check,
                       loading: busy,
                       onPressed: plan == null || plan.patients.isEmpty

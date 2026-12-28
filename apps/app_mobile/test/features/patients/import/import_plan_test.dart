@@ -40,9 +40,9 @@ void main() {
     expect(patient.notes, 'Old file number: 1204\nOrtho');
     expect(patient.patientNumber, isEmpty, reason: 'the app gives its own');
     // 35 on the first visit, so 41 today.
-    expect(patient.ageRecordedAt, DateTime(2020, 6, 5).toUtc());
+    expect(patient.ageRecordedAt, DateTime.utc(2020, 6, 5));
     expect(patient.ageYears(now)!.floor(), 41);
-    expect(patient.createdAt, DateTime(2020, 6, 5).toUtc());
+    expect(patient.createdAt, DateTime.utc(2020, 6, 5));
   });
 
   test('rows without a name or a mobile stay out, by their row number', () {
@@ -50,10 +50,12 @@ void main() {
       'Name|Phone',
       'Asha|9876543210',
       '|9123456789',
+      '|',
       'Vikram|022-24112411',
     ]);
     expect(p.patients, hasLength(1));
-    expect(p.skipped.map((n) => (n.row, n.who)), [(3, ''), (4, 'Vikram')]);
+    // Row 4 is empty, and Vikram is on row 5 of the sheet.
+    expect(p.skipped.map((n) => (n.row, n.who)), [(3, ''), (5, 'Vikram')]);
   });
 
   test('a cell that is not understood is left out and named', () {
@@ -92,6 +94,44 @@ void main() {
     expect(p.dues, const Money.zero());
   });
 
+  test('a title is not a first name, and makes nobody someone else', () {
+    final p = plan([
+      'Name|Phone',
+      'Mr. Ramesh Kumar|9876543210',
+      'Ramesh Kumar|9876543210',
+      'Mrs Asha|9876543210',
+      'Msomi|9876543210',
+    ]);
+    expect(p.patients.map((o) => o.patient.displayName), [
+      'Ramesh Kumar',
+      'Asha',
+      'Msomi',
+    ]);
+    expect(p.alreadyHere, 1);
+  });
+
+  test('a name corrected in the app is known by its old file number', () {
+    final here = plan(['File no|Name|Phone', '12|Rmesh Kumar|9876543210'])
+        .patients
+        .single
+        .patient
+        .copyWith(firstName: 'Ramesh');
+    final again = plan(
+      [
+        'File no|Name|Phone|Dues',
+        '12|Rmesh Kumar|9876543210|1500',
+        '13|Asha Kumar|9876543210|',
+      ],
+      existing: [here],
+    );
+    expect(again.patients.single.patient.firstName, 'Asha');
+    expect(again.dues, const Money.zero());
+    // Without a file number the page can only point at them.
+    final note = again.sharedMobile.single;
+    expect((note.row, note.who), (3, 'Asha Kumar'));
+    expect(note.text, contains('Ramesh Kumar'));
+  });
+
   test('children without a guardian are counted', () {
     final p = plan([
       'Name|Phone|Age|Guardian|Guardian mobile',
@@ -104,7 +144,7 @@ void main() {
   test('a list with no headings gets column numbers', () {
     final sheet = ImportSheet.read('Asha\t9876543210\nVikram\t9123456789')!;
     expect(sheet.headings, ['Column 1', 'Column 2']);
-    expect(sheet.firstRow, 1);
+    expect(sheet.numbers, [1, 2]);
     expect(guessFields(sheet.headings), [null, null]);
     final p = plan(
       ['Asha|9876543210', 'Vikram|1'],

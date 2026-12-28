@@ -38,6 +38,21 @@ void main() {
       expect(engine.lastPushReport!.entriesAcked, greaterThan(0));
     });
 
+    test('a date picked in India keeps its day on the server', () async {
+      // Midnight of 20 May in India, as a date picker answers it there.
+      final picked = DateTime.utc(1990, 5, 19, 18, 30);
+      await s.repos.patients.upsert(
+        ctx,
+        (await s.repos.patients.getById(patientId))!
+            .copyWith(dateOfBirth: picked),
+      );
+      await s.engine().pushPending();
+      expect(
+        s.fake.row('patients', patientId)!['date_of_birth'],
+        '1990-05-20T00:00:00.000Z',
+      );
+    });
+
     test('maps rows to the server schema', () async {
       final engine = s.engine();
       await engine.pushPending();

@@ -17,6 +17,7 @@ void main() {
         [
           ['Name', 'Phone', 'Address'],
           ['Asha Rao', '98765 43210', '12, MG Road Pune "Camp"'],
+          ['', '', ''],
           ['Vikram', '9123456789', ''],
         ],
       );
@@ -33,6 +34,18 @@ void main() {
     test('a quote inside a cell is only a quote', () {
       expect(parseSheet('5" scar\tx').single, ['5" scar', 'x']);
       expect(parseSheet('  \n\t\n'), isEmpty);
+    });
+
+    test('a quote that never closes keeps to its own cell', () {
+      const list =
+          'Asha\t9876543210\t"Shanti Niwas\n'
+          'Vikram\t9123456789\t"Green Villa\n'
+          'Meena\t9123456780\tPune';
+      expect(parseSheet(list), [
+        ['Asha', '9876543210', '"Shanti Niwas'],
+        ['Vikram', '9123456789', '"Green Villa'],
+        ['Meena', '9123456780', 'Pune'],
+      ]);
     });
   });
 
@@ -66,13 +79,13 @@ void main() {
         readDate(text, order, now: now);
 
     test('are read day first, with names, year first and with a time', () {
-      expect(read('03/04/1990'), DateTime(1990, 4, 3));
-      expect(read('3-4-90'), DateTime(1990, 4, 3));
-      expect(read('5.6.25'), DateTime(2025, 6, 5));
-      expect(read('12-Jan-1985'), DateTime(1985, 1, 12));
-      expect(read('12 January 1985'), DateTime(1985, 1, 12));
-      expect(read('1985-01-12T00:00:00'), DateTime(1985, 1, 12));
-      expect(read('12/01/1985 10:30'), DateTime(1985, 1, 12));
+      expect(read('03/04/1990'), DateTime.utc(1990, 4, 3));
+      expect(read('3-4-90'), DateTime.utc(1990, 4, 3));
+      expect(read('5.6.25'), DateTime.utc(2025, 6, 5));
+      expect(read('12-Jan-1985'), DateTime.utc(1985, 1, 12));
+      expect(read('12 January 1985'), DateTime.utc(1985, 1, 12));
+      expect(read('1985-01-12T00:00:00'), DateTime.utc(1985, 1, 12));
+      expect(read('12/01/1985 10:30'), DateTime.utc(1985, 1, 12));
     });
 
     test('that cannot be are not guessed', () {
@@ -87,7 +100,10 @@ void main() {
       expect(dateOrderOf(['03/04/1990', '31/12/1990']), DateOrder.dayFirst);
       expect(dateOrderOf(['31/12/1990', '12/31/1990']), DateOrder.dayFirst);
       expect(dateOrderOf(['03/04/1990']), DateOrder.dayFirst);
-      expect(read('03/04/1990', DateOrder.monthFirst), DateTime(1990, 3, 4));
+      expect(
+        read('03/04/1990', DateOrder.monthFirst),
+        DateTime.utc(1990, 3, 4),
+      );
     });
   });
 
@@ -108,6 +124,12 @@ void main() {
       '+919123456789',
     ]);
     expect(readMobiles('9876543210.0'), ['+919876543210']);
+    expect(readMobiles('98765 43210 9123456789'), [
+      '+919876543210',
+      '+919123456789',
+    ]);
+    expect(readMobiles('+91 98765 43210'), ['+919876543210']);
+    expect(readMobiles('98765432101'), isEmpty);
     expect(readMobiles('9.88E+09'), isEmpty);
     expect(readMobiles('022-24112411'), isEmpty);
   });
@@ -120,5 +142,6 @@ void main() {
     expect(readDues('-'), const Money.zero());
     expect(readDues('-200'), isNull);
     expect(readDues('some'), isNull);
+    expect(readDues('9' * 20), isNull);
   });
 }

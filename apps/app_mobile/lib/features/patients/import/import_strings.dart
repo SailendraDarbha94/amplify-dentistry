@@ -96,10 +96,25 @@ abstract final class ImportStrings {
 
   /// Dues in rows that are not added again.
   static String duesNotAdded(String amount) =>
-      'Their old dues ($amount) are not added either. Check their accounts.';
+      'The old dues in those rows ($amount) are not added again either.';
 
   /// Shown to staff who can't see accounts.
   static const String duesNeedRole =
-      'Old dues can only be brought in by the owner, reception or the '
-      'accountant.';
+      'Old dues can only be brought in by the owner or reception.';
+
+  static const String sharedTitle = 'Same mobile as someone here';
+  static const String sharedHint =
+      'They come in as new patients. Fine for a family. If it is one person '
+      'under two spellings, correct the name in the sheet and paste again.';
+
+  /// `same mobile as Asha Rao`.
+  static String sameMobileAs(String name) => 'same mobile as $name';
+
+  /// When saving stopped after the page was closed.
+  static String stoppedAway(int done, int all) =>
+      'Old patients: stopped after $done of $all. Paste the same list again '
+      'to go on.';
+
+  /// On a page opened while an earlier list is still being saved.
+  static const String stillSaving = 'Another list is still being saved.';
 }
