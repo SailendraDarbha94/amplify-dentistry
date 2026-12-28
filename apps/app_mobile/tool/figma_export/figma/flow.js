@@ -77,6 +77,7 @@
     ['export', 'data_ownership', 'Data ownership', { key: 'export-ownership' }],
     ['export', 'audit', 'Audit log', { key: 'export-audit' }],
     ['settings', 'settings_account', 'Account', { key: 'settings-/settings/account' }],
+    ['settings', 'settings_app_lock', 'App lock', { key: 'settings-/settings/app-lock' }],
     ['settings', 'settings_whatsapp', 'WhatsApp', { key: 'settings-/settings/whatsapp' }],
     ['settings', 'settings_dantai', 'dantAI', { key: 'settings-/settings/dantai' }],
     ['settings', 'settings_clinic', 'Clinic', { key: 'settings-/settings/clinic' }],
@@ -115,7 +116,7 @@
     schedule: ['appointment_new', 'appointment'],
     more: ['compliance', 'export', 'settings'],
     export: ['data_ownership', 'audit'],
-    settings: ['settings_account', 'settings_whatsapp', 'settings_dantai', 'settings_clinic', 'settings_members', 'settings_gst', 'settings_chairs', 'settings_labs', 'settings_notation', 'settings_about'],
+    settings: ['settings_account', 'settings_app_lock', 'settings_whatsapp', 'settings_dantai', 'settings_clinic', 'settings_members', 'settings_gst', 'settings_chairs', 'settings_labs', 'settings_notation', 'settings_about'],
     settings_account: ['sign_in', 'sync_repair'],
     settings_gst: ['settings_gst_add_rate'],
   };

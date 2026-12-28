@@ -1,5 +1,8 @@
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/app_lock/app_lock_controller.dart';
+import 'package:ampdent_mobile/features/app_lock/app_lock_strings.dart';
+import 'package:ampdent_mobile/features/app_lock/routes.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +23,7 @@ class SettingsPage extends ConsumerWidget {
     final cloud = ref.watch(cloudActiveProvider);
     final auth = ref.watch(cloudAuthProvider);
     final messagingMode = ref.watch(messagingModeProvider);
+    final appLock = ref.watch(appLockProvider.select((s) => s.settings));
     final accountSubtitle = !cloud
         ? MobileStrings.cloudNotConfigured
         : auth.isSignedIn
@@ -35,6 +39,15 @@ class SettingsPage extends ConsumerWidget {
         'Account & sync',
         accountSubtitle,
         '/settings/account',
+      ),
+      (
+        Icons.lock_outline,
+        AppLockStrings.name,
+        AppLockStrings.summary(
+          enabled: appLock.enabled,
+          biometric: appLock.biometric,
+        ),
+        appLockLocation,
       ),
       (Icons.chat_outlined, 'WhatsApp', whatsappSubtitle, '/settings/whatsapp'),
       (

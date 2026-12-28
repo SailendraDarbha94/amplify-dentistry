@@ -22,6 +22,9 @@ import 'core/providers.dart';
 import 'core/router.dart';
 import 'core/session.dart';
 import 'core/temp_sweep.dart';
+import 'features/app_lock/app_lock_controller.dart';
+import 'features/app_lock/app_lock_gate.dart';
+import 'features/app_lock/app_lock_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,6 +60,13 @@ Future<void> main() async {
   final client = cloudAllowed ? await connectCloud(config, vault) : null;
   if (client != null) sendErrorReportsThrough(errors, client);
   final continueOffline = await readContinueOffline(db);
+  // Read before the first frame: an app that is locked starts on the lock
+  // screen, never on a page (features/app_lock).
+  final appLock = await bootstrapAppLock(
+    db: db,
+    vault: vault,
+    databaseExisted: store.databaseExisted,
+  );
   runApp(
     ProviderScope(
       overrides: [
@@ -66,6 +76,8 @@ Future<void> main() async {
         cloudClientProvider.overrideWithValue(client),
         initialContinueOfflineProvider.overrideWithValue(continueOffline),
         errorReporterProvider.overrideWithValue(errors),
+        deviceVaultProvider.overrideWithValue(vault),
+        initialAppLockProvider.overrideWithValue(appLock),
       ],
       child: const AmpDentApp(),
     ),
@@ -101,7 +113,8 @@ Future<SupabaseClient?> connectCloud(
 }
 
 /// Root widget: theme, localisation and router. The first-run gate lives in
-/// the router redirect (no clinic -> `/onboarding`).
+/// the router redirect (no clinic -> `/onboarding`); the app lock covers
+/// whatever the router shows (`AppLockGate`).
 class AmpDentApp extends ConsumerWidget {
   /// Creates the app.
   const AmpDentApp({super.key});
@@ -123,6 +136,8 @@ class AmpDentApp extends ConsumerWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           routerConfig: router,
+          // The lock screen covers the navigator; locking changes no route.
+          builder: (context, child) => AppLockGate(child: child),
           scaffoldMessengerKey: rootScaffoldMessengerKey,
           locale: supportedLocales.first,
           supportedLocales: supportedLocales,

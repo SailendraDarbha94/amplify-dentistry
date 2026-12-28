@@ -45,6 +45,8 @@ const List<String> contractPaths = [
   '/settings/notation',
   '/settings/about',
   '/settings/account',
+  '/settings/app-lock',
+  '/settings/app-lock/pin/on',
   '/settings/whatsapp',
   '/sign-in',
   '/contact',

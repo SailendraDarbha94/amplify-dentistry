@@ -1,5 +1,5 @@
 /// Guards the permission texts iOS shows before the camera, the photo
-/// library or the microphone is used. iOS ends the app on the spot when a
+/// library, the microphone or Face ID is used. iOS ends the app on the spot when a
 /// plugin asks for one of these and Info.plist has no text for it, so each
 /// plugin in pubspec.yaml that needs one is checked against the file.
 ///
@@ -20,6 +20,8 @@ const Map<String, List<String>> _needs = {
   ],
   // dantAI dictation.
   'record': ['NSMicrophoneUsageDescription'],
+  // App lock: unlocking with Face ID.
+  'local_auth': ['NSFaceIDUsageDescription'],
 };
 
 void main() {
@@ -52,13 +54,15 @@ void main() {
     });
   }
 
-  test('Android asks for the microphone, and for nothing it does not use', () {
+  test('Android asks for the microphone and the fingerprint prompt, and for '
+      'nothing it does not use', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     final asked = RegExp(
       'uses-permission android:name="android.permission.([A-Z_]+)"',
     ).allMatches(manifest).map((m) => m.group(1)).toSet();
     // Photos go through the system camera and picker, which need none.
-    expect(asked, {'INTERNET', 'RECORD_AUDIO'});
+    // USE_BIOMETRIC is the app lock's fingerprint prompt (local_auth).
+    expect(asked, {'INTERNET', 'RECORD_AUDIO', 'USE_BIOMETRIC'});
   });
 }

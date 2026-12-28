@@ -5,6 +5,9 @@
     <!-- dantAI dictation: the microphone is on only while the dentist dictates, and the audio is streamed
          to the clinic's server for recognition; nothing is recorded to a file. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- App lock: unlocking with a fingerprint or face the phone already knows, and resetting a
+         forgotten PIN with the phone's own screen lock. The app never sees the fingerprint. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application
         android:label="Amplify Dentistry"
         android:name="${applicationName}"
