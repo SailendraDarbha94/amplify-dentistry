@@ -12,6 +12,7 @@ import 'appointment_messaging.dart';
 import 'appointment_providers.dart';
 import 'appointment_sender.dart';
 import 'appointment_status.dart';
+import 'messaging_blocked.dart';
 import 'reminders_model.dart';
 
 /// Every patient to remind for tomorrow (or for later today) on one page,
@@ -199,6 +200,7 @@ class _ReminderRowState extends ConsumerState<_ReminderRow> {
           );
     final sentAt = widget.day.sentAt(a);
     final confirmed = a.status == AppointmentStatus.confirmed;
+    final blocked = decision != null && !decision.allowed;
     return Card(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.gutter,
@@ -243,15 +245,14 @@ class _ReminderRowState extends ConsumerState<_ReminderRow> {
                 key: ValueKey('reminder-state-${a.id}'),
                 style: theme.textTheme.bodySmall,
               ),
-              if (decision != null && !decision.allowed)
+              if (blocked)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    sendDenialMessage(decision.reason),
-                    key: ValueKey('reminder-blocked-${a.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                  child: MessagingBlocked(
+                    patient: patient!,
+                    decision: decision,
+                    consents: consents!,
+                    reasonKey: ValueKey('reminder-blocked-${a.id}'),
                   ),
                 ),
               const SizedBox(height: AppSpacing.sm),
@@ -259,7 +260,11 @@ class _ReminderRowState extends ConsumerState<_ReminderRow> {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  if (sentAt == null)
+                  // No send button while the note above says what has to come
+                  // first.
+                  if (blocked)
+                    ...const <Widget>[]
+                  else if (sentAt == null)
                     FilledButton.tonalIcon(
                       key: ValueKey('reminder-send-${a.id}'),
                       onPressed: _busy || !(decision?.allowed ?? false)

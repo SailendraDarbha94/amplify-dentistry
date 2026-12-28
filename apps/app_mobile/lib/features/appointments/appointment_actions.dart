@@ -13,6 +13,7 @@ import 'appointment_messaging.dart';
 import 'appointment_providers.dart';
 import 'appointment_sender.dart';
 import 'appointment_status.dart';
+import 'messaging_blocked.dart';
 import 'move_slot_sheet.dart';
 
 /// WhatsApp confirmation / reminder, move, and start-visit actions for one
@@ -161,12 +162,11 @@ class _AppointmentActionsCardState
           if (patient != null && decision != null && !decision.allowed)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(
-                sendDenialMessage(decision.reason),
-                key: const ValueKey('appt-messaging-blocked'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+              child: MessagingBlocked(
+                patient: patient,
+                decision: decision,
+                consents: consents!,
+                reasonKey: const ValueKey('appt-messaging-blocked'),
               ),
             )
           else if (patient != null && patient.ageStatus(now) == AgeStatus.minor)
