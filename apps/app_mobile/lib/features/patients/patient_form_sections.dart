@@ -162,8 +162,11 @@ class PatientIdentitySection extends StatelessWidget {
               key: const ValueKey('patient-approx-age'),
               controller: c.approxAge,
               enabled: dateOfBirth == null,
+              // "Age (years)" is wider than this field on a 360 px phone;
+              // the unit shows beside the number instead.
               decoration: const InputDecoration(
-                labelText: 'Age (years)',
+                labelText: 'Age',
+                suffixText: 'years',
                 helperText: 'Required if DOB unknown',
               ),
               keyboardType: TextInputType.number,
@@ -223,21 +226,19 @@ class PatientContactSection extends StatelessWidget {
           keyboardType: TextInputType.phone,
           validator: PatientValidators.phone,
         ),
-        FormRow(
-          children: [
-            TextFormField(
-              controller: c.altPhone,
-              decoration: const InputDecoration(labelText: 'Alternate phone'),
-              keyboardType: TextInputType.phone,
-              validator: PatientValidators.optionalMobile,
-            ),
-            TextFormField(
-              controller: c.email,
-              decoration: const InputDecoration(labelText: 'Email'),
-              keyboardType: TextInputType.emailAddress,
-              validator: PatientValidators.email,
-            ),
-          ],
+        // Each on its own row: half a 360 px phone cuts "Alternate phone"
+        // short and shows only the start of an email address.
+        TextFormField(
+          controller: c.altPhone,
+          decoration: const InputDecoration(labelText: 'Alternate phone'),
+          keyboardType: TextInputType.phone,
+          validator: PatientValidators.optionalMobile,
+        ),
+        TextFormField(
+          controller: c.email,
+          decoration: const InputDecoration(labelText: 'Email'),
+          keyboardType: TextInputType.emailAddress,
+          validator: PatientValidators.email,
         ),
         TextFormField(
           controller: c.address1,
@@ -333,27 +334,25 @@ class PatientGuardianSection extends StatelessWidget {
           validator: (v) =>
               PatientValidators.guardianName(v, required: required),
         ),
-        FormRow(
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: relation.isEmpty ? null : relation,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Relation'),
-              items: [
-                for (final r in guardianRelations)
-                  DropdownMenuItem(value: r, child: Text(r)),
-              ],
-              onChanged: (v) => onRelationChanged(v ?? ''),
-            ),
-            TextFormField(
-              key: const ValueKey('patient-guardian-phone'),
-              controller: c.guardianPhone,
-              decoration: const InputDecoration(labelText: 'Guardian mobile'),
-              keyboardType: TextInputType.phone,
-              validator: (v) =>
-                  PatientValidators.guardianPhone(v, required: required),
-            ),
+        // Each on its own row: "Guardian mobile" does not fit half a 360 px
+        // phone.
+        DropdownButtonFormField<String>(
+          initialValue: relation.isEmpty ? null : relation,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Relation'),
+          items: [
+            for (final r in guardianRelations)
+              DropdownMenuItem(value: r, child: Text(r)),
           ],
+          onChanged: (v) => onRelationChanged(v ?? ''),
+        ),
+        TextFormField(
+          key: const ValueKey('patient-guardian-phone'),
+          controller: c.guardianPhone,
+          decoration: const InputDecoration(labelText: 'Guardian mobile'),
+          keyboardType: TextInputType.phone,
+          validator: (v) =>
+              PatientValidators.guardianPhone(v, required: required),
         ),
       ],
     );

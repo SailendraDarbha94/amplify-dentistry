@@ -152,6 +152,12 @@ class SyncRepairPage extends ConsumerWidget {
   }
 }
 
+const ButtonStyle _actionStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll(
+    EdgeInsets.symmetric(horizontal: AppSpacing.md),
+  ),
+);
+
 class _ProblemCard extends StatelessWidget {
   const _ProblemCard({
     required this.problem,
@@ -210,23 +216,28 @@ class _ProblemCard extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.sm),
+            // "Discard my change" needs more than half a 360 px phone, so
+            // it gets two thirds of the row and both give up side padding.
             Row(
               children: [
                 Expanded(
                   child: FilledButton.tonalIcon(
                     key: ValueKey('repair-retry-${p.id}'),
+                    style: _actionStyle,
                     onPressed: onRetry,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
+                    label: const OneLine('Retry'),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
+                  flex: 2,
                   child: OutlinedButton.icon(
                     key: ValueKey('repair-discard-${p.id}'),
+                    style: _actionStyle,
                     onPressed: onDiscard,
                     icon: const Icon(Icons.delete_outline),
-                    label: const Text('Discard my change'),
+                    label: const OneLine('Discard my change'),
                   ),
                 ),
               ],

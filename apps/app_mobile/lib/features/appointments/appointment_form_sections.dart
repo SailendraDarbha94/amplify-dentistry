@@ -208,9 +208,15 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
+    // Half the theme's side padding, and a label that is drawn smaller
+    // rather than cut: a long date ("Wed 23 Sept") must stay readable in
+    // half the width of a 360 px phone.
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+    ),
     onPressed: onTap,
     icon: Icon(icon, size: 18),
-    label: Text(label, overflow: TextOverflow.ellipsis),
+    label: OneLine(label),
   );
 }
 

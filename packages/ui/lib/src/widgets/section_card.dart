@@ -62,7 +62,9 @@ class SectionCard extends StatelessWidget {
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        maxLines: 2,
+                        // Room for a sentence of explanation on a narrow
+                        // phone, where two lines cut it short.
+                        maxLines: 4,
                         overflow: TextOverflow.ellipsis,
                       ),
                   ],

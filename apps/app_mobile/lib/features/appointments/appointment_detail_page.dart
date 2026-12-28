@@ -124,9 +124,11 @@ class _Body extends ConsumerWidget {
               subtitle: patient == null
                   ? null
                   : Text(
-                      '${patient.patientNumber} · '
-                      '${AppFormat.ageSex(patient, now)} · '
-                      '${AppFormat.phone(patient.phone)}',
+                      AppFormat.facts([
+                        patient.patientNumber,
+                        AppFormat.ageSex(patient, now),
+                        AppFormat.phone(patient.phone),
+                      ]),
                     ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/patients/${a.patientId}'),

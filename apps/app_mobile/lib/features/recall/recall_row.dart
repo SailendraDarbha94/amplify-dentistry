@@ -28,6 +28,14 @@ void showMessageResult(BuildContext context, PatientMessageResult result) {
     ..showSnackBar(SnackBar(content: Text(text)));
 }
 
+/// Side padding of the WhatsApp and Book buttons on a recall card: half the
+/// theme's, so that both labels fit beside their icons on a 360 px phone.
+const ButtonStyle recallButtonStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll(
+    EdgeInsets.symmetric(horizontal: AppSpacing.md),
+  ),
+);
+
 /// One recall on the list: patient, phone, last visit, due date, value and
 /// the WhatsApp / Book / Dismiss actions.
 class RecallRow extends ConsumerWidget {
@@ -168,28 +176,35 @@ class RecallRow extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: AppSpacing.sm),
+            // Two buttons and the dismiss cross share the row: the longer
+            // label gets the larger share, and both give up side padding,
+            // or "WhatsApp" has 48 px on a 360 px phone and breaks in two.
             Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: FilledButton.tonalIcon(
                     key: ValueKey('recall-whatsapp-${recall.id}'),
+                    style: recallButtonStyle,
                     onPressed: patient == null || clinic == null
                         ? null
                         : () => _whatsapp(context, ref, patient, clinic),
                     icon: const Icon(Icons.chat_outlined),
-                    label: const Text('WhatsApp'),
+                    label: const OneLine('WhatsApp'),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
+                  flex: 2,
                   child: OutlinedButton.icon(
                     key: ValueKey('recall-book-${recall.id}'),
+                    style: recallButtonStyle,
                     onPressed: () => context.push(
                       '/schedule/new?patientId=${recall.patientId}'
                       '&recallId=${recall.id}',
                     ),
                     icon: const Icon(Icons.event_available_outlined),
-                    label: const Text('Book'),
+                    label: const OneLine('Book'),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),

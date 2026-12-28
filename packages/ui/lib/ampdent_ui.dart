@@ -26,3 +26,4 @@ export 'src/widgets/search_field.dart';
 export 'src/widgets/section_card.dart';
 export 'src/widgets/status_badge.dart';
 export 'src/widgets/toggle_chip_group.dart';
+export 'src/widgets/whole_words.dart';

@@ -63,6 +63,16 @@ abstract final class AppFormat {
     return patient.sex == Sex.unspecified ? a : '$a / ${sex(patient.sex)}';
   }
 
+  /// Joins short facts about one thing with a middle dot, as in
+  /// `P-00001 · 34 y / Male · +91 98765 43210`, so that the text wraps only
+  /// after a dot: a number, an age or a phone number is never split over two
+  /// lines. The spaces inside a fact become non-breaking ones.
+  static String facts(Iterable<String> parts, {bool wide = false}) => parts
+      .map((part) => part.replaceAll(' ', _nbsp))
+      .join(wide ? '$_nbsp$_nbsp·  ' : '$_nbsp· ');
+
+  static const String _nbsp = '\u00A0';
+
   /// `crownZirconia` -> `Crown zirconia`.
   static String enumLabel(Enum value) {
     final name = value.name;

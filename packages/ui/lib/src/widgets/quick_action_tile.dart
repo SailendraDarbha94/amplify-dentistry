@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_spacing.dart';
+import 'whole_words.dart';
 
 /// Icon-over-label tile for a grid of quick actions (New patient, Bill,
 /// Consent, ...). Minimum 88 px tall so it is easy to hit in a hurry.
@@ -67,13 +68,17 @@ class QuickActionTile extends StatelessWidget {
                 children: [
                   iconWidget,
                   const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: enabled ? scheme.onSurface : scheme.outline,
+                  // Three tiles share a 360 px phone, which leaves a label
+                  // about 80 px: less than "Appointment" needs.
+                  WholeWords(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: enabled ? scheme.onSurface : scheme.outline,
+                      ),
                     ),
                   ),
                 ],

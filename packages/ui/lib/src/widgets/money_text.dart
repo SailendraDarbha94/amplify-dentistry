@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'whole_words.dart';
+
 /// Visual weight of a [MoneyText].
 enum MoneyEmphasis {
   /// Inline body text.
@@ -53,12 +55,7 @@ class MoneyText extends StatelessWidget {
           : FontWeight.w700,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    return Text(
-      amount,
-      style: style,
-      textAlign: textAlign,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+    // Never an ellipsis: "₹11,80…" reads as a smaller amount.
+    return OneLine(amount, style: style, textAlign: textAlign);
   }
 }
