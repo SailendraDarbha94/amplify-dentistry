@@ -13,7 +13,7 @@ import 'today_providers.dart';
 /// Procedures completed today, behind the production tile.
 final Provider<List<ProcedureRecord>> completedTodayProvider =
     Provider<List<ProcedureRecord>>((ref) {
-      final procedures = ref.watch(clinicProceduresProvider).value;
+      final procedures = ref.watch(todaysProceduresProvider).value;
       if (procedures == null) return const [];
       return completedOn(procedures, ref.watch(clockProvider)())
         ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
@@ -22,20 +22,13 @@ final Provider<List<ProcedureRecord>> completedTodayProvider =
 /// Accepted plan lines with no appointment, behind the unscheduled tile.
 final Provider<List<TreatmentPlanLine>> unscheduledLinesProvider =
     Provider<List<TreatmentPlanLine>>((ref) {
-      final plans = ref.watch(acceptedPlansProvider).value;
-      final lines = ref.watch(acceptedPlanLinesProvider).value;
-      final procedures = ref.watch(clinicProceduresProvider).value;
+      final accepted = ref.watch(acceptedWorkProvider).value;
       final appointments = ref.watch(horizonAppointmentsProvider).value;
-      if (plans == null ||
-          lines == null ||
-          procedures == null ||
-          appointments == null) {
-        return const [];
-      }
+      if (accepted == null || appointments == null) return const [];
       return unscheduledAcceptedLines(
-        plans: plans,
-        lines: lines,
-        procedures: procedures,
+        plans: accepted.plans,
+        lines: accepted.lines,
+        procedures: accepted.procedures,
         appointments: appointments,
       );
     });

@@ -198,11 +198,10 @@ String _kpiDiagnostics(SmokeEnv env) {
             'recall ${kpis.overdueRecallValue}, '
             'unscheduled ${kpis.acceptedUnscheduledValue})';
   return 'kpis=$summary '
-      'procedures=${c.read(clinicProceduresProvider)} '
+      'procedures=${c.read(todaysProceduresProvider)} '
       'payments=${c.read(monthPaymentsProvider)} '
       'recalls=${c.read(dueRecallsProvider)} '
-      'plans=${c.read(acceptedPlansProvider)} '
-      'lines=${c.read(acceptedPlanLinesProvider)} '
+      'accepted=${c.read(acceptedWorkProvider)} '
       'appointments=${c.read(horizonAppointmentsProvider)} '
       'location=${env.location} tiles=$tiles';
 }
