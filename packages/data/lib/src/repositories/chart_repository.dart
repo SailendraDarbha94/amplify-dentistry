@@ -91,6 +91,10 @@ abstract class ChartRepository {
     DateTime? to,
   });
 
+  /// Accepted procedures of a clinic that are not started yet, whoever's
+  /// they are, longest accepted first.
+  Future<List<ProcedureRecord>> acceptedProceduresForClinic(String clinicId);
+
   /// Creates a procedure.
   Future<ProcedureRecord> createProcedure(
     ActorContext ctx,
