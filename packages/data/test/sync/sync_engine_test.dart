@@ -84,7 +84,9 @@ void main() {
         engine.pullSince(null),
         engine.pushPending(),
       ]);
-      expect(s.fake.maxInFlight, 1);
+      // Only the pull asks for several tables at once.
+      expect(s.fake.maxInFlight, lessThanOrEqualTo(6));
+      expect(s.fake.mixedInFlight, isFalse);
       // Each call ran to completion before the next started: the request
       // log is a sequence of whole GET-only and POST-only blocks.
       final methods = s.fake.requests.map((r) => r.method).toList();
