@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
+import 'package:ampdent_mobile/core/patient_links.dart';
 import 'package:ampdent_mobile/features/prescriptions/prescription_issuer.dart';
 import 'package:ampdent_mobile/features/prescriptions/rx_model.dart';
 import 'package:ampdent_mobile/features/recall/patient_messenger.dart';
@@ -10,7 +11,9 @@ import '../recall/feature_harness.dart';
 
 /// The Rx link leaves the phone only through [PatientMessenger]: opt-in
 /// policy, guardian routing for minors, and a message-log row that ends up
-/// `sent` or `cancelled`, never stuck at `queued`.
+/// `sent` or `cancelled`, never stuck at `queued`. The link is offered only
+/// once patient pages exist, so these tests turn [patientLinksLiveProvider]
+/// on.
 void main() {
   late FeatureHarness h;
   late Prescription rx;
@@ -23,6 +26,7 @@ void main() {
     h = await FeatureHarness.open(
       launchSucceeds: launchSucceeds,
       initialLocation: '/patients/$testPatientId',
+      overrides: [patientLinksLiveProvider.overrideWithValue(true)],
     );
     addTearDown(h.close);
     if (patch != null) {
