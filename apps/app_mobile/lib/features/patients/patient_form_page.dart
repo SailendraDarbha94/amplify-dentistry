@@ -96,6 +96,11 @@ class _PatientFormState extends ConsumerState<PatientForm> {
   late String _language;
   late String _guardianRelation;
   late Map<DataPurpose, bool> _consents;
+
+  /// Whether the optional fields are on the page. A walk-in needs a name, an
+  /// age and a mobile number, so a new form starts with those. Once open the
+  /// fields stay open: nothing typed is ever hidden, or saved unseen.
+  late bool _details;
   bool _busy = false;
 
   @override
@@ -110,6 +115,7 @@ class _PatientFormState extends ConsumerState<PatientForm> {
     _consents = {
       for (final p in patientFormConsentPurposes) p: i.consents[p] ?? false,
     };
+    _details = widget.existing != null || i.hasOptionalDetails;
   }
 
   @override
@@ -123,6 +129,15 @@ class _PatientFormState extends ConsumerState<PatientForm> {
     approxAgeYears: _dob == null ? _c.approxAgeValue : null,
     now: ref.read(clockProvider)(),
   );
+
+  /// The guardian's fields are on the page for a patient under 18, with the
+  /// other optional fields, and whenever something is typed in them.
+  bool get _showGuardian =>
+      _details ||
+      _isMinor ||
+      _guardianRelation.isNotEmpty ||
+      _c.guardianName.text.isNotEmpty ||
+      _c.guardianPhone.text.isNotEmpty;
 
   PatientFormData _collect() => PatientFormData(
     firstName: _c.firstName.text,
@@ -250,34 +265,41 @@ class _PatientFormState extends ConsumerState<PatientForm> {
               c: _c,
               language: _language,
               onLanguageChanged: (v) => setState(() => _language = v),
+              onShowDetails: _details
+                  ? null
+                  : () => setState(() => _details = true),
             ),
             const FormGap(height: AppSpacing.xl),
-            PatientGuardianSection(
-              c: _c,
-              required: _isMinor,
-              relation: _guardianRelation,
-              onRelationChanged: (v) => setState(() => _guardianRelation = v),
-            ),
-            const FormGap(height: AppSpacing.xl),
+            if (_showGuardian) ...[
+              PatientGuardianSection(
+                c: _c,
+                required: _isMinor,
+                relation: _guardianRelation,
+                onRelationChanged: (v) => setState(() => _guardianRelation = v),
+              ),
+              const FormGap(height: AppSpacing.xl),
+            ],
             PatientConsentSection(
               consents: _consents,
               onChanged: (purpose, granted) =>
                   setState(() => _consents = {..._consents, purpose: granted}),
             ),
-            const FormGap(height: AppSpacing.xl),
-            FormSection(
-              title: s.notes,
-              children: [
-                TextFormField(
-                  controller: _c.notes,
-                  decoration: const InputDecoration(
-                    labelText: 'Front-desk notes',
-                    helperText: 'Not clinical; use the case sheet for that',
+            if (_details) ...[
+              const FormGap(height: AppSpacing.xl),
+              FormSection(
+                title: s.notes,
+                children: [
+                  TextFormField(
+                    controller: _c.notes,
+                    decoration: const InputDecoration(
+                      labelText: 'Front-desk notes',
+                      helperText: 'Not clinical; use the case sheet for that',
+                    ),
+                    maxLines: 3,
                   ),
-                  maxLines: 3,
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
             const SizedBox(height: AppSpacing.xxl),
           ],
         ),

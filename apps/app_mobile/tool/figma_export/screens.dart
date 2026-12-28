@@ -145,6 +145,14 @@ typedef OverlayShot = ({
 /// The overlays worth designing, in board order.
 List<OverlayShot> overlayShots() => const [
   (
+    section: '3 Patients',
+    id: 'patient_new_details',
+    title: 'New patient: optional fields',
+    page: '/patients/new',
+    tap: 'patient-more-details',
+    note: 'Every field of the form',
+  ),
+  (
     section: '4 Chart',
     id: 'chart_finding_sheet',
     title: 'Tooth sheet: finding',

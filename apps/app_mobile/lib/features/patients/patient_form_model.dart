@@ -37,6 +37,9 @@ abstract final class PatientStrings {
   /// Shown when neither a date of birth nor an approximate age is given.
   static const String ageRequired =
       'Enter the date of birth or an approximate age';
+
+  /// Button that opens the optional half of the new-patient form.
+  static const String moreDetails = 'Address, email and more';
 }
 
 /// Guardian relations offered in the form.
@@ -238,6 +241,23 @@ class PatientFormData {
 
   /// Consent toggles by purpose.
   final Map<DataPurpose, bool> consents;
+
+  /// Whether any field the short form leaves out is filled in; it then opens
+  /// with those fields on show.
+  bool get hasOptionalDetails =>
+      [
+        altPhone,
+        email,
+        ...addressLines,
+        city,
+        pincode,
+        abhaNumber,
+        guardianName,
+        guardianRelation,
+        guardianPhone,
+        notes,
+      ].any((v) => v.trim().isNotEmpty) ||
+      preferredLanguage != 'en';
 
   /// Whether the guardian section is mandatory.
   bool isMinor(DateTime now) => patientIsMinor(
