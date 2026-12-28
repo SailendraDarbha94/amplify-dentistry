@@ -38,4 +38,31 @@ abstract final class MoneyStrings {
 
   /// A balance with no unpaid bill behind it (a correction, say).
   static const String onAccount = 'On account';
+
+  static const String sendToAccountant = 'Send to accountant';
+  static const String sendFiles = 'Send files';
+
+  /// `Send December 2026 to the accountant?`.
+  static String sendMonth(String month) => 'Send $month to the accountant?';
+
+  /// `Nothing to send for December 2026`.
+  static String nothingToSend(String month) => 'Nothing to send for $month';
+
+  /// `Smile Dental: bills and payments, December 2026`.
+  static String accountsTitle(String clinic, String month) =>
+      '${clinic.isEmpty ? '' : '$clinic: '}bills and payments, $month';
+
+  /// What the files hold. [unnumbered] bills still wait for their final
+  /// number, and a [monthRunning] is not complete yet.
+  static String accountantMessage({
+    required int unnumbered,
+    required bool monthRunning,
+  }) => [
+    'Two spreadsheet files, bills and payments. They show patient numbers, '
+        'not names or treatments.',
+    if (monthRunning) 'This month is not over yet.',
+    if (unnumbered > 0)
+      '${unnumbered == 1 ? '1 bill has' : '$unnumbered bills have'} no final '
+          'number yet. Sync first, then send.',
+  ].join('\n\n');
 }
