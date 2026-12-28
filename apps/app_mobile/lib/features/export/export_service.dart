@@ -263,26 +263,35 @@ class ExportService {
     }, root: outputDirectory);
   }
 
-  /// Exports everything the clinic holds as one JSON file.
+  /// Exports everything the clinic holds as one JSON file, written while it
+  /// is read so that neither the records nor the text are in memory whole.
   Future<ExportOutcome> exportClinic(ActorContext ctx) async {
     final now = clock();
-    final bundle = await export.exportClinic(ctx);
+    final clinic = await clinics.getClinic(ctx.clinicId);
+    if (clinic == null) throw StateError('Clinic ${ctx.clinicId} not found');
     return withStagingFolder((folder) async {
       final name =
-          'clinic-${safeFileName(bundle.clinic.name, fallback: 'export')}-${_stamp(now)}.json';
+          'clinic-${safeFileName(clinic.name, fallback: 'export')}-${_stamp(now)}.json';
       final path = '${folder.path}/$name';
-      await File(path)
-          .writeAsString(encodeBundleJson(bundle.toJson()), flush: true);
+      final sink = File(path).openWrite();
+      final ClinicExportCounts counts;
+      try {
+        counts = await export.writeClinic(ctx, (text) {
+          sink.write(text);
+          return sink.flush();
+        });
+      } finally {
+        await sink.close();
+      }
       final files = [
         ExportFile(path: path, name: name, mimeType: 'application/json'),
       ];
       final summary =
-          '${bundle.patients.length} patients, ${bundle.auditEvents.length} '
-          'audit events';
+          '${counts.patients} patients, ${counts.auditEvents} audit events';
       await share(
         files,
-        subject: 'Clinic export ${bundle.clinic.name}',
-        text: 'Complete data export of ${bundle.clinic.name}: $summary.',
+        subject: 'Clinic export ${clinic.name}',
+        text: 'Complete data export of ${clinic.name}: $summary.',
       );
       return ExportOutcome(files: files, summary: summary);
     }, root: outputDirectory);
