@@ -18,6 +18,7 @@ List<Screen> workingClinicScreens() {
   return <Screen>[
     ('2 Today', 'today', 'Today', '/today'),
     ('2 Today', 'recall', 'Recall list', '/recall'),
+    ('2 Today', 'money', 'Money', '/money'),
     ('2 Today', 'lab', 'Lab cases', '/lab'),
     ('2 Today', 'lab_case', 'Lab case', '/lab/case-1'),
     (

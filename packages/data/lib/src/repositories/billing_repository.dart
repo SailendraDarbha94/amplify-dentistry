@@ -87,6 +87,9 @@ abstract class BillingRepository {
   /// Issued or partially paid invoices of the clinic.
   Future<List<Invoice>> outstandingInvoices(String clinicId);
 
+  /// Stream of [outstandingInvoices], oldest first.
+  Stream<List<Invoice>> watchOutstandingInvoices(String clinicId);
+
   /// Invoices of the whole clinic issued in `[from, to)` (both optional),
   /// newest first; drafts included so a month report can skip them itself.
   Future<List<Invoice>> invoicesForClinic(
@@ -98,6 +101,13 @@ abstract class BillingRepository {
   /// Payments (and refunds) of the whole clinic received in `[from, to)`,
   /// newest first.
   Future<List<Payment>> paymentsForClinic(
+    String clinicId, {
+    DateTime? from,
+    DateTime? to,
+  });
+
+  /// Stream of [paymentsForClinic].
+  Stream<List<Payment>> watchPaymentsForClinic(
     String clinicId, {
     DateTime? from,
     DateTime? to,
@@ -144,6 +154,11 @@ abstract class BillingRepository {
 
   /// Stream of the patient balance.
   Stream<Money> watchPatientBalance(String patientId);
+
+  /// Stream of what each patient of the clinic owes: patient id to ledger
+  /// balance, only for balances above zero. Taken from the ledger, so an
+  /// advance held for a patient is already taken off.
+  Stream<Map<String, Money>> watchOwingBalances(String clinicId);
 
   /// Outstanding balances bucketed by age (`agingBucketKeys`).
   Future<Map<String, Money>> aging(String clinicId, {DateTime? asOf});

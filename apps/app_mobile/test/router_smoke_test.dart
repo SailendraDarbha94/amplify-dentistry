@@ -35,6 +35,7 @@ const List<String> contractPaths = [
   '/lab/new?patientId=$testPatientId',
   '/lab/case-1',
   '/more',
+  '/money',
   '/settings',
   '/settings/clinic',
   '/settings/members',

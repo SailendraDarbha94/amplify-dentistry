@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -525,6 +527,59 @@ void main() {
       expect(
         (await billing.adjustmentsForPatient(patientId)).single.toJson(),
         equals(adjustment().toJson()),
+      );
+    });
+
+    test('watchOwingBalances follows the ledger, advances included', () async {
+      final billing = env.repos.billing;
+      final owing = StreamIterator(billing.watchOwingBalances(clinicId));
+      addTearDown(owing.cancel);
+      Future<Map<String, Money>> next() async {
+        expect(await owing.moveNext(), isTrue);
+        return owing.current;
+      }
+
+      expect(await next(), isEmpty);
+      final draft = await billing.saveDraft(ctx, draftInvoice());
+      await billing.issueInvoice(ctx, draft.id, at: t0);
+      expect(await next(), {patientId: const Money.rupees(16800)});
+
+      // An advance is on no invoice, yet it lowers what the patient owes.
+      await billing.recordPayment(
+        ctx,
+        payment(id: 'p-adv', invoiceId: null, amount: const Money.rupees(800)),
+      );
+      expect(await next(), {patientId: const Money.rupees(16000)});
+      expect(
+        (await billing.watchOutstandingInvoices(clinicId).first).single.balance,
+        const Money.rupees(16800),
+      );
+
+      await billing.recordPayment(
+        ctx,
+        payment(
+          id: 'p-rest',
+          invoiceId: null,
+          amount: const Money.rupees(16000),
+        ),
+      );
+      expect(await next(), isEmpty, reason: 'settled patients are left out');
+    });
+
+    test('another clinic never shows in the money streams', () async {
+      final billing = env.repos.billing;
+      final draft = await billing.saveDraft(ctx, draftInvoice());
+      await billing.issueInvoice(ctx, draft.id, at: t0);
+      await billing.recordPayment(
+        ctx,
+        payment(id: 'p-1', invoiceId: null, amount: const Money.rupees(100)),
+      );
+      expect(await billing.watchOwingBalances('other').first, isEmpty);
+      expect(await billing.watchOutstandingInvoices('other').first, isEmpty);
+      expect(await billing.watchPaymentsForClinic('other').first, isEmpty);
+      expect(
+        await billing.watchPaymentsForClinic(clinicId).first,
+        hasLength(1),
       );
     });
 
