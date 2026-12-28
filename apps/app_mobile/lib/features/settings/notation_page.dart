@@ -1,11 +1,14 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Tooth notation shown across the app. FDI is always what is stored; this
-/// only changes how numbers are displayed.
+/// only changes how numbers are displayed. It is part of the clinic's row,
+/// which the server takes from the owner alone, so only the owner picks it
+/// (see `ClinicProfilePage`).
 class NotationPage extends ConsumerWidget {
   /// Creates the page.
   const NotationPage({super.key});
@@ -36,6 +39,8 @@ class NotationPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(notationProvider);
+    final member = ref.watch(currentMemberProvider).value;
+    final isOwner = member?.role == ClinicRole.ownerDentist;
     return Scaffold(
       appBar: AppBar(title: const Text('Tooth notation')),
       body: ListView(
@@ -48,6 +53,14 @@ class NotationPage extends ConsumerWidget {
               'shown on the chart, plans and documents.',
             ),
           ),
+          if (member != null && !isOwner)
+            const Padding(
+              padding: AppSpacing.screenPadding,
+              child: Text(
+                MobileStrings.clinicOwnerOnly,
+                key: ValueKey('notation-owner-only'),
+              ),
+            ),
           const SizedBox(height: AppSpacing.sm),
           RadioGroup<ToothNotation>(
             groupValue: current,
@@ -60,6 +73,7 @@ class NotationPage extends ConsumerWidget {
                   RadioListTile<ToothNotation>(
                     key: ValueKey('notation-${n.name}'),
                     value: n,
+                    enabled: isOwner,
                     title: Text(n.label),
                     subtitle: Text(_examples.map(n.formatPlain).join('   ')),
                   ),
