@@ -31,11 +31,14 @@ export class MissingVariableError extends Error {
   }
 }
 
-/** `+91 98765 43210` -> `919876543210`. Throws on anything that is not 7-15 digits. */
+/**
+ * `+91 98765 43210` -> `919876543210`. Throws on anything that is not 7-15 digits; the message goes to
+ * the logs, so it never holds the number itself.
+ */
 export function toWaRecipient(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length < 7 || digits.length > 15) {
-    throw new RangeError(`not an E.164 phone number: ${phone}`);
+    throw new RangeError(`not an E.164 phone number (${digits.length} digits)`);
   }
   return digits;
 }

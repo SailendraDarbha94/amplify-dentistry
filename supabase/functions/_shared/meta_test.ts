@@ -82,6 +82,9 @@ Deno.test('toWaRecipient strips the plus and rejects garbage', () => {
   assertEquals(toWaRecipient('91-98765-43210'), '919876543210');
   assertThrows(() => toWaRecipient('12'), RangeError);
   assertThrows(() => toWaRecipient('not a number'), RangeError);
+  // The message is logged and stored with the row, so the number stays out of it.
+  const error = assertThrows(() => toWaRecipient('+91 98765 43210 98765'), RangeError);
+  assertEquals(error.message, 'not an E.164 phone number (17 digits)');
 });
 
 Deno.test('parseSendResponse: success returns the wamid', () => {

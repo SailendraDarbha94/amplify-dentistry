@@ -276,6 +276,11 @@ phone (CloudQueueMessagingProvider)            server                           
 - Inbound `1` / `yes` from a patient's, guardian's or alternate number confirms that clinic's next
   `scheduled` appointment within -2 h / +3 days (clinic resolved from `metadata.phone_number_id`, patient
   pinned by the replied-to wamid when present). Audited with `device_id = 'whatsapp-webhook'`.
+- The webhook answers 500 when the database refused a write, so that Meta sends the same POST again (it
+  tries for up to 7 days). Not once a confirmation from that POST is stored: a second `1` would confirm the
+  patient's next appointment too. See `functions/whatsapp-webhook/apply.ts`.
+- The sender works on 5 rows side by side (25 rows take 75 s at the worst) and tries to record an outcome
+  three times, because a sent row that is not recorded goes out again when its lease ends.
 - `deeplink` rows (sent from the dentist's phone via wa.me) are never touched by the server.
 - The token lives in Supabase Vault under `whatsapp_access_token:<clinic_id>`; the table holds the secret
   id; only `claim_whatsapp_batch()` (service role) ever reads the decrypted value. Config changes are

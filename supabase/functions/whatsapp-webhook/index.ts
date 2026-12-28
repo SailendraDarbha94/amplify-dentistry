@@ -5,12 +5,14 @@
 //   POST signed with X-Hub-Signature-256 (HMAC-SHA256 of the raw body under WHATSAPP_APP_SECRET):
 //        statuses -> app.apply_whatsapp_status; replies ("1") -> app.confirm_appointment_from_reply.
 // Deployed with verify_jwt = false (Meta sends no Supabase JWT); the HMAC is the authentication.
-// Always answers 200 to a well-signed POST, otherwise Meta retries and eventually disables the webhook.
+// Answers 200 to a well-signed POST once everything in it is stored. When the database refused a write it
+// answers 500, so that Meta sends the same POST again later (apply.ts says when that is safe).
 // No message bodies are logged; phone numbers are masked.
 
 import { verifySignature } from '../_shared/signature.ts';
-import { json, maskPhone, serviceClient } from '../_shared/supabase.ts';
-import { isConfirmation, parseWebhook } from './parse.ts';
+import { json, serviceClient } from '../_shared/supabase.ts';
+import { applyWebhook } from './apply.ts';
+import { parseWebhook } from './parse.ts';
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -33,48 +35,8 @@ Deno.serve(async (req) => {
     return json({ error: 'bad json' }, 400);
   }
 
-  const parsed = parseWebhook(body);
-  const supabase = serviceClient();
-  let applied = 0;
-  let confirmed = 0;
-
-  for (const s of parsed.statuses) {
-    const { data, error } = await supabase.rpc('apply_whatsapp_status', {
-      p_provider_message_id: s.providerMessageId,
-      p_status: s.status,
-      p_timestamp: s.timestamp.toISOString(),
-      p_error: s.error ?? null,
-      p_payload: Object.keys(s.payload).length > 0 ? s.payload : null,
-    });
-    if (error) console.error('apply_whatsapp_status failed', s.providerMessageId, error.message);
-    else if (data === true) applied++;
-  }
-
-  for (const r of parsed.replies) {
-    if (!isConfirmation(r.text)) {
-      console.log(`whatsapp-webhook reply from ${maskPhone(r.from)} ignored (not a confirmation)`);
-      continue;
-    }
-    const { data, error } = await supabase.rpc('confirm_appointment_from_reply', {
-      p_phone: r.from,
-      p_text: r.text,
-      p_phone_number_id: r.phoneNumberId || null,
-      p_context_message_id: r.contextMessageId ?? null,
-    });
-    if (error) console.error('confirm_appointment_from_reply failed', error.message);
-    else if (data) {
-      confirmed++;
-      console.log(`whatsapp-webhook appointment ${data} confirmed by ${maskPhone(r.from)}`);
-    }
-  }
-
-  return json({
-    statuses: parsed.statuses.length,
-    applied,
-    replies: parsed.replies.length,
-    confirmed,
-    ignoredFields: parsed.ignoredFields,
-  });
+  const result = await applyWebhook(parseWebhook(body), serviceClient());
+  return json(result.summary, result.retry ? 500 : 200);
 });
 
 async function handleVerification(url: URL): Promise<Response> {
