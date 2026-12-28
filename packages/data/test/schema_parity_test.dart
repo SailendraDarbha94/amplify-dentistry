@@ -92,6 +92,35 @@ void main() {
     expect(drift.intersection(sql), contains('settings'));
   });
 
+  test('columns that are a day on the server are sent as a day', () {
+    final db = AppDatabase.inMemory(seedOnOpen: false);
+    addTearDown(db.close);
+    final synced = {for (final t in db.allTables) t.actualTableName};
+    final table = RegExp(
+      r'create table public\.(\w+)\s*\((.*?)\n\);',
+      dotAll: true,
+    );
+    final day = RegExp(r'^\s+(\w+)\s+date\b', multiLine: true);
+    final added = RegExp(
+      r'alter table public\.(\w+)\s+add column (\w+)\s+date\b',
+    );
+    final found = <String, Set<String>>{};
+    for (final f in migrations.listSync().whereType<File>()) {
+      if (!f.path.endsWith('.sql')) continue;
+      final sql = f.readAsStringSync();
+      for (final t in table.allMatches(sql)) {
+        for (final c in day.allMatches(t[2]!)) {
+          (found[t[1]!] ??= {}).add(c[1]!);
+        }
+      }
+      for (final c in added.allMatches(sql)) {
+        (found[c[1]!] ??= {}).add(c[2]!);
+      }
+    }
+    found.removeWhere((name, _) => !synced.contains(name));
+    expect(serverDayColumns, found);
+  });
+
   test('renamed and added columns are present server-side', () {
     final all = migrations
         .listSync()

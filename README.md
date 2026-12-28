@@ -25,7 +25,7 @@ What works now, all offline on the phone's SQLite store:
   outbox and deep-link providers) and the mirrored Supabase schema with RLS
   and audit triggers (not yet pushed to a project).
 - **The app** (`apps/app_mobile`): onboarding, patients with guardian rules
-  and DPDP consents, multi-chair appointment book with waitlist and
+  and DPDP consents, old patients pasted in from a spreadsheet, multi-chair appointment book with waitlist and
   WhatsApp confirmations, odontogram with findings, tooth states and
   procedures (pre-op radiograph guard, stage tracking), perio chart with BPE,
   treatment plans with phases and versioned estimates, procedure consent with
