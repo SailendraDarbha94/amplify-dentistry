@@ -100,6 +100,7 @@ void main() {
     // As the older build left the row: pulled, with nowhere to keep the
     // plan. While the watermark stands, the row is not fetched again.
     await other.db.customStatement('UPDATE estimates SET plan_snapshot = NULL');
+    await other.settleWatermarks();
     await other.engine().pullSince(null);
     expect((await plans.getEstimate(issued.id))!.planSnapshot, isNull);
 

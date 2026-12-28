@@ -35,7 +35,7 @@ class TablePullReport {
   /// Rows kept because a local write is still pending.
   int keptPending = 0;
 
-  /// Rows kept because the local copy is at least as new.
+  /// Rows kept because the local copy is the same or at least as new.
   int keptNewer = 0;
 
   /// Rows kept because the table is append-only.
@@ -69,7 +69,13 @@ class PullReport {
   int get applied => tables.fold(0, (n, t) => n + t.inserted + t.updated);
 }
 
-typedef _FirstPage = List<Map<String, dynamic>>;
+/// A table's first page, the stored mark it was asked with ([mark] null: a
+/// pull from the start, or from the caller's `since`) and when it was asked.
+typedef _FirstPage = ({
+  List<Map<String, dynamic>> rows,
+  SyncWatermark? mark,
+  DateTime askedAt,
+});
 
 /// Pulls one clinic's rows for every synced table.
 class TablePuller {
@@ -84,7 +90,18 @@ class TablePuller {
     this.parallelRequests = 6,
     this.includeServerAuthored = false,
     this.numberRepair,
-  });
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  /// How far below a table's mark a pull looks again until the mark is
+  /// settled. The server stamps a row when its request starts and shows it
+  /// when the request ends, so of two phones sending at once the earlier
+  /// stamp can appear after the later one was already pulled: below the mark,
+  /// where no pull would ever look again. Supabase stops a phone's request
+  /// after 8 seconds; the rest is margin.
+  static const Duration lateWindow = Duration(seconds: 60);
+
+  final DateTime Function() _clock;
 
   static const Logger _log = Logger('TablePuller');
 
@@ -171,12 +188,29 @@ class TablePuller {
       _pullTable(table, await _firstPage(table, since));
 
   Future<_FirstPage> _firstPage(SyncTable table, DateTime? since) async {
-    var wm = await syncState.watermark(table.name);
+    final mark = await syncState.watermark(table.name);
+    final askedAt = _clock();
     if (since != null) {
-      final floor = SyncWatermark(encodeIsoUtc(since));
-      if (wm == null || parseInstant(wm.updatedAt).isAfter(since)) wm = floor;
+      final from = mark == null || parseInstant(mark.updatedAt).isAfter(since)
+          ? SyncWatermark(encodeIsoUtc(since))
+          : mark;
+      return (rows: await _page(table, from), mark: null, askedAt: askedAt);
     }
-    return _page(table, wm);
+    final from = mark == null || mark.settled
+        ? mark
+        : SyncWatermark(
+            encodeIsoUtc(parseInstant(mark.updatedAt).subtract(lateWindow)),
+          );
+    return (rows: await _page(table, from), mark: mark, askedAt: askedAt);
+  }
+
+  /// Whether a row stamped [updatedAt] with [key] lies above [mark].
+  static bool _isAbove(SyncWatermark mark, String updatedAt, String key) {
+    final order = parseInstant(updatedAt)
+        .compareTo(parseInstant(mark.updatedAt));
+    if (order != 0) return order > 0;
+    final last = mark.lastKey;
+    return last == null || key.compareTo(last) > 0;
   }
 
   Future<TablePullReport> _pullTable(SyncTable table, _FirstPage first) async {
@@ -185,22 +219,57 @@ class TablePuller {
       _tableInfo(table.name),
       jsonTextColumns: table.jsonTextColumns,
     );
-    var rows = first;
+    var rows = first.rows;
+    final mark = first.mark;
+    var moved = false;
     while (rows.isNotEmpty) {
       report.fetched += rows.length;
       final page = [for (final r in rows) r.cast<String, Object?>()];
-      await db.transaction(() => _applyPage(table, codec, page, report));
+      await db.transaction(() => _applyPage(table, codec, page, report, mark));
       final last = rows.last;
       final wm = SyncWatermark(
         '${last['updated_at']}',
         lastKey: '${last[table.orderKey]}',
+        reachedAt: _clock(),
       );
-      await syncState.setWatermark(table.name, wm);
+      // Rows looked at again below the mark never move it back.
+      if (mark == null || _isAbove(mark, wm.updatedAt, wm.lastKey!)) {
+        await syncState.setWatermark(table.name, wm);
+        moved = true;
+      }
       if (rows.length < pageSize) break;
       rows = await _page(table, wm);
     }
+    if (mark != null && !moved && !mark.settled) {
+      await _settle(table, mark, first.askedAt);
+    }
     if (report.fetched > 0) _log.info('$report');
     return report;
+  }
+
+  /// Nothing came in above [mark], and the rows just below it were looked at
+  /// again at [now]: once that is [lateWindow] after the mark was reached, the next
+  /// pulls ask only for what is above it.
+  Future<void> _settle(
+    SyncTable table,
+    SyncWatermark mark,
+    DateTime now,
+  ) async {
+    final reached = mark.reachedAt;
+    final waited = reached == null ? null : now.difference(reached);
+    // A mark of an older build has no time, and a clock set back tells none:
+    // the wait starts here.
+    final unknown = waited == null || waited.isNegative;
+    if (!unknown && waited < lateWindow) return;
+    await syncState.setWatermark(
+      table.name,
+      SyncWatermark(
+        mark.updatedAt,
+        lastKey: mark.lastKey,
+        reachedAt: unknown ? now : reached,
+        settled: !unknown,
+      ),
+    );
   }
 
   Future<List<Map<String, dynamic>>> _page(
@@ -239,6 +308,7 @@ class TablePuller {
     SyncRowCodec codec,
     List<Map<String, Object?>> page,
     TablePullReport report,
+    SyncWatermark? mark,
   ) async {
     if (!table.hasIdKey || await _numbersCollide(table, page)) {
       // `settings` (a two-part key, few rows), and a page of patients whose
@@ -247,7 +317,7 @@ class TablePuller {
           ? [for (final r in page) '${r['patient_number']}']
           : const <String>[];
       for (final row in page) {
-        await _apply(table, codec, row, report, numbers);
+        await _apply(table, codec, row, report, numbers, mark);
       }
       return;
     }
@@ -300,9 +370,7 @@ class TablePuller {
         report.keptPending++;
         continue;
       }
-      if (local[id] case final localAt?
-          when !parseInstant('${row['updated_at']}')
-              .isAfter(parseInstant(localAt))) {
+      if (_localIsNewer(table, row, local[id], mark)) {
         report.keptNewer++;
         continue;
       }
@@ -313,6 +381,37 @@ class TablePuller {
       await db.customUpdate(sql, variables: args, updates: {info});
       report.updated++;
     }
+  }
+
+  /// Whether the local row, written at [localAt], stays as it is although
+  /// nothing of it waits to be sent.
+  ///
+  /// A row above [mark] is newer than everything this phone has had from the
+  /// server, its own sent changes included, so it always goes in. [localAt]
+  /// is the phone's clock until the row has come back once, and on a phone
+  /// whose clock runs ahead it would hide the change of another phone for as
+  /// long as the clock is ahead, and then overwrite it. The two times are
+  /// compared only for rows that a pull looks at again: below the mark, from
+  /// the start, or from the caller's `since`.
+  bool _localIsNewer(
+    SyncTable table,
+    Map<String, Object?> server,
+    String? localAt,
+    SyncWatermark? mark,
+  ) {
+    if (localAt == null) return false;
+    final serverAt = '${server['updated_at']}';
+    if (mark != null && _isAbove(mark, serverAt, '${server[table.orderKey]}')) {
+      return false;
+    }
+    // Looked at again: a phone keeps milliseconds of the server's time, so
+    // the row it already has must not pass for a later one. In a pull from
+    // the start the finer time does win, which is how an upgrade that adds a
+    // column has the rows it already holds filled in.
+    final at = parseInstant(
+      mark == null ? serverAt : normaliseServerTimestamp(serverAt),
+    );
+    return !at.isAfter(parseInstant(localAt));
   }
 
   /// Whether a patient of [page] comes with a number another local patient
@@ -347,6 +446,7 @@ class TablePuller {
     Map<String, Object?> server,
     TablePullReport report,
     List<String> pageNumbers,
+    SyncWatermark? mark,
   ) async {
     final values = codec.fromServer(server);
     final keyValues = [for (final c in table.keyColumns) '${values[c]}'];
@@ -375,13 +475,12 @@ class TablePuller {
       report.keptPending++;
       return;
     }
-    if (codec.hasUpdatedAt) {
-      final serverAt = parseInstant('${server['updated_at']}');
-      final localAt = parseInstant(local.read<String>('updated_at'));
-      if (!serverAt.isAfter(localAt)) {
-        report.keptNewer++;
-        return;
-      }
+    final localAt = codec.hasUpdatedAt
+        ? local.read<String>('updated_at')
+        : null;
+    if (_localIsNewer(table, server, localAt, mark)) {
+      report.keptNewer++;
+      return;
     }
     await _freeNumber(table, values, pageNumbers);
     final (sql, vars) = codec.updateSql(values, table.keyColumns);

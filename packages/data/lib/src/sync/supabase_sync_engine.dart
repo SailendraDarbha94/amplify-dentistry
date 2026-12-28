@@ -102,6 +102,7 @@ class SupabaseSyncEngine implements SyncEngine {
       clinicId: clinicId,
       pageSize: pullPageSize,
       includeServerAuthored: includeServerAudit,
+      clock: _clock,
       numberRepair: PatientNumberRepair(
         db,
         syncState: this.syncState,

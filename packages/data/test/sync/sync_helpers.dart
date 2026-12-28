@@ -22,6 +22,9 @@ class SyncTestEnv {
   final List<Duration> sleeps = [];
   String? token = 'test-access-token';
 
+  /// The phone's clock; a test that moves it sets one.
+  DateTime Function()? clock;
+
   AppDatabase get db => env.db;
   DriftRepositories get repos => env.repos;
 
@@ -60,6 +63,7 @@ class SyncTestEnv {
     pullPageSize: pageSize,
     requireLink: requireLink,
     sessionUserId: sessionUserId,
+    clock: clock,
     sleep: (d) async => sleeps.add(d),
   );
 
@@ -110,6 +114,19 @@ class SyncTestEnv {
         )
         .getSingleOrNull();
     return r?.data;
+  }
+
+  /// Marks every watermark as settled, as a quiet minute does: the next pull
+  /// asks only for what is above it.
+  Future<void> settleWatermarks() async {
+    for (final table in syncTables) {
+      final mark = await state.watermark(table.name);
+      if (mark == null) continue;
+      await state.setWatermark(
+        table.name,
+        SyncWatermark(mark.updatedAt, lastKey: mark.lastKey, settled: true),
+      );
+    }
   }
 
   Future<int> pendingCount() => repos.outbox.pendingCount(clinicId);

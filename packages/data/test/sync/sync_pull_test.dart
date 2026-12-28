@@ -89,6 +89,7 @@ void main() {
       seedPatient(patient(id: 'p-1', number: 'P-1'));
       final engine = s.engine();
       await engine.pullSince(null);
+      await s.settleWatermarks();
       seedPatient(patient(id: 'p-2', number: 'P-2', phone: '9000000009'));
       await engine.pullSince(null);
       expect(engine.lastPullReport!.wasFull, isFalse);
