@@ -199,6 +199,11 @@ class SyncRepairService {
   /// table of the chain (`SyncAccess.requireWriteAccess` throws otherwise):
   /// row-level security would hide the server's copies from it, so every
   /// row would look absent and be marked rejected for good.
+  ///
+  /// Throws a [SyncFailure] with nothing changed when the server's copies
+  /// cannot be fetched (offline half-way): they are fetched first, and the
+  /// rest happens in one transaction. A row changed here in the meantime
+  /// keeps that newer change, which goes out as usual.
   Future<SyncRepairOutcome> discardLocalChange(
     String id,
     ActorContext ctx,
@@ -206,26 +211,33 @@ class SyncRepairService {
     final chain = await _chain(id);
     if (chain.isEmpty) return const SyncRepairOutcome();
     await access?.requireWriteAccess({for (final e in chain) e.targetTable});
-    final now = _clock();
-    await outbox.discard(chain.map((e) => e.id), at: now);
     final rows = <(String, String), OutboxEntry>{};
     for (final e in chain) {
       rows.putIfAbsent((e.targetTable, e.rowId), () => e);
     }
+    final server = <(String, String), Map<String, Object?>?>{
+      for (final (table, rowId) in rows.keys)
+        if (syncTablesByName[table] case final sync?)
+          (table, rowId): await _fetchServerRow(sync, rowId),
+    };
+    final now = _clock();
     var restored = 0;
     var rejected = 0;
-    for (final MapEntry(key: (table, rowId), value: entry) in rows.entries) {
-      final sync = syncTablesByName[table];
-      if (sync == null) continue;
-      final server = await _fetchServerRow(sync, rowId);
-      if (server != null && sync.policy == SyncConflictPolicy.lastWriterWins) {
-        await _overwriteLocal(sync, server);
-        restored++;
-        continue;
+    await db.transaction(() async {
+      await outbox.discard(chain.map((e) => e.id), at: now);
+      for (final MapEntry(key: (table, rowId), value: entry) in rows.entries) {
+        final sync = syncTablesByName[table];
+        if (sync == null || await outbox.hasPending(table, rowId)) continue;
+        final copy = server[(table, rowId)];
+        if (copy != null && sync.policy == SyncConflictPolicy.lastWriterWins) {
+          await _overwriteLocal(sync, copy);
+          restored++;
+          continue;
+        }
+        await _markRejected(sync, rowId, entry, ctx, now);
+        rejected++;
       }
-      await _markRejected(sync, rowId, entry, ctx, now);
-      rejected++;
-    }
+    });
     _log.info(
       'discarded ${chain.length} entries: $restored rows restored from the '
       'server, $rejected rows noted as rejected',

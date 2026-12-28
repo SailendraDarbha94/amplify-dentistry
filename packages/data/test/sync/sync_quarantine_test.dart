@@ -188,6 +188,53 @@ void main() {
       },
     );
 
+    group('discard over a bad connection', () {
+      late SupabaseSyncEngine engine;
+      late SyncProblem problem;
+
+      setUp(() async {
+        engine = s.engine();
+        await engine.syncNow();
+        await s.repos.patients.upsert(ctx, patient(firstName: 'Mine'));
+        s.fake.rejectRows[patientId] = 409;
+        await engine.pushPending();
+        problem = (await engine.repair.listProblems()).single;
+      });
+
+      Future<String> here() async =>
+          (await s.repos.patients.getById(patientId))!.firstName;
+
+      test("changes nothing when the server's copy does not come", () async {
+        s.fake.refuseReadsWith['patients'] = 500;
+        await expectLater(
+          engine.repair.discardLocalChange(problem.id, ctx),
+          throwsA(isA<SyncFailure>()),
+        );
+        // Still listed, so it can be discarded again or retried.
+        expect((await engine.repair.listProblems()).single.id, problem.id);
+        expect(await here(), 'Mine');
+
+        s.fake.refuseReadsWith.clear();
+        final outcome = await engine.repair.discardLocalChange(problem.id, ctx);
+        expect(outcome.rowsRestored, 1);
+        expect(await here(), 'Anil');
+      });
+
+      test('keeps a change made while the copy was on its way', () async {
+        s.fake.latency = const Duration(milliseconds: 50);
+        final discarding = engine.repair.discardLocalChange(problem.id, ctx);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await s.repos.patients.upsert(ctx, patient(firstName: 'Newer'));
+        await discarding;
+        expect(await here(), 'Newer');
+        s.fake
+          ..latency = Duration.zero
+          ..rejectRows.clear();
+        await engine.syncNow();
+        expect(s.fake.row('patients', patientId)!['first_name'], 'Newer');
+      });
+    });
+
     test('discard of a row the server never took marks it rejected', () async {
       await s.repos.appointments.upsert(ctx, appointment());
       s.fake.rejectRows[patientId] = 409;

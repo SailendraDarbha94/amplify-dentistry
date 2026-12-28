@@ -519,7 +519,10 @@ acknowledged (`ackHeldRows`), the entries blocked behind them go back to
   change rejected by the server ...") is appended on the entity so the audit
   log keeps it visible. Nothing is discarded unless the server still lists
   the signed-in account as an active member whose role may write every
-  table of the chain (`SyncAccess.requireWriteAccess`, next section).
+  table of the chain (`SyncAccess.requireWriteAccess`, next section). The
+  server's copies are fetched first and the rest is one transaction, so a
+  connection that drops half-way leaves the change held as it was; a row
+  changed again meanwhile keeps that newer change.
 
 ### Refusals by row-level security
 
