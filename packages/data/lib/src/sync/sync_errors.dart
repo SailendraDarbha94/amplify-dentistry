@@ -89,9 +89,20 @@ const Set<String> _authCodes = {'PGRST301', 'PGRST302', 'PGRST303'};
 /// Best-effort HTTP status for a PostgREST [code]: the status itself when
 /// the body carried none, else the class PostgREST maps the Postgres code
 /// to (`23xxx` constraints -> 409, `42501` RLS -> 403, other `42xxx` ->
-/// 404, `22xxx` bad input -> 400, `PGRST1xx` -> 400, `PGRST3xx` -> 401).
+/// 404, `22xxx` bad input -> 400, `PGRST1xx` -> 400, `PGRST3xx` -> 401), and
+/// for the codes of [isServerTrouble] the 5xx they come with (405 for a
+/// read-only database).
 int? inferHttpStatus(String code) {
   if (code.length == 3) return int.tryParse(code);
+  if (isServerTrouble(code)) {
+    if (code == '25006') return 405;
+    if (code == 'PGRST003') return 504;
+    final unavailable =
+        code.startsWith('PGRST00') ||
+        code.startsWith('08') ||
+        code.startsWith('53');
+    return unavailable ? 503 : 500;
+  }
   if (_authCodes.contains(code)) return 401;
   if (code.startsWith('PGRST3')) return 401;
   if (code.startsWith('PGRST')) return 400;
@@ -103,9 +114,33 @@ int? inferHttpStatus(String code) {
   return null;
 }
 
+/// Whether [code] says that the database could not serve any request right
+/// now, which says nothing about the rows that were sent:
+///
+/// * `PGRST000` to `PGRST003` and `PGRSTX00`: PostgREST has no connection to
+///   the database, or none free in time (a restart, too many phones);
+/// * class `08` connection, `53` out of resources (connections, disk,
+///   memory), `57` stopped by the server (statement timeout, shutdown,
+///   starting up), `58` system error;
+/// * class `40` (deadlock, serialisation failure) and `55P03` (lock not
+///   available): two requests got in each other's way;
+/// * `25006`: the database is read-only, which Supabase makes it when the
+///   disk is full.
+///
+/// `XX` (internal error) is left out: it can come back for one row every
+/// time, and a row that never goes through must not keep the others waiting.
+/// https://docs.postgrest.org/en/v14/references/errors.html
+bool isServerTrouble(String code) =>
+    (code.length == 8 && (code.startsWith('PGRST00') || code == 'PGRSTX00')) ||
+    (code.length == 5 &&
+        (const {'08', '40', '53', '57', '58'}.contains(code.substring(0, 2)) ||
+            code == '55P03' ||
+            code == '25006'));
+
 /// Classifies [error] thrown by a PostgREST request. Server errors (5xx),
-/// 408/429 and every non-PostgREST exception (socket, timeout, client) count
-/// as transient; 401 (and the PGRST30x JWT codes) mean the session must be
+/// the codes of [isServerTrouble] (PostgREST puts the code in the body, where
+/// it hides the 5xx), 408/429 and every non-PostgREST exception (socket,
+/// timeout, client) count as transient; 401 (and the PGRST30x JWT codes) mean the session must be
 /// refreshed, not the payload fixed, so they are [SyncFailureKind.notReady];
 /// every other PostgREST error is a rejection of the payload.
 SyncFailure classifySyncError(Object error, {required String table}) {
@@ -114,7 +149,8 @@ SyncFailure classifySyncError(Object error, {required String table}) {
     final code = error.code ?? '';
     final status = inferHttpStatus(code);
     final transient =
-        status != null && (status >= 500 || status == 408 || status == 429);
+        isServerTrouble(code) ||
+        (status != null && (status >= 500 || status == 408 || status == 429));
     final auth = status == 401;
     return SyncFailure(
       transient

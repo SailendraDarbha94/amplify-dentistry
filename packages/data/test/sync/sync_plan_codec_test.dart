@@ -464,6 +464,39 @@ void main() {
       expect(inferHttpStatus('22P02'), 400);
       expect(inferHttpStatus('PGRST116'), 400);
       expect(inferHttpStatus('zzz'), isNull);
+      for (final (code, status) in [
+        ('PGRST000', 503),
+        ('PGRST001', 503),
+        ('PGRST002', 503),
+        ('PGRST003', 504),
+        ('PGRSTX00', 500),
+        ('08006', 503),
+        ('53100', 503),
+        ('53300', 503),
+        ('57014', 500),
+        ('57P01', 500),
+        ('57P03', 500),
+        ('58030', 500),
+        ('40001', 500),
+        ('40P01', 500),
+        ('55P03', 500),
+        ('25006', 405),
+      ]) {
+        final f = classifySyncError(
+          PostgrestException(message: 'x', code: code),
+          table: 't',
+        );
+        expect(f.isTransient, isTrue, reason: code);
+        expect(f.statusCode, status, reason: code);
+      }
+      // About the rows, whatever the server's state.
+      for (final code in ['23505', '22007', 'P0001', 'PGRST204', 'XX000']) {
+        final f = classifySyncError(
+          PostgrestException(message: 'x', code: code),
+          table: 't',
+        );
+        expect(f.isPermanent, isTrue, reason: code);
+      }
       expect(
         classifySyncError(
           const PostgrestException(message: 'x', code: '429'),

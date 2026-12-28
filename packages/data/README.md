@@ -430,8 +430,11 @@ skips its automatic runs too.
    `app.touch_updated_at()` on update), so a write that was offline for a
    week still lands above every other device's watermark.
 5. Outbox rows are acknowledged only after a 2xx for every step touching
-   their table. A 5xx, 408, 429 or network error is retried with exponential
-   backoff (`BackoffPolicy`: 1 s, 2 s, 4 s, ... capped, four attempts by
+   their table. A 5xx, 408, 429, a network error, or a code that says the
+   database cannot serve anyone right now (`isServerTrouble`: restarting, out
+   of connections, statement timeout, deadlock, read-only because the disk is
+   full; it hides the 5xx it comes with) is retried with exponential backoff
+   (`BackoffPolicy`: 1 s, 2 s, 4 s, ... capped, four attempts by
    default) and each attempt increments the rows' `attempts` counter and
    stores the error class in `last_error`; the push then stops with
    `SyncStatus.offline`. A 401 (or a `PGRST30x` JWT code) stops the push at
