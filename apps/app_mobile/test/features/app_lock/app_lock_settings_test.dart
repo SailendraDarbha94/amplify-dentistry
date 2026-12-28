@@ -38,66 +38,94 @@ void main() {
     });
   });
 
-  group('retryAt', () {
+  /// [clock] after [t0] by the phone's date and time, [up] after it by the
+  /// time the phone has been on (which was an hour at [t0]).
+  LockMoment at(Duration clock, [Duration? up]) => LockMoment(
+    t0.add(clock),
+    uptime: up == null ? null : const Duration(hours: 1) + up,
+  );
+
+  group('waitLeft', () {
+    AppLockSettings after(int wrongPins, LockMoment last) => AppLockSettings(
+      enabled: true,
+      failedAttempts: wrongPins,
+      lastFailure: last,
+    );
+
     test('no wait while the wrong tries are free', () {
-      final settings = AppLockSettings(
-        enabled: true,
-        failedAttempts: freeWrongPins,
-        lastFailureAt: t0,
+      final settings = after(freeWrongPins, at(Duration.zero, Duration.zero));
+      expect(
+        settings.waitLeft(at(Duration.zero, Duration.zero)),
+        Duration.zero,
       );
-      expect(settings.retryAt(t0), isNull);
     });
 
     test('the wait runs from the last wrong PIN and then ends', () {
-      final settings = AppLockSettings(
-        enabled: true,
-        failedAttempts: 5,
-        lastFailureAt: t0,
-      );
-      final at = t0.add(const Duration(seconds: 30));
-      expect(settings.retryAt(t0), at);
-      expect(settings.retryAt(t0.add(const Duration(seconds: 29))), at);
-      expect(settings.retryAt(at), isNull);
-      expect(settings.retryAt(t0.add(const Duration(days: 1))), isNull);
+      for (final uptime in [true, false]) {
+        LockMoment passed(Duration d) => at(d, uptime ? d : null);
+        final settings = after(5, passed(Duration.zero));
+        expect(
+          settings.waitLeft(passed(const Duration(seconds: 29))),
+          const Duration(seconds: 1),
+        );
+        expect(
+          settings.waitLeft(passed(const Duration(seconds: 30))),
+          Duration.zero,
+        );
+        expect(
+          settings.waitLeft(passed(const Duration(days: 1))),
+          Duration.zero,
+        );
+      }
     });
 
-    test('a clock set back does not shorten the wait', () {
-      final settings = AppLockSettings(
-        enabled: true,
-        failedAttempts: 6,
-        lastFailureAt: t0,
-      );
-      final earlier = t0.subtract(const Duration(hours: 3));
-      expect(
-        settings.retryAt(earlier),
-        earlier.add(const Duration(minutes: 1)),
-      );
+    test("the phone's date and time do not count", () {
+      final settings = after(6, at(Duration.zero, Duration.zero));
+      for (final moved in const [Duration(days: 9), Duration(days: -9)]) {
+        final now = at(moved, const Duration(seconds: 10));
+        expect(settings.waitLeft(now), const Duration(seconds: 50));
+        expect(settings.waitStartLost(now), isFalse);
+      }
+    });
+
+    test('a start that cannot be told means the whole wait', () {
+      final restarted = after(6, at(Duration.zero, Duration.zero));
+      final now = at(const Duration(hours: 5), const Duration(minutes: -50));
+      expect(restarted.waitLeft(now), const Duration(minutes: 1));
+      expect(restarted.waitStartLost(now), isTrue);
+
+      final noUptime = after(6, at(Duration.zero));
+      final earlier = at(const Duration(hours: -3));
+      expect(noUptime.waitLeft(earlier), const Duration(minutes: 1));
+      expect(noUptime.waitStartLost(earlier), isTrue);
     });
   });
 
   group('lockDue', () {
-    bool due(Duration away, AppLockTimeout timeout) =>
-        lockDue(awaySince: t0, now: t0.add(away), timeout: timeout);
+    bool due(Duration away, AppLockTimeout timeout, {Duration? up}) => lockDue(
+      awaySince: at(Duration.zero, up == null ? null : Duration.zero),
+      now: at(away, up),
+      timeout: timeout,
+    );
 
     test('locks once the app was away for the chosen time', () {
-      expect(due(const Duration(seconds: 59), AppLockTimeout.oneMinute), false);
-      expect(due(const Duration(minutes: 1), AppLockTimeout.oneMinute), true);
-      expect(
-        due(
-          const Duration(minutes: 4, seconds: 59),
-          AppLockTimeout.fiveMinutes,
-        ),
-        false,
-      );
-      expect(due(const Duration(minutes: 5), AppLockTimeout.fiveMinutes), true);
-      expect(
-        due(const Duration(minutes: 14), AppLockTimeout.fifteenMinutes),
-        false,
-      );
-      expect(
-        due(const Duration(hours: 9), AppLockTimeout.fifteenMinutes),
-        true,
-      );
+      const one = AppLockTimeout.oneMinute;
+      const five = AppLockTimeout.fiveMinutes;
+      const fifteen = AppLockTimeout.fifteenMinutes;
+      expect(due(const Duration(seconds: 59), one), false);
+      expect(due(const Duration(minutes: 1), one), true);
+      expect(due(const Duration(minutes: 4, seconds: 59), five), false);
+      expect(due(const Duration(minutes: 5), five), true);
+      expect(due(const Duration(minutes: 14), fifteen), false);
+      expect(due(const Duration(hours: 9), fifteen), true);
+    });
+
+    test('the time the phone has been on decides, not its clock', () {
+      const five = AppLockTimeout.fiveMinutes;
+      const six = Duration(minutes: 6);
+      expect(due(const Duration(minutes: 1), five, up: six), true);
+      expect(due(const Duration(minutes: -30), five, up: six), true);
+      expect(due(const Duration(hours: 3), five, up: Duration.zero), false);
     });
 
     test('a clock that went backwards while away locks', () {
@@ -122,12 +150,24 @@ void main() {
         biometric: true,
         timeout: AppLockTimeout.fifteenMinutes,
         failedAttempts: 7,
-        lastFailureAt: t0,
+        lastFailure: at(Duration.zero, Duration.zero),
       );
       expect(AppLockSettings.decode(settings.encode()), settings);
       expect(
         AppLockSettings.decode(const AppLockSettings().encode()),
         AppLockSettings.off,
+      );
+    });
+
+    test('a wait stored by a build before the uptime is still read', () {
+      final settings = AppLockSettings.decode(
+        '{"enabled":true,"failedAttempts":6,'
+        '"lastFailureAt":"${t0.toIso8601String()}"}',
+      );
+      expect(settings.lastFailure, LockMoment(t0));
+      expect(
+        settings.waitLeft(at(const Duration(seconds: 20), Duration.zero)),
+        const Duration(seconds: 40),
       );
     });
 
@@ -143,9 +183,9 @@ void main() {
       final settings = AppLockSettings(
         enabled: true,
         failedAttempts: 6,
-        lastFailureAt: t0,
+        lastFailure: at(Duration.zero, Duration.zero),
       ).copyWith(failedAttempts: 0, clearLastFailure: true);
-      expect(settings.lastFailureAt, isNull);
+      expect(settings.lastFailure, isNull);
       expect(settings.failedAttempts, 0);
       expect(settings.enabled, isTrue);
     });

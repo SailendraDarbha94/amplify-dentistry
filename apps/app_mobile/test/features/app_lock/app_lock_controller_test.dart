@@ -116,10 +116,14 @@ void main() {
         'skip', () async {
       for (var i = 0; i < 4; i++) {
         expect(await env.lock.unlockWithPin(otherPin), PinCheck.wrong);
-        expect(env.lock.retryAt(), isNull, reason: 'try ${i + 1} is free');
+        expect(
+          env.lock.waitLeft(),
+          Duration.zero,
+          reason: 'try ${i + 1} is free',
+        );
       }
       expect(await env.lock.unlockWithPin(otherPin), PinCheck.wrong);
-      expect(env.lock.retryAt(), env.now.add(const Duration(seconds: 30)));
+      expect(env.lock.waitLeft(), const Duration(seconds: 30));
       expect(await env.lock.unlockWithPin(testPin), PinCheck.mustWait);
       expect(env.state.locked, isTrue);
       // A try during the wait is not counted either.
@@ -127,7 +131,7 @@ void main() {
 
       env.advance(const Duration(seconds: 30));
       expect(await env.lock.unlockWithPin(otherPin), PinCheck.wrong);
-      expect(env.lock.retryAt(), env.now.add(const Duration(minutes: 1)));
+      expect(env.lock.waitLeft(), const Duration(minutes: 1));
       env.advance(const Duration(minutes: 1));
       expect(await env.lock.unlockWithPin(testPin), PinCheck.right);
       expect(env.state.locked, isFalse);
@@ -143,8 +147,8 @@ void main() {
         }
         final found = await nextLaunch();
         expect(found.failedAttempts, 6);
-        env.advance(const Duration(seconds: -30));
-        expect(found.retryAt(env.now), isNotNull);
+        expect(found.waitLeft(env.moment), Duration.zero);
+        expect(found.waitLeft(found.lastFailure!), const Duration(minutes: 1));
       },
     );
 
@@ -160,13 +164,58 @@ void main() {
       expect(await env.lock.unlockWithPin(testPin), PinCheck.right);
     });
 
-    test('a clock set back restarts the wait from now', () async {
+    test("moving the phone's clock does not shorten or stretch a "
+        'wait', () async {
       for (var i = 0; i < 5; i++) {
         await env.lock.unlockWithPin(otherPin);
       }
-      env.advance(const Duration(days: -2));
+      for (final by in const [Duration(days: 1), Duration(days: -400)]) {
+        env.setPhoneClock(by);
+        expect(await env.lock.unlockWithPin(testPin), PinCheck.mustWait);
+        expect(env.lock.waitLeft(), const Duration(seconds: 30));
+      }
+      env.advance(const Duration(seconds: 29));
       expect(await env.lock.unlockWithPin(testPin), PinCheck.mustWait);
-      expect(env.lock.retryAt(), env.now.add(const Duration(seconds: 30)));
+      env.advance(const Duration(seconds: 1));
+      expect(await env.lock.unlockWithPin(testPin), PinCheck.right);
+    });
+
+    test('a phone restarted during a wait starts it again, once', () async {
+      await env.close();
+      // Two minutes after a restart; the wrong PINs came three days in, and
+      // the clock was moved a month on as well.
+      env = await LockTestEnv.open(
+        pin: testPin,
+        wrongPins: 8,
+        lastFailure: LockMoment(
+          lockTestStart.subtract(const Duration(days: 30)),
+          uptime: const Duration(days: 3),
+        ),
+        uptime: const Duration(minutes: 2),
+      );
+      expect(env.lock.waitLeft(), const Duration(minutes: 15));
+      expect(await env.lock.unlockWithPin(testPin), PinCheck.mustWait);
+      final stored = await env.stored();
+      expect(stored.failedAttempts, 8);
+      expect(stored.lastFailure!.uptime, const Duration(minutes: 2));
+      expect(
+        stored.waitLeft(
+          LockMoment(lockTestStart, uptime: const Duration(minutes: 17)),
+        ),
+        Duration.zero,
+      );
+    });
+
+    test('without an uptime a clock set back restarts the wait from '
+        'now', () async {
+      await env.close();
+      env = await LockTestEnv.open(pin: testPin, uptime: null);
+      for (var i = 0; i < 5; i++) {
+        await env.lock.unlockWithPin(otherPin);
+      }
+      env.setPhoneClock(const Duration(days: -2));
+      expect(await env.lock.unlockWithPin(testPin), PinCheck.mustWait);
+      expect(env.lock.waitLeft(), const Duration(seconds: 30));
       env.advance(const Duration(seconds: 30));
       expect(await env.lock.unlockWithPin(testPin), PinCheck.right);
     });
@@ -272,9 +321,26 @@ void main() {
       expect(env.state.locked, isTrue);
     });
 
-    test('a clock set back while away locks', () async {
+    test("moving the phone's clock while away changes nothing", () async {
       env.lock.appHidden();
-      env.advance(const Duration(minutes: -10));
+      env.advance(const Duration(minutes: 6));
+      env.setPhoneClock(const Duration(minutes: -5));
+      env.lock.appShown();
+      expect(env.state.locked, isTrue);
+
+      await env.lock.unlockWithPin(testPin);
+      env.lock.appHidden();
+      env.setPhoneClock(const Duration(hours: 5));
+      env.lock.appShown();
+      expect(env.state.locked, isFalse);
+    });
+
+    test('without an uptime a clock set back while away locks', () async {
+      await env.close();
+      env = await LockTestEnv.open(pin: testPin, uptime: null);
+      await env.lock.unlockWithPin(testPin);
+      env.lock.appHidden();
+      env.setPhoneClock(const Duration(minutes: -10));
       env.lock.appShown();
       expect(env.state.locked, isTrue);
     });
@@ -325,7 +391,7 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await env.lock.unlockWithPin(otherPin);
       }
-      expect(env.lock.retryAt(), isNotNull);
+      expect(env.lock.waitLeft(), greaterThan(Duration.zero));
       expect(await env.lock.unlockWithBiometric(), PhoneAuthResult.passed);
       expect(env.state.locked, isFalse);
     });
