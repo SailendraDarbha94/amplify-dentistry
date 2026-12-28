@@ -2,6 +2,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/patients/same_phone_sheet.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,6 +62,12 @@ class _PatientPickerSheetState extends ConsumerState<PatientPickerSheet> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
     try {
+      final answer = await askAboutSamePhone(context, ref, phone: _phone.text);
+      if (answer == null || !mounted) return;
+      if (answer.existing case final file?) {
+        Navigator.of(context).pop(file);
+        return;
+      }
       final ctx = ref.read(actorContextProvider);
       final patient = await ref
           .read(patientRepositoryProvider)
