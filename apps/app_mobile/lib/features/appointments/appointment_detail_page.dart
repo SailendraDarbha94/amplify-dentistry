@@ -142,6 +142,7 @@ class _Body extends ConsumerWidget {
                 '· ${a.duration.inMinutes} min',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.sm,
               children: [
                 LabeledValue(
                   label: 'Dentist',
@@ -173,7 +174,6 @@ class _Body extends ConsumerWidget {
                     value: a.cancelledReason!,
                     dense: true,
                   ),
-                const SizedBox(height: AppSpacing.sm),
                 Text(
                   _stamps(a),
                   style: theme.textTheme.bodySmall?.copyWith(

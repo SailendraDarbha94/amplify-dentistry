@@ -171,6 +171,7 @@ class _Overview extends StatelessWidget {
           title: 'Details',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.md,
             children: [
               LabeledValue(
                 label: s.phone,

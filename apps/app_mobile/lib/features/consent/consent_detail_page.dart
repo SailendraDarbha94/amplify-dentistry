@@ -112,6 +112,7 @@ class ConsentDetailPage extends ConsumerWidget {
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.md,
                   children: [
                     LabeledValue(label: 'Signer', value: c.signerName),
                     LabeledValue(
@@ -139,6 +140,7 @@ class ConsentDetailPage extends ConsumerWidget {
                 title: 'Procedure',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.md,
                   children: [
                     LabeledValue(
                       label: 'Template',
