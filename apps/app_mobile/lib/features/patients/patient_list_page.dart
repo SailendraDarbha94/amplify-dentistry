@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'import/import_strings.dart';
 import 'patient_providers.dart';
 
 /// Patient list: search by name, phone or patient number; recently seen
@@ -33,6 +34,14 @@ class _PatientListPageState extends ConsumerState<PatientListPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(count == null ? s.patients : '${s.patients} ($count)'),
+        actions: [
+          IconButton(
+            key: const ValueKey('patients-import'),
+            tooltip: ImportStrings.title,
+            icon: const Icon(Icons.playlist_add),
+            onPressed: () => context.push('/patients/import'),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('patients-new'),
@@ -89,10 +98,21 @@ class _PatientListPageState extends ConsumerState<PatientListPage> {
                           : 'Add your first patient to get started',
                       action: searching
                           ? null
-                          : FilledButton.icon(
-                              onPressed: () => context.push('/patients/new'),
-                              icon: const Icon(Icons.person_add_alt_1),
-                              label: Text(s.newPatient),
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: () =>
+                                      context.push('/patients/new'),
+                                  icon: const Icon(Icons.person_add_alt_1),
+                                  label: Text(s.newPatient),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      context.push('/patients/import'),
+                                  child: const Text(ImportStrings.title),
+                                ),
+                              ],
                             ),
                     )
                   : _PatientList(patients: patients),

@@ -5,6 +5,7 @@ import '../../db/app_database.dart';
 import '../actor_context.dart';
 import '../patient_repository.dart';
 import 'audited_writer.dart';
+import 'drift_billing_repository.dart';
 import 'settings_access.dart';
 
 /// Drift implementation of [PatientRepository].
@@ -92,11 +93,41 @@ class DriftPatientRepository extends DatabaseAccessor<AppDatabase>
   }
 
   @override
+  Future<void> addOldPatients(
+    ActorContext ctx,
+    List<OldPatient> patients, {
+    required String duesReason,
+  }) => writeTransaction(() async {
+    final billing = DriftBillingRepository(attachedDatabase);
+    for (final old in patients) {
+      final saved = await upsert(ctx, old.patient);
+      if (old.dues <= const Money.zero()) continue;
+      await billing.recordAdjustment(
+        ctx,
+        Adjustment(
+          id: newId(),
+          clinicId: ctx.clinicId,
+          patientId: saved.id,
+          type: AdjustmentType.correction,
+          amount: old.dues,
+          reason: duesReason,
+          approvedBy: ctx.actorId,
+          createdAt: nowUtc(),
+        ),
+      );
+    }
+  });
+
+  @override
   Future<List<Patient>> search(
     String clinicId,
     String query, {
     int limit = 50,
   }) => _query(clinicId, query: query, limit: limit).get();
+
+  @override
+  Future<List<Patient>> everyone(String clinicId) =>
+      _query(clinicId, includeInactive: true).get();
 
   @override
   Future<List<Patient>> findByPhone(String clinicId, String phone) =>
