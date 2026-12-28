@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/local_day.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,6 +45,8 @@ final StreamProvider<List<Licence>> licencesProvider =
 final Provider<bool> sporeTestOverdueProvider = Provider<bool>((ref) {
   final cycles = ref.watch(recentCyclesProvider).value;
   if (cycles == null) return false;
+  // Worked out again each day: a test falls overdue with no new record.
+  ref.watch(localDayProvider);
   return sporeTestOverdue(cycles, ref.watch(clockProvider)());
 });
 
@@ -59,6 +62,7 @@ final Provider<List<Licence>> attentionLicencesProvider =
     Provider<List<Licence>>((ref) {
       final licences = ref.watch(licencesProvider).value;
       if (licences == null) return const [];
+      ref.watch(localDayProvider);
       return licencesNeedingAttention(licences, ref.watch(clockProvider)());
     });
 
@@ -67,6 +71,7 @@ final Provider<int> complianceAlertCountProvider = Provider<int>((ref) {
   final cycles = ref.watch(recentCyclesProvider).value;
   final licences = ref.watch(licencesProvider).value;
   if (cycles == null || licences == null) return 0;
+  ref.watch(localDayProvider);
   return complianceAlertCount(
     cycles: cycles,
     licences: licences,

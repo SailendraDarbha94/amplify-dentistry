@@ -1,5 +1,9 @@
 /// Live data behind the Today dashboard.
 ///
+/// Whatever depends on the date watches [localDayProvider] (or
+/// [localMonthProvider]) and never reads the clock for it: the app stays in
+/// memory overnight, and a day read once would stay yesterday's.
+///
 /// Repositories are patient-scoped by design, so the clinic-wide aggregates
 /// (production, collections, accepted plans) come from [ClinicOverview];
 /// these are read-only streams and every write still goes through a
@@ -8,19 +12,19 @@ library;
 
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
+import 'package:ampdent_mobile/core/local_day.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'today_kpis.dart';
 
-/// Appointments whose start falls on the local calendar day of now.
+/// Appointments whose start falls on the local calendar day the app is on.
 final StreamProvider<List<Appointment>> todaysAppointmentsProvider =
     StreamProvider<List<Appointment>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final now = ref.watch(clockProvider)();
-      final start = startOfLocalDay(now);
-      final end = start.add(const Duration(days: 1));
+      final start = ref.watch(localDayProvider);
+      final end = DateTime(start.year, start.month, start.day + 1);
       return ref
           .watch(appointmentRepositoryProvider)
           .watchRange(clinicId, start.toUtc(), end.toUtc())
@@ -46,11 +50,13 @@ final StreamProvider<Map<String, Patient>> todaysPatientsProvider =
     });
 
 /// Recalls that are due or overdue right now (due / notified, not yet
-/// scheduled).
+/// scheduled). Read again each day, so one that falls due tomorrow shows
+/// tomorrow.
 final StreamProvider<List<Recall>> dueRecallsProvider =
     StreamProvider<List<Recall>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
+      ref.watch(localDayProvider);
       final now = ref.watch(clockProvider)();
       return ref
           .watch(recallRepositoryProvider)
@@ -63,6 +69,7 @@ final StreamProvider<Money> overdueRecallValueProvider = StreamProvider<Money>((
 ) {
   final clinicId = ref.watch(currentClinicIdProvider);
   if (clinicId == null) return Stream.value(const Money.zero());
+  ref.watch(localDayProvider);
   final now = ref.watch(clockProvider)();
   return ref
       .watch(recallRepositoryProvider)
@@ -76,20 +83,20 @@ final StreamProvider<List<Appointment>> horizonAppointmentsProvider =
     StreamProvider<List<Appointment>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final now = ref.watch(clockProvider)();
-      final from = startOfLocalMonth(now);
+      final from = ref.watch(localMonthProvider);
       final to = from.add(const Duration(days: 400));
       return ref
           .watch(appointmentRepositoryProvider)
           .watchRange(clinicId, from.toUtc(), to.toUtc());
     });
 
-/// Procedures completed on the local calendar day of now (live, read-only).
+/// Procedures completed on the local calendar day the app is on (live,
+/// read-only).
 final StreamProvider<List<ProcedureRecord>> todaysProceduresProvider =
     StreamProvider<List<ProcedureRecord>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final start = startOfLocalDay(ref.watch(clockProvider)());
+      final start = ref.watch(localDayProvider);
       return ClinicOverview(ref.watch(databaseProvider))
           .watchCompletedProcedures(
             clinicId,
@@ -103,11 +110,11 @@ final StreamProvider<List<Payment>> monthPaymentsProvider =
     StreamProvider<List<Payment>>((ref) {
       final clinicId = ref.watch(currentClinicIdProvider);
       if (clinicId == null) return Stream.value(const []);
-      final now = ref.watch(clockProvider)();
+      final month = ref.watch(localMonthProvider);
       return ClinicOverview(ref.watch(databaseProvider)).watchPayments(
         clinicId,
-        from: startOfLocalMonth(now),
-        to: startOfNextLocalMonth(now),
+        from: month,
+        to: DateTime(month.year, month.month + 1),
       );
     });
 

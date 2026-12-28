@@ -11,6 +11,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
+import 'package:ampdent_mobile/core/local_day.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/compliance/compliance_providers.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_strings.dart';
@@ -40,7 +41,7 @@ class TodayPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final clinic = ref.watch(currentClinicProvider).value;
     final member = ref.watch(currentMemberProvider).value;
-    final now = ref.watch(clockProvider)();
+    final day = ref.watch(localDayProvider);
     final appointments = ref.watch(todaysAppointmentsProvider).value;
     final kpis = ref.watch(todayKpisProvider);
     final alerts = ref.watch(complianceAlertCountProvider);
@@ -71,7 +72,7 @@ class TodayPage extends ConsumerWidget {
         // The bottom clears the floating button, as on the app's lists.
         padding: AppSpacing.screenPadding.copyWith(bottom: 96),
         children: [
-          Text(AppFormat.weekdayDate(now), style: theme.textTheme.labelLarge),
+          Text(AppFormat.weekdayDate(day), style: theme.textTheme.labelLarge),
           if (member != null)
             Text(
               'Good day, ${member.displayName}',

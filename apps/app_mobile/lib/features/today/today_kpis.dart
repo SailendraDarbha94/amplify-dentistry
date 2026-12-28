@@ -24,24 +24,6 @@ bool sameLocalMonth(DateTime a, DateTime b) {
   return la.year == lb.year && la.month == lb.month;
 }
 
-/// Local midnight at the start of [day].
-DateTime startOfLocalDay(DateTime day) {
-  final l = day.toLocal();
-  return DateTime(l.year, l.month, l.day);
-}
-
-/// Local midnight on the first day of the month containing [day].
-DateTime startOfLocalMonth(DateTime day) {
-  final l = day.toLocal();
-  return DateTime(l.year, l.month);
-}
-
-/// Local midnight on the first day of the month after [day]'s month.
-DateTime startOfNextLocalMonth(DateTime day) {
-  final l = day.toLocal();
-  return DateTime(l.year, l.month + 1);
-}
-
 /// Today's production: net fees of procedures completed on the local day of
 /// [day]. Deleted and non-completed rows never count.
 Money productionOn(Iterable<ProcedureRecord> procedures, DateTime day) =>
