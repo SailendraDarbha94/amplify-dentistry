@@ -234,6 +234,41 @@ class ClinicExportBundle {
   };
 }
 
+/// An issued bill that was cancelled, and when.
+typedef CancelledInvoice = ({Invoice invoice, DateTime at});
+
+/// The clinic's bills and payments over some days, for its accountant.
+class AccountsExportBundle {
+  /// Creates a bundle.
+  const AccountsExportBundle({
+    required this.issued,
+    required this.cancelled,
+    required this.payments,
+    required this.patientNumbers,
+    required this.invoiceNumbers,
+  });
+
+  /// Bills issued in the span, oldest first. One that was cancelled since is
+  /// still here: the cancellation stands on its own day in [cancelled], and
+  /// leaves the month it was issued in as it was handed over.
+  final List<Invoice> issued;
+
+  /// Bills cancelled in the span, whenever they were issued, oldest first.
+  final List<CancelledInvoice> cancelled;
+
+  /// Payments and refunds received in the span, oldest first.
+  final List<Payment> payments;
+
+  /// Patient number by patient id, for every patient above.
+  final Map<String, String> patientNumbers;
+
+  /// Bill number by invoice id, for every bill that [payments] settle.
+  final Map<String, String> invoiceNumbers;
+
+  /// Whether nothing happened in the span.
+  bool get isEmpty => issued.isEmpty && cancelled.isEmpty && payments.isEmpty;
+}
+
 /// How much [ExportRepository.writeClinic] wrote.
 typedef ClinicExportCounts = ({int patients, int auditEvents});
 
@@ -255,4 +290,13 @@ abstract class ExportRepository {
     ActorContext ctx,
     Future<void> Function(String text) write,
   );
+
+  /// The clinic's bills, cancellations and payments in `[from, to)`. Drafts
+  /// are left out, and so are drafts that were voided before they were
+  /// issued: neither was ever charged.
+  Future<AccountsExportBundle> exportAccounts(
+    ActorContext ctx, {
+    required DateTime from,
+    required DateTime to,
+  });
 }

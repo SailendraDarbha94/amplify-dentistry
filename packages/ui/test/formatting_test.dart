@@ -122,6 +122,36 @@ void main() {
   });
 
   group('OfflineBanner and ConfirmSheet', () {
+    testWidgets('ConfirmSheet keeps both buttons on a small phone', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      bool? result;
+      await tester.pumpWidget(
+        testApp(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await ConfirmSheet.show(
+                context,
+                title: 'Send this month to the accountant?',
+                message: 'A few lines of detail. ' * 14,
+                icon: Icons.info_outline,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(result, isFalse);
+    });
+
     testWidgets('banner hides when online with nothing pending', (
       tester,
     ) async {

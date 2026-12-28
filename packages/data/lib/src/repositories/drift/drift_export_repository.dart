@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import '../../db/app_database.dart';
+import '../../db/converters.dart';
 import '../actor_context.dart';
 import '../export_repository.dart';
 import 'audited_writer.dart';
@@ -420,4 +421,119 @@ class DriftExportRepository extends DatabaseAccessor<AppDatabase>
       return bundle;
     },
   );
+
+  @override
+  Future<AccountsExportBundle> exportAccounts(
+    ActorContext ctx, {
+    required DateTime from,
+    required DateTime to,
+  }) => transaction(() async {
+    final clinicId = ctx.clinicId;
+    final start = encodeIsoUtc(from);
+    final end = encodeIsoUtc(to);
+
+    Future<List<LedgerEntry>> postings(
+      LedgerEntryType type,
+      Expression<bool> Function($LedgerEntriesTable) also,
+    ) =>
+        (select(_db.ledgerEntries)
+              ..where(
+                (t) =>
+                    t.clinicId.equals(clinicId) &
+                    t.entryType.equalsValue(type) &
+                    also(t),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
+            .get();
+    Future<Map<String, Invoice>> invoices(Iterable<String> ids) async => {
+      for (final i in await _rows(
+        _db.invoices,
+        (t) => t.clinicId.equals(clinicId) & t.id.isIn(ids.toSet()),
+      ))
+        i.id: i,
+    };
+
+    final raised =
+        await (select(_db.invoices)
+              ..where(
+                (t) =>
+                    t.clinicId.equals(clinicId) &
+                    t.issuedAt.isBiggerOrEqualValue(start) &
+                    t.issuedAt.isSmallerThanValue(end) &
+                    t.status.equalsValue(InvoiceStatus.draft).not(),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.asc(t.issuedAt),
+                (t) => OrderingTerm.asc(t.number),
+              ]))
+            .get();
+    // A voided bill only counts if it had been charged: voiding a draft
+    // leaves the same status.
+    final voidedIds = [
+      for (final i in raised)
+        if (i.status == InvoiceStatus.voided) i.id,
+    ];
+    final charged = {
+      for (final e in await postings(
+        LedgerEntryType.charge,
+        (t) => t.referenceId.isIn(voidedIds),
+      ))
+        e.referenceId,
+    };
+    // Cancelling posts an adjustment that points at the bill; every other
+    // adjustment points at its own row.
+    final adjusted = await postings(
+      LedgerEntryType.adjustment,
+      (t) =>
+          t.occurredAt.isBiggerOrEqualValue(start) &
+          t.occurredAt.isSmallerThanValue(end),
+    );
+    final cancelled = await invoices(adjusted.map((e) => e.referenceId));
+    final payments =
+        await (select(_db.payments)
+              ..where(
+                (t) =>
+                    t.clinicId.equals(clinicId) &
+                    t.receivedAt.isBiggerOrEqualValue(start) &
+                    t.receivedAt.isSmallerThanValue(end),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.receivedAt)]))
+            .get();
+    final settled = await invoices(payments.map((p) => p.invoiceId).nonNulls);
+    final patients = await _rows(
+      _db.patients,
+      (t) => t.id.isIn({
+        for (final i in raised) i.patientId,
+        for (final i in cancelled.values) i.patientId,
+        for (final p in payments) p.patientId,
+      }),
+    );
+    final lastDay = to.subtract(const Duration(microseconds: 1));
+    await recordAccess(
+      ctx: ctx,
+      action: AuditAction.export,
+      entityType: 'Clinic',
+      entityId: clinicId,
+      reason:
+          'Bills and payments for the accountant, '
+          '${_day(from)} to ${_day(lastDay)}',
+    );
+    return AccountsExportBundle(
+      issued: [
+        for (final i in raised)
+          if (i.status != InvoiceStatus.voided || charged.contains(i.id)) i,
+      ],
+      cancelled: [
+        for (final e in adjusted)
+          if (cancelled[e.referenceId] case final invoice?)
+            (invoice: invoice, at: e.occurredAt),
+      ],
+      payments: payments,
+      patientNumbers: {for (final p in patients) p.id: p.patientNumber},
+      invoiceNumbers: {for (final i in settled.values) i.id: i.number},
+    );
+  });
+
+  static String _day(DateTime at) =>
+      at.toLocal().toIso8601String().substring(0, 10);
 }

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'accountant_button.dart';
 import 'money_model.dart';
 import 'money_providers.dart';
 import 'money_strings.dart';
@@ -111,6 +112,10 @@ class _TakingsTabState extends ConsumerState<TakingsTab>
                   _PaymentsCard(payments: list, showDate: _span.isMonth),
                 ],
         ),
+        if (_span.isMonth) ...[
+          const SizedBox(height: AppSpacing.md),
+          AccountantButton(span: _span),
+        ],
         const SizedBox(height: AppSpacing.xxl),
       ],
     );

@@ -57,7 +57,9 @@ class ConfirmSheet extends StatelessWidget {
   }) async {
     final result = await showModalBottomSheet<bool>(
       context: context,
-      isScrollControlled: false,
+      // As tall as its text needs; without this a sheet stops at 9/16 of the
+      // screen and cuts its buttons off.
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => ConfirmSheet(
         title: title,
@@ -85,7 +87,7 @@ class ConfirmSheet extends StatelessWidget {
         : FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(AppSpacing.bigButtonHeight),
           );
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.sm,
