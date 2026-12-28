@@ -599,6 +599,18 @@ table, `audit_events` included, a server-assigned `updated_at` and an index on
 of a pull that started with none. `pullSince(DateTime)` lowers every
 watermark to that instant first; `resetWatermarks()` forces a full re-pull.
 
+**Rows that show up late.** The server stamps a row when the request that writes
+it starts, and other phones see it when that request ends. When two phones send
+at once, the earlier stamp can appear after a third phone has already pulled the
+later one; asking only for rows above the watermark would then miss it for ever,
+and a row that references it would fail the foreign key and stop every later
+pull. So until a watermark is **settled**, a pull asks again for the last 60
+seconds below it (`TablePuller.lateWindow`; Supabase ends a phone's request
+after 8). A watermark settles at the first pull that brings nothing new at least
+60 seconds, by the phone's clock, after it was reached, so a quiet clinic
+downloads nothing twice. Rule for the server: a job or migration that writes synced
+rows must commit within that minute, or the phones need `resetWatermarks()`.
+
 Most tables have nothing new on most pulls, so the first pages are requested
 six at a time; they are applied one table at a time in push order. A pull that
 fails waits for the requests it still has open, so nothing of it overlaps the
@@ -611,7 +623,7 @@ needs to know about a page's rows is read once for the page:
 | Tables | Policy | On pull when the row exists locally |
 |---|---|---|
 | `tooth_state_records`, `medical_histories`, `perio_exams`, `prescriptions`, `consent_records`, `payments`, `ledger_entries`, `sterilisation_cycles`, `audit_events` | **append-only** | kept; the server row is inserted only when absent. These are the tables the server itself refuses to UPDATE (0006), plus perio exams (snapshots; the puller rebuilds `perio_site_readings` for every inserted exam) |
-| `procedures`, `findings`, `clinical_notes`, `data_consents`, `image_records`, `implant_records`, `adjustments`, `patients`, `appointments`, `visits`, `treatment_plans`, `treatment_plan_lines`, `estimates`, `invoices`, `recalls`, `lab_cases`, `licences`, `clinics`, `clinic_members`, `chairs`, `settings`, `catalog_items`, `drugs`, `labs`, `message_logs` | **last writer wins** | kept while the row has a pending outbox entry (local pending wins until pushed); otherwise overwritten when the server `updated_at` is later than the local one (always, for tables without a local `updated_at` such as `chairs`) |
+| `procedures`, `findings`, `clinical_notes`, `data_consents`, `image_records`, `implant_records`, `adjustments`, `patients`, `appointments`, `visits`, `treatment_plans`, `treatment_plan_lines`, `estimates`, `invoices`, `recalls`, `lab_cases`, `licences`, `clinics`, `clinic_members`, `chairs`, `settings`, `catalog_items`, `drugs`, `labs`, `message_logs` | **last writer wins** | kept while the row has a pending outbox entry (local pending wins until pushed); otherwise overwritten by every row above the watermark, which is newer than anything this phone has had from the server, whatever the phone's own clock says. Rows below it (looked at again, or a pull from the start or from `since`) overwrite only when the server `updated_at` is later than the local one (always, for tables without a local `updated_at` such as `chairs`) |
 
 "Append-only" in the domain rules means rows are never deleted, not that
 they never change: procedures, findings, notes, DPDP consents, images,

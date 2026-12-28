@@ -83,7 +83,12 @@ abstract final class SyncStateKeys {
 /// returned (microsecond precision) and the order key of the last row.
 class SyncWatermark {
   /// Creates a watermark.
-  const SyncWatermark(this.updatedAt, {this.lastKey});
+  const SyncWatermark(
+    this.updatedAt, {
+    this.lastKey,
+    this.reachedAt,
+    this.settled = false,
+  });
 
   /// Server `updated_at` of the last applied row, verbatim.
   final String updatedAt;
@@ -91,13 +96,28 @@ class SyncWatermark {
   /// Order key (`id` or `setting_key`) of the last applied row.
   final String? lastKey;
 
+  /// When this phone, by its own clock, first pulled up to here.
+  final DateTime? reachedAt;
+
+  /// Whether a pull long enough after [reachedAt] has looked just below this
+  /// mark once more, so nothing can still turn up there
+  /// (`TablePuller.lateWindow`).
+  final bool settled;
+
   /// JSON form.
-  Map<String, Object?> toJson() => {'updatedAt': updatedAt, 'lastKey': lastKey};
+  Map<String, Object?> toJson() => {
+    'updatedAt': updatedAt,
+    'lastKey': lastKey,
+    'reachedAt': ?reachedAt?.toUtc().toIso8601String(),
+    if (settled) 'settled': true,
+  };
 
   /// Parses [toJson].
   factory SyncWatermark.fromJson(Map<String, Object?> json) => SyncWatermark(
     json['updatedAt'] as String,
     lastKey: json['lastKey'] as String?,
+    reachedAt: DateTime.tryParse('${json['reachedAt']}'),
+    settled: json['settled'] == true,
   );
 
   @override
