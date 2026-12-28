@@ -84,6 +84,13 @@ tabs are Today, Patients, Schedule and More; every feature registers its own
 routes in `lib/features/<feature>/routes.dart` and `lib/core/router.dart`
 spreads them into the `StatefulShellRoute`.
 
+**Time limits.** Dart gives up on no request by itself, and on mobile data one can hang without an
+error, which used to stop the sync until the app was closed. `CloudHttpClient` (`lib/core/cloud_http.dart`)
+ends a request whose whole answer has not come in time: 1 minute for reading a page, 2 for sending
+a batch, 30 s for sign-in and tokens, 3 minutes for an Edge Function, none for files. The sync then
+tries again on a new connection. Do not use `PostgrestClientOptions.requestTimeout` instead: it does
+nothing once the phone waits for the answer.
+
 ## Test
 
 ```bash
@@ -521,7 +528,8 @@ lib/core/                     providers (database, repositories, messaging, font
                               router, shell, session, AppStrings hook, formatting, logging,
                               cloud: config, auth, clinic link, member invites, sync/messaging
                               switch, sync repair providers, WhatsApp RPCs, sync banner,
-                              device info, reachability probe, lifecycle hooks;
+                              device info, time limits of requests, reachability probe,
+                              lifecycle hooks;
                               store folder, device vault (session stores, install
                               check, launch guard); error_reports/ (what a report may
                               hold, the reporter, its file and its transport)

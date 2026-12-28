@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 import 'core/app_shell.dart';
 import 'core/app_store.dart';
 import 'core/cloud_auth.dart';
+import 'core/cloud_http.dart';
 import 'core/cloud_lifecycle.dart';
 import 'core/device_session_storage.dart';
 import 'core/device_vault.dart';
@@ -88,7 +89,8 @@ Future<void> main() async {
 /// [config] names a project; returns null, and the app runs offline-only,
 /// when it does not. Only the anon key is used here. The session and the
 /// PKCE verifier live in [vault], never in shared preferences
-/// (core/device_session_storage.dart).
+/// (core/device_session_storage.dart). Every request has a time limit
+/// (core/cloud_http.dart).
 Future<SupabaseClient?> connectCloud(
   CloudConfig config,
   DeviceVault vault,
@@ -102,6 +104,7 @@ Future<SupabaseClient?> connectCloud(
       url: config.url,
       publishableKey: config.anonKey,
       authOptions: deviceAuthOptions(config, vault),
+      httpClient: CloudHttpClient(),
     );
     const Logger('cloud').info('connected to ${config.projectRef}');
     return Supabase.instance.client;
