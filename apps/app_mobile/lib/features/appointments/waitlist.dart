@@ -49,9 +49,8 @@ class WaitlistEntry {
 }
 
 /// Builds the waitlist: recalls due now plus accepted procedures that no
-/// chair-occupying future appointment references. Patients are fetched one
-/// by one through the repository (solo clinics; a clinic-wide query lands
-/// with the reporting work).
+/// chair-occupying future appointment references, of every active patient
+/// however long ago they were registered.
 Future<List<WaitlistEntry>> loadWaitlist({
   required String clinicId,
   required DateTime now,
@@ -59,7 +58,6 @@ Future<List<WaitlistEntry>> loadWaitlist({
   required RecallRepository recalls,
   required ChartRepository chart,
   required AppointmentRepository appointments,
-  int maxPatients = 400,
 }) async {
   final entries = <WaitlistEntry>[];
   final cache = <String, Patient?>{};
@@ -92,26 +90,20 @@ Future<List<WaitlistEntry>> loadWaitlist({
     for (final a in upcoming)
       if (a.status.occupiesChair) ...a.plannedProcedureIds,
   };
-  final all = await patients.search(clinicId, '', limit: maxPatients);
-  for (final p in all) {
-    cache[p.id] = p;
-    final accepted = await chart.proceduresForPatient(
-      p.id,
-      statuses: const [ProcedureStatus.accepted],
+  for (final proc in await chart.acceptedProceduresForClinic(clinicId)) {
+    if (scheduledProcedureIds.contains(proc.id)) continue;
+    final p = await patientOf(proc.patientId);
+    if (p == null || !p.isActive) continue;
+    entries.add(
+      WaitlistEntry(
+        patient: p,
+        reason: WaitlistReason.acceptedUnscheduled,
+        title: proc.name,
+        since: proc.acceptedAt ?? proc.plannedAt ?? proc.createdAt,
+        value: proc.netFee,
+        procedureId: proc.id,
+      ),
     );
-    for (final proc in accepted) {
-      if (scheduledProcedureIds.contains(proc.id)) continue;
-      entries.add(
-        WaitlistEntry(
-          patient: p,
-          reason: WaitlistReason.acceptedUnscheduled,
-          title: proc.name,
-          since: proc.acceptedAt ?? proc.plannedAt ?? proc.createdAt,
-          value: proc.netFee,
-          procedureId: proc.id,
-        ),
-      );
-    }
   }
   entries.sort((a, b) => a.since.compareTo(b.since));
   return entries;

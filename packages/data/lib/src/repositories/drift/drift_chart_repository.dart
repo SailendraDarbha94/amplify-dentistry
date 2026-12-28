@@ -300,6 +300,17 @@ class DriftChartRepository extends DatabaseAccessor<AppDatabase>
             ..orderBy([(t) => OrderingTerm.desc(t.completedAt)]))
           .get();
 
+  @override
+  Future<List<ProcedureRecord>> acceptedProceduresForClinic(String clinicId) =>
+      (select(_procedures)
+            ..where(
+              (t) =>
+                  t.clinicId.equals(clinicId) &
+                  t.status.equalsValue(ProcedureStatus.accepted),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.acceptedAt)]))
+          .get();
+
   Future<ProcedureRecord> _writeProcedure(
     ActorContext ctx,
     ProcedureRecord? before,
