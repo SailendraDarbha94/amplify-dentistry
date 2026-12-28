@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'appointment_form_model.dart';
 import 'appointment_providers.dart';
 import 'day_view.dart';
+import 'reminders_model.dart';
 import 'waitlist.dart';
 import 'week_strip.dart';
 
@@ -46,6 +47,7 @@ class SchedulePage extends ConsumerWidget {
               : '${AppFormat.weekdayDate(day)} · $booked',
         ),
         actions: [
+          const _RemindersButton(),
           IconButton(
             key: const ValueKey('schedule-waitlist'),
             tooltip: 'ASAP list',
@@ -113,6 +115,34 @@ class SchedulePage extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens the reminders page; the badge counts tomorrow's patients who have
+/// had no reminder yet.
+class _RemindersButton extends ConsumerWidget {
+  const _RemindersButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider)();
+    const day = ReminderDay.tomorrow;
+    final booked = ref
+        .watch(dayAppointmentsProvider(dayKey(day.dayFrom(now))))
+        .value;
+    final left = notReminded(remindable(booked ?? const [], now), day);
+    return IconButton(
+      key: const ValueKey('schedule-reminders'),
+      tooltip: left == 0
+          ? 'Reminders'
+          : 'Reminders, $left to send for tomorrow',
+      onPressed: () => context.push('/schedule/reminders'),
+      icon: Badge.count(
+        count: left,
+        isLabelVisible: left > 0,
+        child: const Icon(Icons.notifications_active_outlined),
       ),
     );
   }

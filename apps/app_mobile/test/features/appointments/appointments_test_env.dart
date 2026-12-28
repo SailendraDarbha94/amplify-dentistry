@@ -34,7 +34,7 @@ const ActorContext testCtx = ActorContext(
 /// In-memory database, repositories and a provider container wired like the
 /// real app, with a recording URI launcher.
 class ApptTestEnv {
-  ApptTestEnv._(this.db, this.session, this.launched)
+  ApptTestEnv._(this.db, this.session, this.launched, {DateTime? now})
     : repos = DriftRepositories(db),
       container = ProviderContainer(
         overrides: [
@@ -44,6 +44,7 @@ class ApptTestEnv {
             launched.add(uri);
             return true;
           }),
+          if (now != null) clockProvider.overrideWithValue(() => now),
         ],
       );
 
@@ -65,8 +66,11 @@ class ApptTestEnv {
   GoRouter? _router;
 
   /// Opens a fresh environment with a clinic, owner dentist, one chair and
-  /// (optionally) an adult patient.
-  static Future<ApptTestEnv> open({bool withPatient = true}) async {
+  /// (optionally) an adult patient. [now] pins the clock.
+  static Future<ApptTestEnv> open({
+    bool withPatient = true,
+    DateTime? now,
+  }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
     final repos = DriftRepositories(db);
@@ -89,7 +93,7 @@ class ApptTestEnv {
       clinicId: testClinicId,
       memberId: testDentistId,
     );
-    return ApptTestEnv._(db, session, []);
+    return ApptTestEnv._(db, session, [], now: now);
   }
 
   /// Router over the appointments routes and a stub patient page.
