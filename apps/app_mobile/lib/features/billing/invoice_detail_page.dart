@@ -114,12 +114,12 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
           const SizedBox(height: AppSpacing.md),
           SectionCard(
             title: BillingStrings.linesTitle,
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: Column(
               children: [
                 for (final l in inv.lines)
                   ListTile(
                     dense: true,
+                    contentPadding: EdgeInsets.zero,
                     title: Text(l.description),
                     subtitle: _lineDetails(s, notation, inv, l),
                     trailing: MoneyText(
@@ -139,18 +139,15 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
               AppFormat.money(inv.amountPaid),
               emphasis: MoneyEmphasis.strong,
             ),
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: payments.isEmpty
-                ? Padding(
-                    padding: AppSpacing.horizontalGutter,
-                    child: Text(s.nothingHere),
-                  )
+                ? Text(s.nothingHere)
                 : Column(
                     children: [
                       for (final pay in payments)
                         ListTile(
                           key: ValueKey('invoice-payment-${pay.id}'),
                           dense: true,
+                          contentPadding: EdgeInsets.zero,
                           leading: Icon(
                             pay.isRefund
                                 ? Icons.undo_outlined

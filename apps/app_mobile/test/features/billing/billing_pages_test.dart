@@ -1,6 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/features/billing/billing_strings.dart';
+import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -204,6 +205,39 @@ void main() {
       expect(stored.status, InvoiceStatus.partiallyPaid);
       expect(find.text('Partly paid'), findsOneWidget);
       expect(find.text('₹5,440.00'), findsWidgets);
+    });
+
+    testWidgets('every heading and row sits inside its card', (tester) async {
+      await env.pump(tester, '$base/invoice/${invoice.id}');
+      tester.view.physicalSize = const Size(360, 2400);
+      await settle(tester, frames: 4);
+      final cards = find.byType(SectionCard);
+      expect(cards, findsAtLeastNWidgets(4));
+      for (final card in cards.evaluate()) {
+        final inCard = find.byElementPredicate((e) => e == card);
+        final edge = tester.getRect(inCard);
+        final texts = find.descendant(of: inCard, matching: find.byType(Text));
+        for (final text in texts.evaluate()) {
+          final box = text.renderObject! as RenderBox;
+          // Both corners, so a figure drawn smaller to fit is measured as
+          // drawn.
+          final rect = Rect.fromPoints(
+            box.localToGlobal(Offset.zero),
+            box.localToGlobal(box.size.bottomRight(Offset.zero)),
+          );
+          final words = (text.widget as Text).data;
+          expect(
+            rect.left,
+            greaterThanOrEqualTo(edge.left + AppSpacing.lg),
+            reason: '"$words" against the left edge',
+          );
+          expect(
+            rect.right,
+            lessThanOrEqualTo(edge.right - AppSpacing.lg),
+            reason: '"$words" against the right edge',
+          );
+        }
+      }
     });
 
     testWidgets('void requires a reason', (tester) async {
