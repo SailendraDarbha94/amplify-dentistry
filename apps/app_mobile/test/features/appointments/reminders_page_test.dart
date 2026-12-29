@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/features/appointments/appointment_messaging.dart';
+import 'package:ampdent_mobile/features/appointments/messaging_blocked.dart';
 import 'package:ampdent_mobile/features/appointments/reminders_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,23 +132,85 @@ void main() {
     expect(sent.reminder24hSentAt, isNull);
   });
 
-  testWidgets('no consent: the button is off and the row says why', (
-    tester,
-  ) async {
+  Future<List<DataConsent>> consents([String id = testPatientId]) =>
+      env.repos.consents.dataConsentsForPatient(id);
+
+  testWidgets('no consent: the row says why, asks, and only a yes opens the '
+      'reminder', (tester) async {
     await open(tester);
     await book('a', tomorrow.add(const Duration(hours: 10)));
     await show(tester);
-    expect(
-      tester.widget<ButtonStyleButton>(key('reminder-send-a')).onPressed,
-      isNull,
-    );
+    expect(key('reminder-send-a'), findsNothing);
     expect(
       find.text(sendDenialMessage('transactional_consent_missing')),
       findsOneWidget,
     );
-    await tester.tap(key('reminder-send-a'), warnIfMissed: false);
-    await settle(tester, frames: 4);
-    expect(env.launched, isEmpty);
+
+    // "Not now" is not a no: nothing is recorded, the question stays.
+    await tap(tester, 'reminder-consent-ask-$testPatientId');
+    expect(
+      find.text(ReminderConsentStrings.question('Asha Rao', minor: false)),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(ReminderConsentStrings.notNow));
+    await settle(tester, frames: 12);
+    expect(await consents(), isEmpty);
+    expect(key('reminder-send-a'), findsNothing);
+
+    await tap(tester, 'reminder-consent-ask-$testPatientId');
+    await tester.tap(find.text(ReminderConsentStrings.yes));
+    await settle(tester, frames: 12);
+    final row = (await consents()).single;
+    expect(row.purpose, DataPurpose.appointmentReminders);
+    expect(row.isActive, isTrue);
+    expect(row.grantedAt, now.toUtc());
+    expect(env.launched, isEmpty, reason: 'a yes sends nothing by itself');
+
+    expect(key('reminder-blocked-a'), findsNothing);
+    await tap(tester, 'reminder-send-a');
+    expect(env.launched.single.host, 'wa.me');
+  });
+
+  testWidgets('someone who said no is not asked again from the list', (
+    tester,
+  ) async {
+    await open(tester);
+    await env.repos.consents.recordDataConsent(
+      testCtx,
+      reminderConsent(testPatientId, granted: false),
+    );
+    await book('a', tomorrow.add(const Duration(hours: 10)));
+    await show(tester);
+    expect(key('reminder-consent-ask-$testPatientId'), findsNothing);
+    expect(key('reminder-fix-patient-$testPatientId'), findsOneWidget);
+    expect(key('reminder-send-a'), findsNothing);
+  });
+
+  testWidgets('a child\'s guardian is asked, not the child', (tester) async {
+    await open(tester);
+    await env.addPatient(
+      testPatient(
+        id: 'child',
+        firstName: 'Kiran',
+        dateOfBirth: DateTime.utc(2018, 5, 20),
+      ).copyWith(
+        guardianName: 'Lakshmi',
+        guardianRelation: 'Mother',
+        guardianPhone: '+919123456789',
+      ),
+    );
+    await book(
+      'a',
+      tomorrow.add(const Duration(hours: 10)),
+      patientId: 'child',
+    );
+    await show(tester);
+    await tap(tester, 'reminder-consent-ask-child');
+    expect(find.textContaining("Kiran Rao's guardian"), findsOneWidget);
+    await tester.tap(find.text(ReminderConsentStrings.yes));
+    await settle(tester, frames: 12);
+    await tap(tester, 'reminder-send-a');
+    expect(env.launched.single.path, '/919123456789');
   });
 
   testWidgets('the schedule shows how many are left and opens the page', (
