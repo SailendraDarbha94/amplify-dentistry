@@ -3,6 +3,16 @@ library;
 
 /// Plan-flow copy (English; translation hook via `AppStrings` later).
 abstract final class PlanStrings {
+  /// Issues the first estimate of a plan and opens it.
+  static const String createEstimate = 'Create estimate';
+
+  /// Issues estimate [version] and opens it.
+  static String createEstimateVersion(int version) =>
+      'Create estimate v$version';
+
+  /// The patient accepts the plan and signs.
+  static const String acceptAndSign = 'Accept and sign';
+
   /// Acceptance (and treatment) needs a written estimate first.
   static const String estimateRequired =
       'Issue a written estimate before accepting the plan, or record that '

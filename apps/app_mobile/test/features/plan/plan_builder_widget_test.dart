@@ -273,6 +273,63 @@ void main() {
     },
   );
 
+  testWidgets('the button at the bottom leads from saved to estimate to '
+      'signature', (tester) async {
+    Finder key(String k) => find.byKey(ValueKey(k));
+    final service = env.container.read(planServiceProvider);
+    final plan = await service.createPlan(
+      patientId: testPatientId,
+      now: testNow,
+    );
+    await env.pumpApp(tester);
+    await env.go(tester, '/patients/$testPatientId/plan/${plan.id}');
+    await settle(tester, frames: 12);
+    // An empty plan has no next step.
+    expect(tester.widget<ButtonStyleButton>(key('plan-save')).enabled, isFalse);
+
+    await tester.tap(key('plan-add-line'));
+    await settle(tester);
+    await tester.tap(key('plan-proc-proc-rct'));
+    await settle(tester);
+    expect(key('plan-next-estimate'), findsNothing, reason: 'not saved yet');
+    await tester.tap(key('plan-save'));
+    await settle(tester, frames: 12);
+
+    await tester.tap(key('plan-next-estimate'));
+    await settle(tester, frames: 12);
+    expect(
+      await env.repos.treatmentPlans.estimatesForPlan(plan.id),
+      hasLength(1),
+    );
+    // Back from the estimate's preview.
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await settle(tester, frames: 12);
+
+    // A line changed: that estimate no longer is the plan.
+    await tester.tap(find.byType(PlanLineTile));
+    await settle(tester);
+    await tester.enterText(key('line-fee'), '6500');
+    await tester.tap(key('line-save'));
+    await settle(tester);
+    expect(key('plan-next-accept'), findsNothing);
+    await tester.tap(key('plan-save'));
+    await settle(tester, frames: 12);
+    expect(key('plan-next-accept'), findsNothing);
+    expect(find.text(PlanStrings.createEstimateVersion(2)), findsOneWidget);
+
+    await service.issueEstimate(
+      plan.id,
+      justification: 'Fee corrected',
+      now: testNow,
+    );
+    env.container.invalidate(planEstimatesProvider(plan.id));
+    await settle(tester, frames: 12);
+    await tester.tap(key('plan-next-accept'));
+    await settle(tester, frames: 8);
+    expect(await inSheet(tester, 'accept-signature'), findsOneWidget);
+    expect(key('accept-estimate-missing'), findsNothing);
+  });
+
   testWidgets('estimate v2 asks for a justification and refuses a blank one', (
     tester,
   ) async {
