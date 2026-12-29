@@ -9,6 +9,7 @@ export 'src/theme/app_colors.dart';
 export 'src/theme/app_spacing.dart';
 export 'src/theme/app_theme.dart';
 export 'src/widgets/adaptive_scaffold.dart';
+export 'src/widgets/amount_row.dart';
 export 'src/widgets/big_action_button.dart';
 export 'src/widgets/confirm_sheet.dart';
 export 'src/widgets/date_chip.dart';

@@ -87,22 +87,23 @@ class _ReportBody extends StatelessWidget {
           title: BillingStrings.byMethod,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.sm,
             children: [
               if (report.collectionsByMethod.isEmpty)
                 Text('-', style: Theme.of(context).textTheme.bodyMedium),
               for (final method in PaymentMethod.values)
                 if (report.collectionsByMethod[method] != null)
-                  LabeledValue(
+                  AmountRow(
                     key: ValueKey('report-method-${method.name}'),
                     label: BillingStrings.paymentMethodLabel(method),
-                    value: AppFormat.money(report.collectionsByMethod[method]!),
-                    dense: true,
+                    amount: AppFormat.money(
+                      report.collectionsByMethod[method]!,
+                    ),
                   ),
               if (!report.refunds.isZero)
-                LabeledValue(
+                AmountRow(
                   label: BillingStrings.refunds,
-                  value: '-${AppFormat.money(report.refunds)}',
-                  dense: true,
+                  amount: '-${AppFormat.money(report.refunds)}',
                 ),
             ],
           ),

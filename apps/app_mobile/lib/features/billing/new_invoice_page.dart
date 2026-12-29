@@ -217,40 +217,37 @@ class InvoiceTotalsCard extends StatelessWidget {
       title: BillingStrings.totalsTitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
         children: [
-          LabeledValue(
+          AmountRow(
             label: BillingStrings.subtotal,
-            value: AppFormat.money(invoice.subtotal),
-            dense: true,
+            amount: AppFormat.money(invoice.subtotal),
           ),
-          LabeledValue(
-            label: s.discount,
-            value: '-${AppFormat.money(invoice.discountTotal)}',
-            dense: true,
-          ),
-          if (showsGst) ...[
-            LabeledValue(
-              label: BillingStrings.taxable,
-              value: AppFormat.money(invoice.taxableTotal),
-              dense: true,
+          if (!invoice.discountTotal.isZero)
+            AmountRow(
+              key: const ValueKey('invoice-discount-total'),
+              label: s.discount,
+              amount: '-${AppFormat.money(invoice.discountTotal)}',
             ),
-            LabeledValue(
+          if (showsGst) ...[
+            AmountRow(
+              label: BillingStrings.taxable,
+              amount: AppFormat.money(invoice.taxableTotal),
+            ),
+            AmountRow(
               key: const ValueKey('invoice-tax-total'),
               label: s.gst,
-              value: AppFormat.money(invoice.taxTotal),
-              dense: true,
+              amount: AppFormat.money(invoice.taxTotal),
             ),
           ],
           const Divider(),
-          LabeledValue(
+          AmountRow(
             label: BillingStrings.grandTotal,
-            value: '',
-            valueWidget: MoneyText(
-              key: const ValueKey('invoice-grand-total'),
-              AppFormat.money(invoice.grandTotal),
-              emphasis: MoneyEmphasis.strong,
-            ),
+            amountKey: const ValueKey('invoice-grand-total'),
+            amount: AppFormat.money(invoice.grandTotal),
+            emphasis: MoneyEmphasis.strong,
           ),
+          const SizedBox(height: AppSpacing.xs),
           LabeledValue(
             key: const ValueKey('invoice-document-type'),
             label: BillingStrings.documentType,

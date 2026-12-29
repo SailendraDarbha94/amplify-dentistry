@@ -269,24 +269,23 @@ class PlanTotalsCard extends StatelessWidget {
           : PlanStrings.estimateWithoutGst,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
         children: [
           for (final p in editor.phases)
-            LabeledValue(
+            AmountRow(
               label: p.name,
-              value: AppFormat.money(
+              amount: AppFormat.money(
                 subtotals[p.index] ?? const Money.zero(),
                 showPaise: false,
               ),
-              dense: true,
             ),
           if (!editor.alternativesTotal.isZero)
-            LabeledValue(
+            AmountRow(
               label: 'Alternatives (not in total)',
-              value: AppFormat.money(
+              amount: AppFormat.money(
                 editor.alternativesTotal,
                 showPaise: false,
               ),
-              dense: true,
             ),
           const Divider(),
           Row(
