@@ -66,6 +66,34 @@ void main() {
     });
   });
 
+  test('the short form knows when an optional field is filled in', () {
+    // What a dictation or a walk-in fills in.
+    const short = PatientFormData(
+      firstName: 'Ravi',
+      lastName: 'Kumar',
+      phone: '9123456789',
+      approxAgeYears: 42,
+      sex: Sex.male,
+      addressLines: ['', ''],
+    );
+    expect(short.hasOptionalDetails, isFalse);
+    for (final data in const [
+      PatientFormData(altPhone: '1'),
+      PatientFormData(email: 'a'),
+      PatientFormData(addressLines: ['', 'b']),
+      PatientFormData(city: 'c'),
+      PatientFormData(pincode: '5'),
+      PatientFormData(abhaNumber: '1'),
+      PatientFormData(guardianName: 'g'),
+      PatientFormData(guardianRelation: 'Mother'),
+      PatientFormData(guardianPhone: '9'),
+      PatientFormData(notes: 'n'),
+      PatientFormData(preferredLanguage: 'hi'),
+    ]) {
+      expect(data.hasOptionalDetails, isTrue);
+    }
+  });
+
   group('PatientSaver', () {
     late AppTestEnv env;
 
@@ -242,18 +270,92 @@ void main() {
         '42',
       );
       await settle(tester);
+      // The guardian's fields are not in the way of an adult walk-in.
+      expect(
+        find.byKey(const ValueKey('patient-guardian-section')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('patient-save')));
+      await settle(tester, frames: 12);
+      expect(await env.repos.patients.count(testClinicId), 1);
+    });
+
+    testWidgets('the optional fields open on a tap and are saved', (
+      tester,
+    ) async {
+      await env.pumpApp(tester);
+      await env.go(tester, '/patients/new');
+      final email = find.byKey(const ValueKey('patient-email'));
+      expect(email, findsNothing);
+      // The reminder consent is on the short form: without it no reminder
+      // can be sent.
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('patient-consent-appointmentReminders')),
+      );
+      await scrollToTop(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('patient-first-name')),
+        'Ravi',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('patient-approx-age')),
+        '42',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('patient-phone')),
+        '9123456789',
+      );
+      await settle(tester, frames: 2);
+      await reveal(tester, find.byKey(const ValueKey('patient-more-details')));
+      await tester.tap(find.byKey(const ValueKey('patient-more-details')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('patient-more-details')), findsNothing);
+      await reveal(tester, email);
+      await tester.enterText(email, 'ravi@example.com');
       await reveal(
         tester,
         find.byKey(const ValueKey('patient-guardian-section')),
       );
-      expect(
-        find.byKey(const ValueKey('patient-guardian-required')),
-        findsNothing,
-      );
-      await scrollToTop(tester);
       await tester.tap(find.byKey(const ValueKey('patient-save')));
       await settle(tester, frames: 12);
-      expect(await env.repos.patients.count(testClinicId), 1);
+      final saved = await env.repos.patients.search(testClinicId, 'Ravi');
+      expect(saved.single.email, 'ravi@example.com');
+    });
+
+    testWidgets('a guardian typed in stays on the page and is saved when the '
+        'age turns out to be over 18', (tester) async {
+      await env.pumpApp(tester);
+      await env.go(tester, '/patients/new');
+      await tester.enterText(
+        find.byKey(const ValueKey('patient-approx-age')),
+        '17',
+      );
+      await settle(tester, frames: 2);
+      final name = find.byKey(const ValueKey('patient-guardian-name'));
+      await reveal(tester, name);
+      await tester.enterText(name, 'Lakshmi');
+      await settle(tester, frames: 2);
+      await scrollToTop(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('patient-approx-age')),
+        '18',
+      );
+      await settle(tester, frames: 2);
+      await reveal(tester, name);
+      expect(find.text('Lakshmi'), findsOneWidget);
+    });
+
+    testWidgets('editing a patient shows every field', (tester) async {
+      final patient = await env.addPatient(testPatient());
+      await env.pumpApp(tester);
+      await env.go(tester, '/patients/${patient.id}/edit');
+      expect(find.byKey(const ValueKey('patient-more-details')), findsNothing);
+      await reveal(tester, find.byKey(const ValueKey('patient-email')));
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('patient-guardian-section')),
+      );
     });
   });
 }

@@ -192,7 +192,8 @@ class PatientIdentitySection extends StatelessWidget {
   }
 }
 
-/// Phone, email, address, ABHA and language.
+/// Mobile number, and behind [onShowDetails] the optional rest: other phone,
+/// email, address, ABHA and language.
 class PatientContactSection extends StatelessWidget {
   /// Creates the section.
   const PatientContactSection({
@@ -200,6 +201,7 @@ class PatientContactSection extends StatelessWidget {
     required this.c,
     required this.language,
     required this.onLanguageChanged,
+    this.onShowDetails,
   });
 
   /// Controllers.
@@ -210,6 +212,9 @@ class PatientContactSection extends StatelessWidget {
 
   /// Language change callback.
   final ValueChanged<String> onLanguageChanged;
+
+  /// Opens the optional fields; null once they are open.
+  final VoidCallback? onShowDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -226,63 +231,77 @@ class PatientContactSection extends StatelessWidget {
           keyboardType: TextInputType.phone,
           validator: PatientValidators.phone,
         ),
-        // Each on its own row: half a 360 px phone cuts "Alternate phone"
-        // short and shows only the start of an email address.
-        TextFormField(
-          controller: c.altPhone,
-          decoration: const InputDecoration(labelText: 'Alternate phone'),
-          keyboardType: TextInputType.phone,
-          validator: PatientValidators.optionalMobile,
-        ),
-        TextFormField(
-          controller: c.email,
-          decoration: const InputDecoration(labelText: 'Email'),
-          keyboardType: TextInputType.emailAddress,
-          validator: PatientValidators.email,
-        ),
-        TextFormField(
-          controller: c.address1,
-          decoration: const InputDecoration(labelText: 'Address'),
-          textCapitalization: TextCapitalization.words,
-        ),
-        FormRow(
-          children: [
-            TextFormField(
-              controller: c.city,
-              decoration: const InputDecoration(labelText: 'City'),
-              textCapitalization: TextCapitalization.words,
-            ),
-            TextFormField(
-              controller: c.pincode,
-              decoration: const InputDecoration(labelText: 'PIN code'),
-              keyboardType: TextInputType.number,
-            ),
-          ],
-        ),
-        TextFormField(
-          key: const ValueKey('patient-abha'),
-          controller: c.abha,
-          decoration: const InputDecoration(
-            labelText: 'ABHA number',
-            helperText: 'Optional, 14 digits',
-          ),
-          keyboardType: TextInputType.number,
-          validator: PatientValidators.abhaNumber,
-        ),
-        DropdownButtonFormField<String>(
-          key: const ValueKey('patient-language'),
-          initialValue: language,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Message language'),
-          items: [
-            for (final (code, label) in patientLanguages)
-              DropdownMenuItem(value: code, child: Text(label)),
-          ],
-          onChanged: (v) => onLanguageChanged(v ?? 'en'),
-        ),
+        if (onShowDetails != null)
+          OutlinedButton.icon(
+            key: const ValueKey('patient-more-details'),
+            onPressed: onShowDetails,
+            icon: const Icon(Icons.add),
+            label: const Text(PatientStrings.moreDetails),
+          )
+        else
+          ..._details(),
       ],
     );
   }
+
+  List<Widget> _details() => [
+    // Each on its own row: half a 360 px phone cuts "Alternate phone"
+    // short and shows only the start of an email address.
+    TextFormField(
+      key: const ValueKey('patient-alt-phone'),
+      controller: c.altPhone,
+      decoration: const InputDecoration(labelText: 'Alternate phone'),
+      keyboardType: TextInputType.phone,
+      validator: PatientValidators.optionalMobile,
+    ),
+    TextFormField(
+      key: const ValueKey('patient-email'),
+      controller: c.email,
+      decoration: const InputDecoration(labelText: 'Email'),
+      keyboardType: TextInputType.emailAddress,
+      validator: PatientValidators.email,
+    ),
+    TextFormField(
+      controller: c.address1,
+      decoration: const InputDecoration(labelText: 'Address'),
+      textCapitalization: TextCapitalization.words,
+    ),
+    FormRow(
+      children: [
+        TextFormField(
+          controller: c.city,
+          decoration: const InputDecoration(labelText: 'City'),
+          textCapitalization: TextCapitalization.words,
+        ),
+        TextFormField(
+          controller: c.pincode,
+          decoration: const InputDecoration(labelText: 'PIN code'),
+          keyboardType: TextInputType.number,
+        ),
+      ],
+    ),
+    TextFormField(
+      key: const ValueKey('patient-abha'),
+      controller: c.abha,
+      decoration: const InputDecoration(
+        labelText: 'ABHA number',
+        helperText: 'Optional, 14 digits',
+      ),
+      keyboardType: TextInputType.number,
+      validator: PatientValidators.abhaNumber,
+    ),
+    DropdownButtonFormField<String>(
+      key: const ValueKey('patient-language'),
+      initialValue: language,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Message language'),
+      items: [
+        for (final (code, label) in patientLanguages)
+          DropdownMenuItem(value: code, child: Text(label)),
+      ],
+      onChanged: (v) => onLanguageChanged(v ?? 'en'),
+    ),
+  ];
 }
 
 /// Guardian details; mandatory when the patient is under 18.
