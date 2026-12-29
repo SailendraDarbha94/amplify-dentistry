@@ -406,6 +406,7 @@ class _Header extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
         children: [
           LabeledValue(
             label: 'Issued on',

@@ -233,6 +233,7 @@ class _Body extends ConsumerWidget {
             title: 'Case',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.md,
               children: [
                 LabeledValue(label: s.lab, value: lab?.name ?? '-'),
                 LabeledValue(

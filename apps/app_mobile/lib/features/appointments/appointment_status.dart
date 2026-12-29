@@ -16,12 +16,14 @@ String appointmentStatusLabel(AppointmentStatus status, AppStrings s) =>
       AppointmentStatus.rescheduled => 'Rescheduled',
     };
 
-/// Badge tone for an [AppointmentStatus].
+/// Badge tone for an [AppointmentStatus], on every screen that shows one. Red
+/// is kept for what went wrong: a booking that is simply waiting for its day
+/// is grey.
 BadgeTone appointmentStatusTone(AppointmentStatus status) => switch (status) {
-  AppointmentStatus.scheduled => BadgeTone.planned,
+  AppointmentStatus.scheduled => BadgeTone.neutral,
   AppointmentStatus.confirmed => BadgeTone.info,
   AppointmentStatus.arrived => BadgeTone.warning,
-  AppointmentStatus.inChair => BadgeTone.existing,
+  AppointmentStatus.inChair => BadgeTone.success,
   AppointmentStatus.completed => BadgeTone.completed,
   AppointmentStatus.cancelled => BadgeTone.danger,
   AppointmentStatus.noShow => BadgeTone.danger,

@@ -65,6 +65,7 @@ class ChairsStep extends ConsumerWidget {
           title: 'Summary',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.md,
             children: [
               LabeledValue(label: 'Clinic', value: draft.clinicName),
               LabeledValue(

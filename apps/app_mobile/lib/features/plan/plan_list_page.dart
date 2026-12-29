@@ -13,7 +13,7 @@ import 'plan_providers.dart';
 
 /// Badge tone for a plan status.
 BadgeTone planStatusTone(TreatmentPlanStatus status) => switch (status) {
-  TreatmentPlanStatus.active => BadgeTone.planned,
+  TreatmentPlanStatus.active => BadgeTone.info,
   TreatmentPlanStatus.accepted => BadgeTone.success,
   TreatmentPlanStatus.completed => BadgeTone.completed,
   TreatmentPlanStatus.inactive ||

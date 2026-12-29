@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/features/appointments/appointment_status.dart';
+import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,6 +40,19 @@ void main() {
       expect(nextAppointmentStatuses(AppointmentStatus.inChair), [
         AppointmentStatus.completed,
       ]);
+    });
+
+    test('red is only for a booking that went wrong', () {
+      final red = [
+        for (final status in AppointmentStatus.values)
+          if (const {
+            BadgeTone.danger,
+            BadgeTone.planned,
+            BadgeTone.caries,
+          }.contains(appointmentStatusTone(status)))
+            status,
+      ];
+      expect(red, [AppointmentStatus.cancelled, AppointmentStatus.noShow]);
     });
 
     test('only cancellation needs a reason', () {

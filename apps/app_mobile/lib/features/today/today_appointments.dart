@@ -5,6 +5,8 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/appointments/appointment_status.dart'
+    show appointmentStatusTone;
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,18 +65,6 @@ class VisitStarter {
     );
   }
 }
-
-/// Badge colour for an appointment status.
-BadgeTone appointmentTone(AppointmentStatus status) => switch (status) {
-  AppointmentStatus.scheduled => BadgeTone.neutral,
-  AppointmentStatus.confirmed => BadgeTone.info,
-  AppointmentStatus.arrived => BadgeTone.warning,
-  AppointmentStatus.inChair => BadgeTone.planned,
-  AppointmentStatus.completed => BadgeTone.completed,
-  AppointmentStatus.cancelled => BadgeTone.danger,
-  AppointmentStatus.noShow => BadgeTone.danger,
-  AppointmentStatus.rescheduled => BadgeTone.neutral,
-};
 
 /// Short label for an appointment status.
 String appointmentStatusLabel(AppointmentStatus status, AppStrings s) =>
@@ -243,7 +233,7 @@ class _AppointmentRow extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                   StatusBadge(
                     label: appointmentStatusLabel(appointment.status, s),
-                    tone: appointmentTone(appointment.status),
+                    tone: appointmentStatusTone(appointment.status),
                     dense: true,
                   ),
                 ],
