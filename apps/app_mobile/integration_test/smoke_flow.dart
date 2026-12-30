@@ -10,6 +10,7 @@ import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/router.dart';
 import 'package:ampdent_mobile/features/billing/invoice_pdf_page.dart';
 import 'package:ampdent_mobile/features/today/today_providers.dart';
+import 'package:ampdent_mobile/features/today/today_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,7 +138,10 @@ Future<void> runSmokeFlow(WidgetTester tester, SmokeEnv env) async {
     ),
   );
   await env.waitForLocation(tester, '/today');
-  // The numbers are the last section of the page, below the day's list.
+  // What is left before closing: the work is billed, the money not checked.
+  await waitFor(tester, find.byKey(const ValueKey('today-close-takings')));
+  expect(find.text(TodayStrings.allBilled), findsOneWidget);
+  // The numbers are the last section of the page.
   await reveal(tester, 'kpi-production');
   final production = AppFormat.money(completed.netFee, showPaise: false);
   try {

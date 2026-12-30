@@ -237,6 +237,49 @@ Future<void> seedDemoClinic(fx.TestEnv data) async {
   await attempt('medical history', () async {
     await repos.clinical.recordMedicalHistory(ctx, fx.medicalHistory());
   });
+  // The next patient on the Today page: an allergy and an unpaid bill.
+  await attempt('the next patient', () async {
+    await repos.clinical.recordMedicalHistory(
+      ctx,
+      MedicalHistory(
+        id: 'mh-2',
+        clinicId: fx.clinicId,
+        patientId: 'patient-2',
+        recordedAt: fx.t0,
+        recordedBy: fx.dentistId,
+        allergies: const [
+          AllergyEntry(substance: 'Amoxicillin', allergyGroup: 'penicillin'),
+        ],
+        createdAt: fx.t0,
+      ),
+    );
+    await repos.billing.saveDraft(
+      ctx,
+      computeInvoiceTotals(
+        Invoice(
+          id: 'inv-2',
+          clinicId: fx.clinicId,
+          patientId: 'patient-2',
+          number: '',
+          documentType: InvoiceDocumentType.billOfSupply,
+          issuedAt: fx.t0,
+          lines: const [
+            InvoiceLine(
+              id: 'inv-2-line',
+              description: 'Composite filling',
+              unitPrice: Money.rupees(2400),
+              gstClass: GstClass.exemptHealthcare,
+              sacHsnCode: '999312',
+            ),
+          ],
+          issuedBy: fx.dentistId,
+          createdAt: fx.t0,
+          updatedAt: fx.t0,
+        ),
+      ),
+    );
+    await repos.billing.issueInvoice(ctx, 'inv-2', at: fx.t0);
+  });
   await attempt('perio exam', () async {
     await repos.perio.saveExam(ctx, fx.perioExam());
   });

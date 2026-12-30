@@ -43,6 +43,11 @@ abstract final class SettingKeys {
   /// device. Other devices mint `SC-<code>-00001` from
   /// `counter.sterilisationCycle.<code>`.
   static const String sterilisationCycleCounter = 'counter.sterilisationCycle';
+
+  /// The last time a day's payments were compared with the cash box and the
+  /// bank (the app's `MoneyCheck`): day, total, member and time. One row that
+  /// the next check replaces; the audit log keeps the earlier ones.
+  static const String moneyCheck = 'money.check';
 }
 
 /// JSON form of one [GstRate].
