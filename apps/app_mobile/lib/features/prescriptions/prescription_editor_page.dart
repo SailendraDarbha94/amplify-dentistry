@@ -17,9 +17,10 @@ import 'rx_line_tile.dart';
 import 'rx_model.dart';
 
 /// Composes a prescription: diagnosis with optional ICD-10 codes, drug lines
-/// from the master with auto quantities, allergy soft-block with override
-/// reason, Schedule H1 and caution tags, then issues it with a verification
-/// code. With [repeatOfId] the lines of an earlier prescription are copied
+/// from the master, or typed by hand for a medicine the master lacks, with
+/// auto quantities, allergy soft-block with override reason, Schedule H1
+/// and caution tags, then issues it with a verification code. With
+/// [repeatOfId] the lines of an earlier prescription are copied
 /// into the draft; with [initialDraft] the editor opens on lines prepared
 /// elsewhere (the dantAI review), still to be checked and issued here.
 class PrescriptionEditorPage extends ConsumerStatefulWidget {
@@ -97,13 +98,16 @@ class _PrescriptionEditorPageState
     final drugs = await ref.read(drugsProvider.future);
     if (!mounted) return;
     final history = ref.read(rxMedicalHistoryProvider(widget.patientId)).value;
-    final drug = await DrugSearchSheet.show(
+    final pick = await DrugSearchSheet.show(
       context,
       drugs: drugs,
       history: history,
       isMinor: _isMinor,
     );
-    if (drug == null || !mounted) return;
+    if (pick == null || !mounted) return;
+    // A medicine typed by hand passes the same allergy check as one of the
+    // list, on its name and the group the name implies.
+    final drug = pick.drug;
     String? override;
     if (allergyConflicts(history, drug)) {
       override = await AllergyBlockDialog.show(
@@ -115,10 +119,9 @@ class _PrescriptionEditorPageState
     }
     final line = await RxLineSheet.show(
       context,
-      initial: RxLineDraft.fromDrug(
-        drug,
-        at: ref.read(clockProvider)(),
-      ).copyWith(overrideReason: override),
+      initial: pick
+          .startLine(at: ref.read(clockProvider)())
+          .copyWith(overrideReason: override),
     );
     if (line == null || !mounted) return;
     setState(() => _draft = _draft.copyWith(lines: [..._draft.lines, line]));
@@ -279,9 +282,7 @@ class _PrescriptionEditorPageState
               child: EmptyState(
                 icon: Icons.medication_outlined,
                 title: 'No drugs yet',
-                message:
-                    'Add from the drug master; quantities are computed '
-                    'from dose, frequency and days.',
+                message: MobileStrings.rxNoDrugsYet,
               ),
             )
           else

@@ -1,4 +1,5 @@
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 
@@ -6,7 +7,7 @@ import 'rx_model.dart';
 
 /// One prescription line in the editor or detail view: generic in capitals,
 /// strength and form, dose x frequency x days = quantity, Schedule H1 tag,
-/// caution chips and an override marker.
+/// caution chips, an override marker and a tag on a medicine typed by hand.
 class RxLineTile extends StatelessWidget {
   /// Creates the tile.
   const RxLineTile({
@@ -57,7 +58,8 @@ class RxLineTile extends StatelessWidget {
           if (line.isScheduleH1 ||
               line.schedule == DrugSchedule.x ||
               cautions.isNotEmpty ||
-              line.overrideReason != null)
+              line.overrideReason != null ||
+              line.isTypedByHand)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Wrap(
@@ -98,6 +100,12 @@ class RxLineTile extends StatelessWidget {
       ),
     for (final c in cautions)
       StatusBadge(label: c, tone: BadgeTone.warning, dense: true),
+    if (line.isTypedByHand)
+      StatusBadge(
+        key: ValueKey('rx-line-$index-typed'),
+        label: MobileStrings.rxTypedByHand,
+        dense: true,
+      ),
     if (line.overrideReason != null)
       StatusBadge(
         key: ValueKey('rx-line-$index-override'),

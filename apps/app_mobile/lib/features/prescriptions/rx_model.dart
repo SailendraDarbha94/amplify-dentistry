@@ -191,11 +191,13 @@ class RxLineDraft {
 
   /// Starts a line from a drug master entry with its defaults. The schedule
   /// tag is the one in force at [at] (now when omitted): a drug notified into
-  /// Schedule H1 from a future date is still Schedule H until then.
-  factory RxLineDraft.fromDrug(Drug d, {DateTime? at}) {
+  /// Schedule H1 from a future date is still Schedule H until then. With
+  /// [inList] false, [d] is a medicine typed by hand that is in no drug
+  /// list, so the line keeps no drug id.
+  factory RxLineDraft.fromDrug(Drug d, {DateTime? at, bool inList = true}) {
     final history = _ScheduleHistory.of(d);
     return RxLineDraft(
-      drugId: d.id,
+      drugId: inList ? d.id : null,
       genericName: d.genericName,
       brandName: d.brandNames.isEmpty ? null : d.brandNames.first,
       strength: d.strength,
@@ -240,7 +242,7 @@ class RxLineDraft {
     );
   }
 
-  /// Drug master id.
+  /// Drug master id; null for a medicine typed by hand that is in no list.
   final String? drugId;
 
   /// Generic name (printed in capitals).
@@ -311,6 +313,10 @@ class RxLineDraft {
   /// Schedule H1 line (as resolved when the line was created).
   bool get isScheduleH1 => schedule == DrugSchedule.h1;
 
+  /// Typed by hand and in no drug list: the list's schedule tag and its
+  /// pregnancy and paediatric cautions do not cover this line.
+  bool get isTypedByHand => drugId == null;
+
   /// Schedule in force at [at]: [scheduleBefore] before
   /// [scheduleEffectiveFrom], [scheduleAfter] from then on, else [schedule].
   DrugSchedule scheduleAt(DateTime at) {
@@ -328,8 +334,8 @@ class RxLineDraft {
   PrescriptionLine toLine({DateTime? at}) => PrescriptionLine(
     drugId: drugId,
     genericName: genericUpper,
-    brandName: brandName,
-    strength: strength,
+    brandName: (brandName ?? '').trim().isEmpty ? null : brandName!.trim(),
+    strength: strength.trim(),
     form: form,
     dose: dose.trim(),
     frequency: frequency.trim(),
@@ -341,9 +347,12 @@ class RxLineDraft {
   );
 
   /// Returns a copy with the given fields replaced; [clearQuantity] returns
-  /// to auto-compute.
+  /// to auto-compute. A changed [strength] or [form] is the same drug as
+  /// dispensed otherwise, so the drug id and its cautions stay.
   RxLineDraft copyWith({
     String? brandName,
+    String? strength,
+    DrugForm? form,
     String? dose,
     String? frequency,
     int? durationDays,
@@ -356,8 +365,8 @@ class RxLineDraft {
     drugId: drugId,
     genericName: genericName,
     brandName: brandName ?? this.brandName,
-    strength: strength,
-    form: form,
+    strength: strength ?? this.strength,
+    form: form ?? this.form,
     dose: dose ?? this.dose,
     frequency: frequency ?? this.frequency,
     durationDays: durationDays ?? this.durationDays,

@@ -1,11 +1,18 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'drug_by_hand_sheet.dart';
 import 'rx_model.dart';
+import 'typed_medicine.dart';
 
-/// Bottom sheet editing one line: dose, frequency, duration, auto quantity,
-/// route and instructions. Returns the edited line or null.
+/// Bottom sheet editing one line: strength and form (the list has one of
+/// each per drug, the dentist prescribes any), dose, frequency, duration,
+/// auto quantity, route and instructions. Returns the edited line or null;
+/// Done waits until nothing the prescription needs is empty
+/// ([missingOnLine]) and says what is.
 class RxLineSheet extends StatefulWidget {
   /// Creates the sheet.
   const RxLineSheet({super.key, required this.initial});
@@ -30,6 +37,9 @@ class RxLineSheet extends StatefulWidget {
 
 class _RxLineSheetState extends State<RxLineSheet> {
   late RxLineDraft _line = widget.initial;
+  late final TextEditingController _strength = TextEditingController(
+    text: _line.strength,
+  );
   late final TextEditingController _dose = TextEditingController(
     text: _line.dose,
   );
@@ -48,9 +58,11 @@ class _RxLineSheetState extends State<RxLineSheet> {
   late final TextEditingController _route = TextEditingController(
     text: _line.route,
   );
+  bool _brandTyped = false;
 
   @override
   void dispose() {
+    _strength.dispose();
     _dose.dispose();
     _frequency.dispose();
     _quantity.dispose();
@@ -67,11 +79,46 @@ class _RxLineSheetState extends State<RxLineSheet> {
     }
   }
 
+  /// The brand the sheet opened with is a brand of that strength and form
+  /// (`Dolo 650`): it is not printed beside another one. A brand the
+  /// dentist typed here stays.
+  RxLineDraft _withoutOpeningBrand(RxLineDraft next) {
+    if (_brandTyped || _brand.text.isEmpty) return next;
+    _brand.clear();
+    return next.copyWith(brandName: '');
+  }
+
+  void _setStrength(String strength) {
+    final same = strength.trim() == _line.strength.trim();
+    final next = _line.copyWith(strength: strength);
+    _set(same ? next : _withoutOpeningBrand(next));
+  }
+
+  /// Another form is taken another way: the dose and the route of the old
+  /// one (`1 capsule`, `oral`) are not carried to a syrup or an injection,
+  /// and the quantity is counted again.
+  void _setForm(DrugForm form) {
+    if (form == _line.form) return;
+    _dose.text = startingDose(form);
+    _route.text = startingRoute(form);
+    _set(
+      _withoutOpeningBrand(
+        _line.copyWith(
+          form: form,
+          dose: _dose.text,
+          route: _route.text,
+          clearQuantity: true,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
     final theme = Theme.of(context);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final missing = missingOnLine(_line);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.gutter,
@@ -85,19 +132,56 @@ class _RxLineSheetState extends State<RxLineSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '${_line.genericUpper} ${_line.strength}',
+              '${_line.genericUpper} ${_line.strength.trim()}',
               style: theme.textTheme.titleLarge,
             ),
             Text(
-              '${drugFormLabel(_line.form)} · ${scheduleLabel(_line.schedule)}',
+              [
+                if (drugFormLabel(_line.form).isNotEmpty)
+                  drugFormLabel(_line.form),
+                _line.isTypedByHand
+                    ? MobileStrings.rxTypedByHand
+                    : scheduleLabel(_line.schedule),
+              ].join(' · '),
+              key: const ValueKey('rx-line-facts'),
               style: theme.textTheme.bodySmall,
+            ),
+            const FormGap(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('rx-strength'),
+                    controller: _strength,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(maxTypedStrengthLength),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: MobileStrings.rxStrength,
+                    ),
+                    onChanged: _setStrength,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: DrugFormField(
+                    key: const ValueKey('rx-form'),
+                    value: _line.form,
+                    onPick: _setForm,
+                  ),
+                ),
+              ],
             ),
             const FormGap(),
             TextField(
               key: const ValueKey('rx-brand'),
               controller: _brand,
               decoration: InputDecoration(labelText: 'Brand (${s.optional})'),
-              onChanged: (v) => _set(_line.copyWith(brandName: v)),
+              onChanged: (v) {
+                _brandTyped = true;
+                _set(_line.copyWith(brandName: v));
+              },
             ),
             const FormGap(),
             TextField(
@@ -213,13 +297,21 @@ class _RxLineSheetState extends State<RxLineSheet> {
               onChanged: (v) => _set(_line.copyWith(instructions: v)),
             ),
             const SizedBox(height: AppSpacing.lg),
+            if (missing.isNotEmpty) ...[
+              Text(
+                MobileStrings.rxStillToFill(missing),
+                key: const ValueKey('rx-line-missing'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             BigActionButton(
               key: const ValueKey('rx-line-save'),
               label: s.done,
-              onPressed:
-                  _line.dose.trim().isEmpty || _line.frequency.trim().isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(_line),
+              onPressed: missing.isEmpty
+                  ? () => Navigator.of(context).pop(_line)
+                  : null,
             ),
           ],
         ),
