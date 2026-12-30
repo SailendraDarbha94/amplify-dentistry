@@ -4,6 +4,7 @@
 // the meter (app.record_dantai_usage, service role). Nothing here sees audio, transcripts or drafts.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { RpcClient } from './rpc.ts';
 import { json, requireEnv, serviceClient } from './supabase.ts';
 
 /** Who is dictating: resolved by the database from the caller's JWT, never taken from the request. */
@@ -35,13 +36,7 @@ export function userClient(req: Request): SupabaseClient {
   });
 }
 
-/** The slice of the Supabase client the gate and the meter use (so tests can pass a stub). */
-export interface RpcClient {
-  rpc(
-    fn: string,
-    args: Record<string, unknown>,
-  ): PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>;
-}
+export type { RpcClient };
 
 export type GateResult = { ok: true; gate: Gate } | { ok: false; response: Response };
 

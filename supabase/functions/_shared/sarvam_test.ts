@@ -234,3 +234,16 @@ Deno.test('transcribeWithSarvam tries a busy service once more, a refusal never'
   assert(!(await transcribeWithSarvam(wav(800), options, refused, 0)).ok);
   assertEquals(n, 1);
 });
+
+Deno.test('transcribeWithSarvam gives up on a service that never answers', async () => {
+  let n = 0;
+  const silent: FetchLike = (_, init) => {
+    n++;
+    return new Promise((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+    });
+  };
+  const result = await transcribeWithSarvam(wav(800), options, silent, 0, 10);
+  assert(!result.ok && result.retryable);
+  assertEquals([result.code, result.message, n], ['unreachable', 'no answer in time', 2]);
+});

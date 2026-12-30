@@ -155,6 +155,9 @@ export async function parseSarvamResponse(response: Response): Promise<SarvamRes
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/** A clip of at most 30 s comes back in a few seconds; past this the service is taken as unreachable. */
+export const SARVAM_TIMEOUT_MS = 20_000;
+
 /**
  * Sends one clip. A busy or failing service is tried once more after [retryDelayMs]; a refusal
  * (bad audio, bad key, no credit) is not.
@@ -164,6 +167,7 @@ export async function transcribeWithSarvam(
   options: SarvamOptions,
   fetchImpl: FetchLike = fetch,
   retryDelayMs = 400,
+  timeoutMs = SARVAM_TIMEOUT_MS,
 ): Promise<SarvamResult> {
   let last: SarvamResult = {
     ok: false,
@@ -174,11 +178,14 @@ export async function transcribeWithSarvam(
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('no answer in time')), timeoutMs);
     try {
       const response = await fetchImpl(SARVAM_URL, {
         method: 'POST',
         headers: { 'api-subscription-key': options.apiKey },
         body: buildSarvamForm(wav, options),
+        signal: controller.signal,
       });
       last = await parseSarvamResponse(response);
     } catch (e) {
@@ -189,6 +196,8 @@ export async function transcribeWithSarvam(
         retryable: true,
         message: e instanceof Error ? e.message : String(e),
       };
+    } finally {
+      clearTimeout(timer);
     }
     if (last.ok || !last.retryable) return last;
   }
