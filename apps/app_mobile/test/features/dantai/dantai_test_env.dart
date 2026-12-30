@@ -27,6 +27,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../feature_test_env.dart';
+import 'fake_listening_signal.dart';
 
 export '../feature_test_env.dart'
     show
@@ -161,6 +162,7 @@ class DantaiTestEnv {
         clockProvider.overrideWithValue(() => testNow),
         dantaiBackendProvider.overrideWithValue(withBackend ? backend : null),
         microphoneProvider.overrideWithValue(microphone),
+        listeningSignalProvider.overrideWithValue(signal),
         // The status is the server's; tests supply it.
         dantaiStatusProvider.overrideWith((ref) async => status),
       ],
@@ -189,6 +191,7 @@ class DantaiTestEnv {
 
   /// The fakes.
   final FakeMicrophone microphone = FakeMicrophone();
+  final FakeListeningSignal signal = FakeListeningSignal();
   final FakeBackend backend = FakeBackend();
 
   /// Riverpod container with the app overrides.

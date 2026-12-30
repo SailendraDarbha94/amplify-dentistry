@@ -60,6 +60,9 @@ frequency notation, the reserved question ids, the keys of `spoken` and the limi
 `UtteranceSegmenter` ends a clip at a 0.9 s pause, at a short gap once the clip is 18 s long, or at
 25 s. It measures the room's noise (the quietest slice of the last 3 s) so steady noise such as suction
 is not taken for speech, and reports a timeout after 5 s of silence so listening stops by itself.
+The app then says so with a tone and a vibration (`ListeningSignal` in
+`apps/app_mobile/lib/features/dantai/listening_signal.dart`), as it does when a phone call or a lost
+connection turns the microphone off: the dentist is looking at the patient, not at the phone.
 
 Its thresholds were set on synthetic signals (`test/utterance_segmenter_test.dart`). They have not
 been tried on recordings from a working surgery: speech quieter than twice the room's noise is treated

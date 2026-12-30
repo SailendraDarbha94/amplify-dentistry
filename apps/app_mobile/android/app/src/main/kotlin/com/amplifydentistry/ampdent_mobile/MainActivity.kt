@@ -11,5 +11,8 @@ class MainActivity : FlutterFragmentActivity() {
         // The Keystore-sealed store behind the Supabase session and the install nonce
         // (DeviceVault.kt).
         DeviceVaultChannel.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        // The tone and vibration when dantAI's microphone turns itself off
+        // (ListeningSignalChannel.kt).
+        ListeningSignalChannel.register(flutterEngine.dartExecutor.binaryMessenger, this)
     }
 }

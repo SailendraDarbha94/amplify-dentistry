@@ -98,10 +98,11 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
     }
     // The stream ending by itself (a phone call takes the microphone) or
     // failing is treated like the stop button: what was said is drafted.
+    // The dentist did not ask for it, so the phone says so.
     _audio = stream.listen(
       _onAudio,
-      onError: (Object _) => unawaited(stop()),
-      onDone: () => unawaited(stop()),
+      onError: (Object _) => unawaited(_stop(byItself: true)),
+      onDone: () => unawaited(_stop(byItself: true)),
     );
   }
 
@@ -113,7 +114,7 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
           _queue(event);
           unawaited(_drain());
         case SilenceTimeout():
-          unawaited(stop());
+          unawaited(_stop(byItself: true));
       }
     }
     level.value = _segmenter.level;
@@ -135,7 +136,13 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
 
   /// Turns the microphone off, transcribes what is left and writes the
   /// draft.
-  Future<void> stop() async {
+  Future<void> stop() => _stop(byItself: false);
+
+  /// [stop], for the dentist's tap and for a microphone that turned itself
+  /// off ([byItself]: a long pause, a phone call taking it, the stream
+  /// failing). Only the second is signalled: the dentist may still be
+  /// talking, with eyes on the patient and not on the phone.
+  Future<void> _stop({required bool byItself}) async {
     // A page being torn down calls this; the session may already be gone.
     if (!ref.mounted) return;
     if (state.phase != DantaiPhase.listening || _stopping) return;
@@ -144,6 +151,7 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
       _stopListening();
       await _microphone.stop();
       level.value = 0;
+      if (byItself) _signalStopped();
       final last = _segmenter.flush();
       if (last != null) _queue(last);
       state = state.copyWith(phase: DantaiPhase.working);
@@ -151,6 +159,13 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
     } finally {
       _stopping = false;
     }
+  }
+
+  /// Says, without the screen, that the microphone is off
+  /// ([ListeningSignal]). Not awaited: the draft does not wait for a tone.
+  void _signalStopped() {
+    if (!ref.mounted) return;
+    unawaited(ref.read(listeningSignalProvider).stopped());
   }
 
   /// Detaches from the microphone stream. The cancellation is not awaited:
@@ -340,6 +355,8 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
       _stopListening();
       await _microphone.stop();
       level.value = 0;
+      // The dentist did not turn it off, so the phone says so.
+      _signalStopped();
       final last = _segmenter.flush();
       if (last != null) _queue(last);
     }
