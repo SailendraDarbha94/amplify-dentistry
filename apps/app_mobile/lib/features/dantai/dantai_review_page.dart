@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
+import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/features/prescriptions/prescription_providers.dart';
 import 'package:ampdent_terminology/ampdent_terminology.dart';
@@ -14,6 +15,7 @@ import 'dantai_session.dart';
 import 'dantai_strings.dart';
 import 'dantai_widgets.dart';
 import 'history_changes.dart';
+import 'kept_dictation.dart';
 import 'patient_check_provider.dart';
 
 /// The review page: the draft section by section, every part editable and
@@ -21,6 +23,10 @@ import 'patient_check_provider.dart';
 /// medical-history changes through the usual repositories and hands the
 /// ticked prescription lines to the prescription page. Until then nothing
 /// of the dictation is in the case file.
+///
+/// What the dentist changes here is handed to the session as it happens
+/// ([ReviewEdits]), so it is still here after "Dictate more", after leaving
+/// the page and after the app was closed.
 class DantaiReviewPage extends ConsumerStatefulWidget {
   /// Creates the page for [patientId].
   const DantaiReviewPage({super.key, required this.patientId});
@@ -35,6 +41,11 @@ class DantaiReviewPage extends ConsumerStatefulWidget {
 class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
   CaseDraft _draft = const CaseDraft();
   final Map<String, TextEditingController> _text = {};
+
+  /// The draft text each corrected section was edited from, and the text
+  /// a later draft has for it, offered under the field.
+  Map<String, String> _editedFrom = {};
+  final Map<String, String> _newer = {};
   final Set<String> _untickedSections = {};
   List<HistoryChange> _changes = const [];
   List<String> _warnings = const [];
@@ -52,7 +63,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
   }
 
   Future<void> _load() async {
-    final draft = ref.read(dantaiSessionProvider(widget.patientId)).draft;
+    final provider = dantaiSessionProvider(widget.patientId);
+    await ref.read(provider.notifier).restored;
+    if (!mounted) return;
+    final session = ref.read(provider);
+    final draft = session.draft;
+    final edits = session.review;
     final onFile = await ref
         .read(clinicalRepositoryProvider)
         .latestMedicalHistory(widget.patientId);
@@ -63,17 +79,90 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       _draft = draft;
       _onFile = onFile;
       _drugs = drugs;
-      for (final entry in draft.note.entries) {
-        _text[entry.key] = TextEditingController(text: entry.value);
+      for (final key in dictatedNoteSectionKeys) {
+        // A corrected section shows the correction, whatever a later
+        // draft says there, and even when that draft no longer has it.
+        final drafted = draft.note[key];
+        final text = edits.text[key] ?? drafted;
+        if (text == null) continue;
+        _text[key] = TextEditingController(text: text)..addListener(_keep);
+        final from = edits.editedFrom[key];
+        if (edits.text.containsKey(key) && from != null) {
+          _editedFrom[key] = from;
+          if (drafted != null && drafted != from && drafted != text.trim()) {
+            _newer[key] = drafted;
+          }
+        }
       }
+      _untickedSections.addAll(edits.untickedSections);
       _changes = changes;
       _warnings = historyWarnings(draft.history, onFile);
       _tickedChanges.addAll([
         for (final c in changes)
-          if (!c.removes) c.id,
+          if (edits.historyTicks[c.id] ?? !c.removes) c.id,
       ]);
+      for (final (i, line) in draft.prescription.indexed) {
+        if (edits.untickedRx.contains(ReviewEdits.rxKey(line))) {
+          _untickedRx.add(i);
+        }
+      }
       _loading = false;
     });
+  }
+
+  /// Hands what was changed on this page to the session, which keeps it
+  /// with the dictation. Called on every keystroke and tick.
+  void _keep() {
+    if (_loading || !mounted) return;
+    final text = <String, String>{};
+    final from = <String, String>{};
+    for (final MapEntry(:key, value: controller) in _text.entries) {
+      final drafted = _draft.note[key] ?? '';
+      if (controller.text.trim() == drafted) continue;
+      text[key] = controller.text;
+      from[key] = _editedFrom[key] ?? drafted;
+    }
+    _editedFrom = from;
+    ref
+        .read(dantaiSessionProvider(widget.patientId).notifier)
+        .review(
+          ReviewEdits(
+            text: text,
+            editedFrom: from,
+            untickedSections: {..._untickedSections},
+            historyTicks: {
+              for (final c in _changes)
+                if (_tickedChanges.contains(c.id) == c.removes)
+                  c.id: !c.removes,
+            },
+            untickedRx: {
+              for (final i in _untickedRx)
+                if (i < _draft.prescription.length)
+                  ReviewEdits.rxKey(_draft.prescription[i]),
+            },
+          ),
+        );
+  }
+
+  /// Puts [item] in [ticks] or takes it out, and keeps the result.
+  void _put<T>(Set<T> ticks, T item, {required bool on}) {
+    setState(() => on ? ticks.add(item) : ticks.remove(item));
+    _keep();
+  }
+
+  /// Settles what a later draft offers for a corrected section: its text
+  /// goes into the field ([use]), or the correction stays and the offer
+  /// goes.
+  void _settleNewer(String key, {required bool use}) {
+    final newer = _newer.remove(key);
+    if (newer == null) return;
+    if (use) {
+      _text[key]!.text = newer;
+    } else {
+      _editedFrom[key] = newer;
+    }
+    setState(() {});
+    _keep();
   }
 
   @override
@@ -205,9 +294,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       for (var i = 0; i < proposals.length; i++)
         if (proposals[i].carried && !_untickedRx.contains(i)) i,
     ].isNotEmpty;
-    final transcript = ref
-        .watch(dantaiSessionProvider(widget.patientId))
-        .transcriptText;
+    // Only what this page shows of the session: its own edits go there on
+    // every keystroke and must not rebuild it.
+    final (transcript, restoredFrom) = ref.watch(
+      dantaiSessionProvider(widget.patientId)
+          .select((s) => (s.transcriptText, s.restoredFrom)),
+    );
     final wrongFile = ref.watch(patientCheckProvider(widget.patientId)).value;
     return Scaffold(
       appBar: AppBar(
@@ -228,6 +320,11 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       body: ListView(
         padding: AppSpacing.screenPadding,
         children: [
+          if (restoredFrom != null)
+            NoticeCard(
+              key: const ValueKey('dantai-restored'),
+              text: DantaiStrings.restored(AppFormat.dateTime(restoredFrom)),
+            ),
           if (wrongFile != null) PatientCheckCard(mismatch: wrongFile),
           const Padding(
             padding: EdgeInsets.only(bottom: AppSpacing.md),
@@ -245,11 +342,9 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
                         title: caseSheetSectionByKey(key)?.title ?? key,
                         controller: _text[key]!,
                         included: !_untickedSections.contains(key),
-                        onIncluded: (v) => setState(
-                          () => v
-                              ? _untickedSections.remove(key)
-                              : _untickedSections.add(key),
-                        ),
+                        onIncluded: (v) => _put(_untickedSections, key, on: !v),
+                        newer: _newer[key],
+                        onNewer: (use) => _settleNewer(key, use: use),
                       ),
                 ],
               ),
@@ -266,11 +361,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
                     HistoryChangeTile(
                       change: c,
                       included: _tickedChanges.contains(c.id),
-                      onChanged: (v) => setState(
-                        () => v
-                            ? _tickedChanges.add(c.id)
-                            : _tickedChanges.remove(c.id),
-                      ),
+                      onChanged: (v) => _put(_tickedChanges, c.id, on: v),
                     ),
                 ],
               ),
@@ -288,28 +379,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
                       index: i,
                       proposal: proposals[i],
                       included: !_untickedRx.contains(i),
-                      onChanged: (v) => setState(
-                        () => v ? _untickedRx.remove(i) : _untickedRx.add(i),
-                      ),
+                      onChanged: (v) => _put(_untickedRx, i, on: !v),
                     ),
                 ],
               ),
             ),
-          if (transcript.isNotEmpty)
-            ExpansionTile(
-              key: const ValueKey('dantai-review-transcript'),
-              tilePadding: EdgeInsets.zero,
-              title: const Text(DantaiStrings.heardTitle),
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: Text(transcript),
-                  ),
-                ),
-              ],
-            ),
+          if (transcript.isNotEmpty) HeardTile(transcript: transcript),
         ],
       ),
       bottomNavigationBar: SafeArea(

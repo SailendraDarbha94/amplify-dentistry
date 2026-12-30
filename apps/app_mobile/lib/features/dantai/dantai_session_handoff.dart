@@ -19,6 +19,7 @@ extension DantaiSessionHandoff on DantaiSessionNotifier {
       sessionId: _sessionId,
       sequence: _sequence,
       state: _state,
+      dictatedAt: _dictatedAt,
     );
     await discard();
     return handoff;
@@ -36,6 +37,8 @@ extension DantaiSessionHandoff on DantaiSessionNotifier {
     _sequence = handoff.sequence;
     final from = handoff.state;
     _heardAtStart = _heardAtDraft = from.transcript.length;
+    _dictatedAt = handoff.dictatedAt;
+    _keptClips = from.transcript.length;
     const own = {
       QuestionIds.chiefComplaint,
       QuestionIds.allergies,
@@ -56,6 +59,8 @@ extension DantaiSessionHandoff on DantaiSessionNotifier {
       drafts: from.drafts,
       serverQuestions: fromServer,
       questions: _questions(from.draft, context, fromServer),
+      restoredFrom: from.restoredFrom,
+      lostSpeech: from.lostSpeech,
     );
   }
 }

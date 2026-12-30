@@ -107,6 +107,33 @@ abstract final class DantaiStrings {
       'The dictation and its draft are removed from this phone. Nothing '
       'was saved to the case file.';
 
+  /// Above a dictation that was read back after the app had closed;
+  /// [when] is when speech was last added to it.
+  static String restored(String when) =>
+      'This dictation from $when was kept when the app closed. Nothing is '
+      'saved to the case file until you approve it.';
+
+  /// Shown when the app closed with speech not yet turned into text: the
+  /// audio is not kept, so that part is gone.
+  static String lostSpeech(Duration unsent) {
+    final seconds = unsent.inSeconds < 1 ? 1 : unsent.inSeconds;
+    final length = seconds < 90
+        ? count(seconds, 'second', 'seconds')
+        : count((seconds / 60).round(), 'minute', 'minutes');
+    return 'The app closed before the last part of this dictation, about '
+        '$length, was turned into text. That part is lost. Dictate it again.';
+  }
+
+  /// Heading over the dictations still waiting on this phone.
+  static const String keptTitle = 'Waiting for your approval';
+
+  /// Under [keptTitle].
+  static const String keptHint =
+      'Kept on this phone, not in the case file yet. Tap one to review it.';
+
+  /// Under a patient's name in that list.
+  static String keptWhen(String when) => 'Dictated $when';
+
   /// Shown when the microphone heard no speech.
   static const String nothingHeard =
       'Nothing was heard. Hold the phone closer and try again.';
@@ -150,6 +177,18 @@ abstract final class DantaiStrings {
       'Drafted from your dictation. Edit anything, untick what you do not '
       'want, then approve.';
 
+  /// Under a section the dentist corrected, when a later dictation made
+  /// dantAI write that section differently: the correction stays in the
+  /// field and the new text is offered.
+  static const String newerDraft =
+      'Your correction is kept. From your latest dictation:';
+
+  /// Puts the new text in the field.
+  static const String useNewer = 'Use this';
+
+  /// Keeps the correction and stops offering the new text.
+  static const String keepMine = 'Keep mine';
+
   /// Section headings on the review page.
   static const String noteSection = 'Clinical note';
 
@@ -191,7 +230,8 @@ abstract final class DantaiStrings {
       'language model, through the clinic account. The app adds no patient '
       'name, phone number or address; what you say aloud is sent as you '
       'say it. Our server keeps neither the audio nor the text. The draft '
-      'stays on this phone until you approve it.';
+      'stays on this phone until you approve or discard it; one left '
+      'unapproved is removed after 7 days. The audio is never stored.';
 
   /// Status line when the add-on is on.
   static const String switchedOn = 'Switched on';

@@ -21,8 +21,10 @@ lib/src/dantai_status.dart               the add-on switch and the month's usage
 - **dantAI writes down what the dentist said.** It never proposes a diagnosis, a treatment or a drug.
   The server prompt says so (`supabase/functions/_shared/dantai_prompt.ts`); this package never fills a
   clinical value either: a dictated line carries only what was dictated.
-- **A draft is not a record.** `CaseDraft` lives in memory on the phone. The clinical tables are
-  append-only, so nothing reaches them before the dentist approves the review page.
+- **A draft is not a record.** The clinical tables are append-only, so nothing reaches them before
+  the dentist approves the review page. Until then the app keeps the `CaseDraft` in a file of its own
+  on the phone, so that a closed app loses nothing (apps/app_mobile, `DictationStore`); it is never
+  synced and never sent to the server, and it goes on approval, on discard or after seven days.
 - **Questions are shown, not spoken.** The app's own (`requiredQuestions`: chief complaint, allergies
   and pregnancy before any drug, the missing parts of a dictated drug) are worked out on the phone and
   do not depend on the model. At most four are shown; a skipped one is not asked again.

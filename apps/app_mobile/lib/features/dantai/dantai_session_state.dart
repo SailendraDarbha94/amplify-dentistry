@@ -1,6 +1,8 @@
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:flutter/foundation.dart';
 
+import 'kept_dictation.dart';
+
 /// What the dictation page is doing.
 enum DantaiPhase {
   /// Waiting for the dentist.
@@ -13,9 +15,11 @@ enum DantaiPhase {
   working,
 }
 
-/// One dictation, held in memory only: what was heard, the draft made from
-/// it and the questions still open. It never touches the clinical tables;
-/// approval on the review page does.
+/// One dictation: what was heard, the draft made from it, the questions
+/// still open and what the dentist changed on the review page. It never
+/// touches the clinical tables; approval on the review page does. Until
+/// then a copy waits on the phone (`dictation_store.dart`), so the app
+/// being closed loses nothing that was already turned into text.
 @immutable
 class DantaiSessionState {
   /// Creates a state.
@@ -33,6 +37,9 @@ class DantaiSessionState {
     this.nothingHeard = false,
     this.speech = Duration.zero,
     this.drafts = 0,
+    this.review = const ReviewEdits(),
+    this.restoredFrom,
+    this.lostSpeech = Duration.zero,
   });
 
   /// What the page is doing.
@@ -53,7 +60,7 @@ class DantaiSessionState {
   final List<DraftQuestion> serverQuestions;
 
   /// The patient's name and age as dictated, for the wrong-file check.
-  /// Held with the draft and never saved.
+  /// Held with the draft, never written to the record.
   final SpokenIdentity spoken;
 
   /// Questions the dentist skipped.
@@ -77,6 +84,19 @@ class DantaiSessionState {
   /// Drafts written so far.
   final int drafts;
 
+  /// What the dentist changed on the review page.
+  final ReviewEdits review;
+
+  /// Set when this dictation was read back from the phone after the app
+  /// had closed: when speech was last added to it. The pages say so until
+  /// the dentist dictates again.
+  final DateTime? restoredFrom;
+
+  /// Speech that had been heard but not turned into text when the app
+  /// closed. The audio is not kept, so that part is gone; the page says
+  /// how much.
+  final Duration lostSpeech;
+
   /// Everything heard, as one text.
   String get transcriptText => transcript.join(' ');
 
@@ -88,7 +108,8 @@ class DantaiSessionState {
   bool get isEmpty => transcript.isEmpty && !hasDraft;
 
   /// Returns a copy with the given fields replaced; [clearFailure] removes
-  /// the failure.
+  /// the failure, [clearRestored] what is said about a dictation read back
+  /// ([restoredFrom], [lostSpeech]).
   DantaiSessionState copyWith({
     DantaiPhase? phase,
     List<String>? transcript,
@@ -104,6 +125,8 @@ class DantaiSessionState {
     bool? nothingHeard,
     Duration? speech,
     int? drafts,
+    ReviewEdits? review,
+    bool clearRestored = false,
   }) => DantaiSessionState(
     phase: phase ?? this.phase,
     transcript: transcript ?? this.transcript,
@@ -118,6 +141,9 @@ class DantaiSessionState {
     nothingHeard: nothingHeard ?? this.nothingHeard,
     speech: speech ?? this.speech,
     drafts: drafts ?? this.drafts,
+    review: review ?? this.review,
+    restoredFrom: clearRestored ? null : restoredFrom,
+    lostSpeech: clearRestored ? Duration.zero : lostSpeech,
   );
 }
 
@@ -131,6 +157,7 @@ class DantaiHandoff {
     required this.sessionId,
     required this.sequence,
     required this.state,
+    this.dictatedAt,
   });
 
   /// Id of the dictation on the usage meter; it stays one dictation.
@@ -141,4 +168,8 @@ class DantaiHandoff {
 
   /// What was heard and drafted.
   final DantaiSessionState state;
+
+  /// When speech was last added; the dictation is no newer for having
+  /// been given to a patient.
+  final DateTime? dictatedAt;
 }

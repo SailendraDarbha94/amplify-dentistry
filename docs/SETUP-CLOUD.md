@@ -631,7 +631,8 @@ status and error code of each failure.
 ### 14.6 Not yet built
 
 - The speech segmenter's thresholds are untested on real surgery recordings (packages/dantai/README.md).
-- A dictation is held in memory: closing the app before approval loses it.
+- Speech that has not become text when the app closes is lost: the audio is never stored. The text
+  and the draft are kept on the phone until approved (apps/app_mobile/README.md, "Where data lives").
 - The first slice covers an existing patient's note, medical history and prescription. New patients,
   chart findings and treatment plans are not drafted.
 - A "no" to a history question is recorded only against a "yes" on file; with no history on file it is

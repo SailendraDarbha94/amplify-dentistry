@@ -3,8 +3,12 @@ import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'dantai_review_model.dart';
+import 'dantai_strings.dart';
 
 /// One case-sheet section on the review page: a tick and the editable text.
+/// Under a section the dentist corrected, the text a later dictation gave
+/// it is offered ([newer]); the correction stays in the field until the
+/// dentist chooses.
 class NoteSectionField extends StatelessWidget {
   /// Creates the field.
   const NoteSectionField({
@@ -14,6 +18,8 @@ class NoteSectionField extends StatelessWidget {
     required this.controller,
     required this.included,
     required this.onIncluded,
+    this.newer,
+    this.onNewer,
   });
 
   /// Terminology section key.
@@ -31,35 +37,117 @@ class NoteSectionField extends StatelessWidget {
   /// Called when the tick changes.
   final ValueChanged<bool> onIncluded;
 
+  /// What a later draft says in this section, when it differs from the
+  /// text the dentist corrected; null when there is nothing to offer.
+  final String? newer;
+
+  /// Called with true to put [newer] in the field, false to keep the
+  /// correction.
+  final ValueChanged<bool>? onNewer;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.sm),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 48,
-          height: 56,
-          child: Checkbox(
-            key: ValueKey('dantai-note-tick-$sectionKey'),
-            value: included,
-            onChanged: (v) => onIncluded(v ?? false),
+  Widget build(BuildContext context) {
+    final newer = this.newer;
+    final field = TextField(
+      key: ValueKey('dantai-note-$sectionKey'),
+      controller: controller,
+      enabled: included,
+      minLines: 1,
+      maxLines: 8,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(labelText: title),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 48,
+            height: 56,
+            child: Checkbox(
+              key: ValueKey('dantai-note-tick-$sectionKey'),
+              value: included,
+              onChanged: (v) => onIncluded(v ?? false),
+            ),
           ),
-        ),
-        Expanded(
-          child: TextField(
-            key: ValueKey('dantai-note-$sectionKey'),
-            controller: controller,
-            enabled: included,
-            minLines: 1,
-            maxLines: 8,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(labelText: title),
+          Expanded(
+            child: newer == null
+                ? field
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      field,
+                      _NewerDraft(
+                        sectionKey: sectionKey,
+                        text: newer,
+                        onChosen: onNewer,
+                      ),
+                    ],
+                  ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
+}
+
+/// The text a later draft has for a section the dentist corrected, with
+/// the choice between it and the correction.
+class _NewerDraft extends StatelessWidget {
+  const _NewerDraft({
+    required this.sectionKey,
+    required this.text,
+    required this.onChosen,
+  });
+
+  final String sectionKey;
+  final String text;
+  final ValueChanged<bool>? onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final style = TextButton.styleFrom(minimumSize: const Size(64, 48));
+    return Container(
+      key: ValueKey('dantai-note-newer-$sectionKey'),
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.12),
+        borderRadius: AppRadii.mdAll,
+        border: Border.all(color: colors.warning),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            DantaiStrings.newerDraft,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(text),
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              TextButton(
+                key: ValueKey('dantai-note-keep-$sectionKey'),
+                style: style,
+                onPressed: () => onChosen?.call(false),
+                child: const Text(DantaiStrings.keepMine),
+              ),
+              TextButton(
+                key: ValueKey('dantai-note-use-$sectionKey'),
+                style: style,
+                onPressed: () => onChosen?.call(true),
+                child: const Text(DantaiStrings.useNewer),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One dictated prescription line on the review page: the matched drug and
@@ -141,4 +229,29 @@ class RxProposalTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What was heard, folded away under the draft it was written from.
+class HeardTile extends StatelessWidget {
+  /// Creates the tile for [transcript].
+  const HeardTile({super.key, required this.transcript});
+
+  /// Everything heard so far.
+  final String transcript;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    key: const ValueKey('dantai-review-transcript'),
+    tilePadding: EdgeInsets.zero,
+    title: const Text(DantaiStrings.heardTitle),
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Text(transcript),
+        ),
+      ),
+    ],
+  );
 }
