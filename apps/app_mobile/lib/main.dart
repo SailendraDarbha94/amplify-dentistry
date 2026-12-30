@@ -17,6 +17,7 @@ import 'core/cloud_lifecycle.dart';
 import 'core/device_session_storage.dart';
 import 'core/device_vault.dart';
 import 'core/error_reports/error_reporting.dart';
+import 'core/local_day.dart';
 import 'core/logging.dart';
 import 'core/orphaned_session.dart';
 import 'core/providers.dart';
@@ -134,18 +135,22 @@ class AmpDentApp extends ConsumerWidget {
     return AppStringsScope(
       strings: AppStrings.en,
       child: CloudLifecycle(
-        child: MaterialApp.router(
-          title: AppStrings.en.appName,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          routerConfig: router,
-          // The lock screen covers the navigator; locking changes no route.
-          builder: (context, child) => AppLockGate(child: child),
-          scaffoldMessengerKey: rootScaffoldMessengerKey,
-          locale: supportedLocales.first,
-          supportedLocales: supportedLocales,
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          debugShowCheckedModeBanner: false,
+        // Today's lists and numbers move on at midnight and on the first
+        // look in the morning.
+        child: LocalDayWatcher(
+          child: MaterialApp.router(
+            title: AppStrings.en.appName,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            routerConfig: router,
+            // The lock screen covers the navigator; locking changes no route.
+            builder: (context, child) => AppLockGate(child: child),
+            scaffoldMessengerKey: rootScaffoldMessengerKey,
+            locale: supportedLocales.first,
+            supportedLocales: supportedLocales,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            debugShowCheckedModeBanner: false,
+          ),
         ),
       ),
     );
