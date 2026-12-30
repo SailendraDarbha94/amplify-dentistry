@@ -20,7 +20,7 @@
     ['today', 'compliance', 'Compliance', { key: 'qa-compliance' }],
     ['today', 'patient_new', 'New patient', { key: 'qa-new-patient' }],
     ['today', 'appointment_new', 'Appointment', { key: 'qa-new-appointment' }],
-    ['today', 'appointment', 'Tap an appointment', { key: 'today-appointment-appt-2' }],
+    ['today', 'appointment', 'Tap an appointment', { key: 'today-next-card' }],
     ['today', 'patient_hub', 'Start visit', { key: 'start-visit-appt-2' }],
     ['today', 'settings', 'Gear', { icon: 'Icon/settings_outlined' }],
     ['lab', 'lab_case', 'Open case', { key: 'lab-case-row-case-1' }],

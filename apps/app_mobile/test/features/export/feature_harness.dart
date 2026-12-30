@@ -10,6 +10,8 @@ import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/session.dart';
 import 'package:ampdent_mobile/features/compliance/routes.dart';
 import 'package:ampdent_mobile/features/export/routes.dart';
+import 'package:ampdent_mobile/features/recall/patient_messenger.dart'
+    show LinkLauncher, linkLauncherProvider;
 import 'package:ampdent_mobile/features/today/routes.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
@@ -37,23 +39,35 @@ const List<String> stubDestinations = [
   '/patients',
   '/patients/new',
   '/patients/:id',
+  '/patients/:id/billing/invoice/new',
   '/schedule',
   '/schedule/new',
+  '/schedule/reminders',
   '/schedule/:appointmentId',
   '/recall',
   '/lab',
+  '/money',
+  '/dantai',
   '/settings',
 ];
 
 /// In-memory database, repositories and a provider container wired like the
 /// real app, with a router limited to the three features under test.
 class FeatureTestEnv {
-  FeatureTestEnv._(this.db, this.session, String initialLocation)
-    : repos = DriftRepositories(db),
+  FeatureTestEnv._(
+    this.db,
+    this.session,
+    String initialLocation,
+    DateTime Function()? clock,
+    LinkLauncher? launcher,
+  ) : repos = DriftRepositories(db),
       container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(db),
           initialSessionProvider.overrideWithValue(session),
+          if (clock != null) clockProvider.overrideWithValue(clock),
+          if (launcher != null)
+            linkLauncherProvider.overrideWithValue(launcher),
         ],
       ),
       router = GoRouter(
@@ -89,10 +103,15 @@ class FeatureTestEnv {
   final GoRouter router;
 
   /// Opens a fresh environment with a clinic, owner dentist and one chair,
-  /// plus an adult patient when [withPatient].
+  /// plus an adult patient when [withPatient]. The app acts as [memberId] and
+  /// reads the time from [clock], the phone's own when null. Links to
+  /// other apps go to [launcher].
   static Future<FeatureTestEnv> open({
     bool withPatient = false,
     String initialLocation = '/today',
+    DateTime Function()? clock,
+    LinkLauncher? launcher,
+    String memberId = testDentistId,
   }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
@@ -111,12 +130,12 @@ class FeatureTestEnv {
         ),
       );
     }
-    const session = AppSession(
+    final session = AppSession(
       deviceId: testDeviceId,
       clinicId: testClinicId,
-      memberId: testDentistId,
+      memberId: memberId,
     );
-    return FeatureTestEnv._(db, session, initialLocation);
+    return FeatureTestEnv._(db, session, initialLocation, clock, launcher);
   }
 
   /// Matched location of the top-most route, including imperative pushes.

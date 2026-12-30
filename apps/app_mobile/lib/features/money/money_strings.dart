@@ -39,6 +39,19 @@ abstract final class MoneyStrings {
   /// A balance with no unpaid bill behind it (a correction, say).
   static const String onAccount = 'On account';
 
+  /// `Takings of Sun 18 Oct`.
+  static String checkTitle(String day) => 'Takings of $day';
+
+  /// Under it: what to do with the figures.
+  static const String checkHint =
+      'Count the cash and look at the UPI and card totals in your bank app.';
+
+  /// Records that the figures agree.
+  static const String checkOk = 'It matches';
+
+  /// Opens the Money page, to look for the difference.
+  static const String checkPayments = 'See every payment';
+
   static const String sendToAccountant = 'Send to accountant';
   static const String sendFiles = 'Send files';
 

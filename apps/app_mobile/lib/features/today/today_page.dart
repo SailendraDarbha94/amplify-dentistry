@@ -1,8 +1,9 @@
-// Today tab. It opens with the day's patients, because that is what the
-// dentist looks for between two of them: who is next, and "Start visit".
-// Starting a dictation is the page's floating button, so it stays one tap
-// away however long the day's list is. Below the list come the shortcuts
-// and then the home-screen numbers from docs/research/02-product-spec.md
+// Today tab, built around the next patient: who they are, what to know before
+// they sit down, and "Start visit". Then the patients after them, then what is
+// left before the clinic closes (work without a bill, tomorrow's reminders,
+// the day's money). Adding a patient, booking and dictating stay in reach at
+// the bottom of the screen. Further down: who is done, the clinic's other
+// lists, and the home-screen numbers from docs/research/02-product-spec.md
 // ("Reports and KPIs"): today's production, this month's collections,
 // overdue recall value, accepted-but-unscheduled treatment value and
 // no-show rate. The pending-sync banner belongs to the app shell, not to
@@ -19,7 +20,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'minute_ticker.dart';
 import 'today_appointments.dart';
+import 'today_closing.dart';
 import 'today_kpis.dart';
 import 'today_providers.dart';
 import 'today_sheets.dart';
@@ -28,8 +31,8 @@ import 'today_strings.dart';
 export 'today_providers.dart'
     show overdueRecallValueProvider, todaysAppointmentsProvider;
 
-/// Today tab: the day's patients, then the shortcuts, then the number
-/// tiles, with dantAI as the floating button.
+/// Today tab: the next patient, the ones after, what is left to do, then the
+/// clinic's lists and numbers, with the three quick buttons at the bottom.
 class TodayPage extends ConsumerWidget {
   /// Creates the page.
   const TodayPage({super.key});
@@ -47,87 +50,50 @@ class TodayPage extends ConsumerWidget {
     String money(TodayKpis? k, Money Function(TodayKpis) pick) =>
         k == null ? '-' : AppFormat.money(pick(k), showPaise: false);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(clinic?.name ?? s.appName),
-        actions: [
-          IconButton(
-            tooltip: s.settings,
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
-      ),
-      // The page's main action, like "New patient" on the Patients tab. No
-      // hero: the shell keeps every visited tab's page in the tree, and two
-      // of them already hold a floating button with the default tag.
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('qa-dantai-home'),
-        heroTag: null,
-        onPressed: () => context.push('/dantai'),
-        icon: const Icon(Icons.mic_none),
-        label: const Text(DantaiStrings.name),
-      ),
-      body: ListView(
-        // The bottom clears the floating button, as on the app's lists.
-        padding: AppSpacing.screenPadding.copyWith(bottom: 96),
+      appBar: _TodayBar(
         children: [
           Text(AppFormat.weekdayDate(now), style: theme.textTheme.labelLarge),
           if (member != null)
             Text(
-              'Good day, ${member.displayName}',
-              style: theme.textTheme.headlineSmall,
+              [?clinic?.name, member.displayName].join('  ·  '),
+              style: theme.textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(TodayStrings.appointments, style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          const TodayAppointmentList(),
+        ],
+      ),
+      bottomNavigationBar: const _QuickButtons(),
+      body: ListView(
+        padding: AppSpacing.screenPadding.copyWith(top: AppSpacing.xs),
+        children: [
+          MinuteTicker(builder: (_, now) => TodayPatients(now: now)),
+          MinuteTicker(builder: (_, now) => BeforeYouClose(now: now)),
+          MinuteTicker(builder: (_, now) => TodayDone(now: now)),
           const SizedBox(height: AppSpacing.xl),
-          Text(TodayStrings.quickActions, style: theme.textTheme.titleMedium),
+          Text(TodayStrings.clinicLists, style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
-          // One list child per section, so a section is built whole as soon
-          // as it nears the screen.
-          Column(
-            children: [
-              // The two a walk-in needs, wide; the weekly ones under them.
-              _TileRow([
-                QuickActionTile(
-                  key: const ValueKey('qa-new-patient'),
-                  icon: Icons.person_add_alt_1,
-                  label: s.newPatient,
-                  onTap: () => context.push('/patients/new'),
-                ),
-                QuickActionTile(
-                  key: const ValueKey('qa-new-appointment'),
-                  icon: Icons.event_available_outlined,
-                  label: s.appointment,
-                  onTap: () => context.push('/schedule/new'),
-                ),
-              ]),
-              const SizedBox(height: AppSpacing.sm),
-              _TileRow([
-                QuickActionTile(
-                  key: const ValueKey('qa-recall'),
-                  icon: Icons.notifications_outlined,
-                  label: s.recall,
-                  onTap: () => context.push('/recall'),
-                ),
-                QuickActionTile(
-                  key: const ValueKey('qa-lab'),
-                  icon: Icons.science_outlined,
-                  label: s.lab,
-                  onTap: () => context.push('/lab'),
-                ),
-                QuickActionTile(
-                  key: const ValueKey('qa-compliance'),
-                  icon: Icons.verified_user_outlined,
-                  label: 'Compliance',
-                  badgeCount: alerts == 0 ? null : alerts,
-                  color: alerts == 0 ? null : AppColors.of(context).warning,
-                  onTap: () => context.push('/compliance'),
-                ),
-              ]),
-            ],
-          ),
+          _TileRow([
+            QuickActionTile(
+              key: const ValueKey('qa-recall'),
+              icon: Icons.notifications_outlined,
+              label: s.recall,
+              onTap: () => context.push('/recall'),
+            ),
+            QuickActionTile(
+              key: const ValueKey('qa-lab'),
+              icon: Icons.science_outlined,
+              label: s.lab,
+              onTap: () => context.push('/lab'),
+            ),
+            QuickActionTile(
+              key: const ValueKey('qa-compliance'),
+              icon: Icons.verified_user_outlined,
+              label: 'Compliance',
+              badgeCount: alerts == 0 ? null : alerts,
+              color: alerts == 0 ? null : AppColors.of(context).warning,
+              onTap: () => context.push('/compliance'),
+            ),
+          ]),
           const SizedBox(height: AppSpacing.xl),
           Text(TodayStrings.numbers, style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
@@ -194,6 +160,100 @@ class TodayPage extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The page's bar: the date, with the clinic and the member acting under it.
+class _TodayBar extends StatelessWidget implements PreferredSizeWidget {
+  const _TodayBar({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+    title: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    ),
+    actions: [
+      IconButton(
+        tooltip: context.strings.settings,
+        icon: const Icon(Icons.settings_outlined),
+        onPressed: () => context.push('/settings'),
+      ),
+    ],
+  );
+}
+
+/// What a walk-in or a phone call needs, and dantAI, always at the thumb:
+/// they do not scroll with the page.
+class _QuickButtons extends StatelessWidget {
+  const _QuickButtons();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutter,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          children: [
+            for (final (i, (key, icon, label, spoken, path)) in [
+              (
+                'qa-new-patient',
+                Icons.person_add_alt_1,
+                TodayStrings.patientShort,
+                s.newPatient,
+                '/patients/new',
+              ),
+              (
+                'qa-new-appointment',
+                Icons.event_available_outlined,
+                TodayStrings.bookShort,
+                s.appointment,
+                '/schedule/new',
+              ),
+              (
+                'qa-dantai-home',
+                Icons.mic_none,
+                DantaiStrings.name,
+                DantaiStrings.name,
+                '/dantai',
+              ),
+            ].indexed) ...[
+              if (i > 0) const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  key: ValueKey(key),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                  ),
+                  onPressed: () => context.push(path),
+                  icon: Icon(icon),
+                  label: Semantics(
+                    label: spoken,
+                    excludeSemantics: true,
+                    child: OneLine(label),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

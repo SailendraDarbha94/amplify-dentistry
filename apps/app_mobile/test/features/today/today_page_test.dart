@@ -7,7 +7,7 @@ import '../export/feature_harness.dart';
 
 void main() {
   late FeatureTestEnv env;
-  final now = DateTime.now();
+  final now = DateTime(2026, 10, 25, 10, 50);
   final today = DateTime(now.year, now.month, now.day);
   final t = DateTime.utc(2026, 10, 1);
 
@@ -43,7 +43,7 @@ void main() {
       tester.getTopLeft(find.byKey(ValueKey(key))).dy;
 
   setUp(() async {
-    env = await FeatureTestEnv.open(withPatient: true);
+    env = await FeatureTestEnv.open(withPatient: true, clock: () => now);
     final r = env.repos;
     await r.chart.createProcedure(
       testCtx,
@@ -225,7 +225,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      top(tester, 'today-appointment-appt-next'),
+      top(tester, 'today-next-card'),
       lessThan(top(tester, 'qa-new-patient')),
     );
     await scrollTo(tester, 'kpi-production');
@@ -239,7 +239,7 @@ void main() {
     // 11:00 scheduled, then the heading, then 09:00 completed and 10:00
     // no-show in time order.
     final heading = top(tester, 'today-done-heading');
-    expect(top(tester, 'today-appointment-appt-next'), lessThan(heading));
+    expect(top(tester, 'today-next-card'), lessThan(heading));
     expect(heading, lessThan(top(tester, 'today-appointment-appt-done')));
     expect(
       top(tester, 'today-appointment-appt-done'),
@@ -268,16 +268,21 @@ void main() {
     );
   });
 
-  testWidgets('the dantAI button stays on screen while the page scrolls', (
-    tester,
-  ) async {
+  testWidgets('dantAI, new patient and booking stay on screen while the page '
+      'scrolls', (tester) async {
     await env.pumpApp(tester);
     await settle(tester, frames: 12);
     final dantai = find.byKey(const ValueKey('qa-dantai-home'));
     expect(dantai.hitTestable(), findsOneWidget);
     final before = tester.getTopLeft(dantai);
     await scrollTo(tester, 'kpi-noshow');
-    expect(dantai.hitTestable(), findsOneWidget);
+    for (final key in const [
+      'qa-dantai-home',
+      'qa-new-patient',
+      'qa-new-appointment',
+    ]) {
+      expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget);
+    }
     expect(tester.getTopLeft(dantai), before);
     // It ends above the page's last tile, not over it.
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
