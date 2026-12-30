@@ -194,6 +194,23 @@ exception when insufficient_privilege then null;
 end
 $$;
 
+-- A stored file is written once (0022): nobody replaces or renames it, not even the owner. A licence scan has
+-- no patient folder and still belongs to the clinic.
+insert into storage.objects (bucket_id, name, owner)
+values ('clinic-media', 'aaaaaaaa-0000-0000-0000-000000000001/licences/scan.jpg',
+        '11111111-1111-1111-1111-111111111111');
+
+do $$
+declare
+  n integer;
+begin
+  update storage.objects set name = 'aaaaaaaa-0000-0000-0000-000000000001/other.jpg'
+   where bucket_id = 'clinic-media';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'a stored clinic file must not be changed, % were', n; end if;
+end
+$$;
+
 -- Append-only rows (0006): the owner can insert a payment but no API role can rewrite it.
 insert into public.payments (id, clinic_id, patient_id, invoice_id, amount_paise, method, received_at, received_by)
 values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-000000000001',

@@ -62,6 +62,7 @@ export 'src/repositories/prescription_repository.dart';
 export 'src/repositories/recall_repository.dart';
 export 'src/repositories/treatment_plan_repository.dart';
 export 'src/seed/seeder.dart';
+export 'src/sync/clinic_file_index.dart';
 export 'src/sync/device_heartbeat.dart';
 export 'src/sync/outbox_repository.dart';
 export 'src/sync/reachability.dart';

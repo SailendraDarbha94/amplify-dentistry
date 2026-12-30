@@ -12,7 +12,7 @@
 /// the sign-in conflict chooser after a destructive confirmation, for a
 /// local clinic that was never linked to the server: `replaceLocalWith`
 /// refuses a clinic this phone has linked, whose data may include changes
-/// not yet sent and photo, signature and scan files that do not sync.
+/// not yet sent and photo, signature and scan files not copied yet.
 /// Files go only after the rows are gone, so a failed wipe never leaves a
 /// row pointing at a missing file, and nothing outside the store's file
 /// folders ([appStoreFileFolders]) is touched, the database least of all.

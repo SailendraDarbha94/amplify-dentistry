@@ -1,3 +1,4 @@
+import 'package:ampdent_mobile/core/clinic_files/clinic_files_providers.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/temp_files.dart';
 import 'package:ampdent_mobile/features/notes/notes_providers.dart';
@@ -15,7 +16,12 @@ final Provider<ExportService> exportServiceProvider = Provider<ExportService>(
     loadFonts: () => ref.read(documentFontsProvider.future),
     outputDirectory: shareStagingRoot,
     share: shareWithSharePlus,
-    resolveImage: ref.watch(photoStoreProvider).resolve,
+    // A photo another phone took is fetched first, so the patient's copy
+    // is complete whichever phone makes it.
+    resolveImage: (path) async {
+      await ref.read(clinicFileFetcherProvider).ensureHere(path);
+      return ref.read(photoStoreProvider).resolve(path);
+    },
     clock: ref.watch(clockProvider),
   ),
 );

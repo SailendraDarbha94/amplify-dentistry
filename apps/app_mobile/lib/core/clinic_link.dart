@@ -281,8 +281,8 @@ class ClinicLinkController extends Notifier<ClinicLinkState> {
   /// Conflict resolution: discard this device's never-linked local store
   /// and adopt [membership]. The caller must have confirmed with the user.
   /// Refused when this phone's clinic is linked to the server: its data
-  /// includes changes not yet sent and photo, signature and scan files that
-  /// do not sync, whatever the screen offered.
+  /// includes changes not yet sent and may include photo, signature and scan
+  /// files not copied yet, whatever the screen offered.
   Future<void> replaceLocalWith(RemoteMembership membership) async {
     final client = _client;
     if (client == null) return;

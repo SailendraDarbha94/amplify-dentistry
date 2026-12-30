@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'file_backup_status.dart';
+
 /// Settings > Account: who is signed in, clinic link status, this clinic's
 /// devices, last sync, Sync now, sign out (local data is kept).
 class AccountPage extends ConsumerWidget {
@@ -300,6 +302,7 @@ class _SyncCard extends ConsumerWidget {
                 ? 'Never'
                 : AppFormat.dateTime(s!.lastSyncedAt!),
           ),
+          const FileBackupStatus(),
           const SizedBox(height: AppSpacing.sm),
           FilledButton.icon(
             key: const ValueKey('account-sync-now'),
