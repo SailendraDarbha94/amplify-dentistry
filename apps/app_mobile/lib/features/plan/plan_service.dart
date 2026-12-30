@@ -4,6 +4,8 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_documents/ampdent_documents.dart';
 import 'package:ampdent_mobile/features/consent/consent_model.dart';
+import 'package:ampdent_mobile/features/consent/consent_service.dart'
+    show SignatureStore;
 
 import 'plan_model.dart';
 
@@ -17,6 +19,7 @@ class PlanService {
     required this.chart,
     required this.catalog,
     required this.clinics,
+    required this.signatures,
     required this.ctx,
   });
 
@@ -32,6 +35,9 @@ class PlanService {
 
   /// Catalogue (for stages when creating procedures).
   final CatalogRepository catalog;
+
+  /// Where the drawn signature of an accepted plan is kept.
+  final SignatureStore signatures;
 
   /// Actor for writes.
   final ActorContext ctx;
@@ -314,6 +320,14 @@ class PlanService {
       at: t,
     );
     if (gap != null) throw StateError(gap);
+    // The row keeps only the drawing's hash, which proves nothing without the
+    // drawing. It is stored first, so an accepted plan always has it.
+    await signatures.save(
+      planSignatureName(editor.plan.id),
+      signaturePng,
+      clinicId: ctx.clinicId,
+      patientId: patient.id,
+    );
     final plan = await plans.acceptPlan(
       ctx,
       editor.plan.id,

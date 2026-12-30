@@ -1,5 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/consent/consent_service.dart'
+    show signatureStoreProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'plan_service.dart';
@@ -88,6 +90,7 @@ final Provider<PlanService> planServiceProvider = Provider<PlanService>(
     chart: ref.watch(chartRepositoryProvider),
     catalog: ref.watch(catalogRepositoryProvider),
     clinics: ref.watch(clinicRepositoryProvider),
+    signatures: ref.watch(signatureStoreProvider),
     ctx: ref.watch(actorContextProvider),
   ),
 );

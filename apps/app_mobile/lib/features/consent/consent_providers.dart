@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/core/clinic_files/clinic_files_providers.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,10 +36,21 @@ final consentableProceduresProvider =
           .toList();
     });
 
-/// Stored signature PNG for a consent's `signatureImagePath`.
-final signatureBytesProvider = FutureProvider.family<Uint8List?, String>(
-  (ref, path) => ref.watch(signatureStoreProvider).read(path),
-);
+/// Stored signature PNG for a consent's `signatureImagePath`, fetched from
+/// the clinic's file storage when another phone took it. Null when it is
+/// neither here nor there; a miss is forgotten once nothing shows it, so
+/// the next look asks again.
+final signatureBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, path) async {
+      final kept = ref.keepAlive();
+      final store = ref.watch(signatureStoreProvider);
+      final here = await store.read(path);
+      if (here != null) return here;
+      await ref.read(clinicFileFetcherProvider).ensureHere(path);
+      final fetched = await store.read(path);
+      if (fetched == null) kept.close();
+      return fetched;
+    });
 
 /// Whether the patient has signed the clinical photography consent.
 final hasPhotoUseConsentProvider = StreamProvider.family<bool, String>(

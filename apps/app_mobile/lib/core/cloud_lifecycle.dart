@@ -3,7 +3,8 @@
 /// every [reachabilityProbeInterval] while the app is in the foreground
 /// (with a throttled device heartbeat), runs the clinic-link check once
 /// when the app starts already signed in, and again on resume after it
-/// failed. No connectivity plugin: the
+/// failed, and copies the clinic's files (photos, signatures, licence
+/// scans) after each pull. No connectivity plugin: the
 /// engine reports `offline` on failure and the probe retries.
 library;
 
@@ -13,6 +14,7 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clinic_files/clinic_files_providers.dart';
 import 'clinic_link.dart';
 import 'cloud_auth.dart' show cloudAuthProvider;
 import 'cloud_config.dart';
@@ -35,6 +37,7 @@ class CloudLifecycle extends ConsumerStatefulWidget {
 class _CloudLifecycleState extends ConsumerState<CloudLifecycle> {
   AppLifecycleListener? _listener;
   ProviderSubscription<SyncScheduler?>? _schedulerSub;
+  ProviderSubscription<AsyncValue<SyncState>>? _syncSub;
   Timer? _probeTimer;
 
   @override
@@ -49,6 +52,14 @@ class _CloudLifecycleState extends ConsumerState<CloudLifecycle> {
       (previous, next) => _start(next),
       fireImmediately: true,
     );
+    // The records go first and are done; files follow, so a slow upload
+    // never holds up a record.
+    _syncSub = ref.listenManual(syncStateProvider, (previous, next) {
+      final pulled = next.value?.lastPulledAt;
+      if (pulled != null && pulled != previous?.value?.lastPulledAt) {
+        unawaited(ref.read(fileBackupProvider.notifier).run());
+      }
+    });
     _startProbing();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -110,6 +121,7 @@ class _CloudLifecycleState extends ConsumerState<CloudLifecycle> {
   void dispose() {
     _stopProbing();
     _schedulerSub?.close();
+    _syncSub?.close();
     _listener?.dispose();
     super.dispose();
   }

@@ -2,6 +2,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/consent/consent_service.dart';
 import 'package:ampdent_mobile/features/plan/plan_accept_sheet.dart';
 import 'package:ampdent_mobile/features/plan/plan_model.dart';
 import 'package:ampdent_mobile/features/plan/plan_phase_section.dart';
@@ -338,6 +339,7 @@ void main() {
       chart: env.repos.chart,
       catalog: env.repos.catalog,
       clinics: env.repos.clinics,
+      signatures: InMemorySignatureStore(),
       ctx: testCtx,
     );
     final plan = await service.createPlan(

@@ -33,6 +33,8 @@ migrations/0018_accepted_estimate.sql  Drift v9 parity: treatment_plans.accepted
                                while its acceptance stands; apply before a phone on a v9 build syncs
 migrations/0019_app_error_reports.sql  error reports from the phones: app_error_reports (class names, codes and stack frames, each
                                column with a shape, no message text; no API access), report_app_errors RPC, view app_error_summary
+migrations/0022_clinic_media_write_once.sql  members lose the update permission on clinic-media: a stored file is added once and
+                               read, never replaced
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart
@@ -327,8 +329,16 @@ stack. Nothing notifies anyone when a row arrives, and nothing deletes old rows 
 ## Storage (0004)
 
 Bucket `clinic-media`, private, 50 MiB per object, image/PDF/DICOM/STL types. Object paths are
-`<clinic_id>/<patient_id>/<file>`; members of the clinic in the first path segment may select/insert/update,
-only `ownerDentist` may delete. The app reads with signed URLs. `image_records.file_path` stores the object path.
+`<clinic_id>/<patient_id>/images/<image id>.jpg`, `<clinic_id>/<patient_id>/signatures/<consent id>.png` and
+`<clinic_id>/licences/<licence id>-<time>.<ext>`; members of the clinic in the first path segment may select and
+insert, nobody may update (0022), only `ownerDentist` may delete, and the app never does. The app uploads after
+each sync and downloads a file when it is opened (`apps/app_mobile/lib/core/clinic_files/`). The rows keep the
+phone's store path (`clinics/<clinic_id>/patients/<patient_id>/images/...`); `clinicObjectName` turns it into the
+object's.
+
+Supabase's database backups hold the rows, not the files in Storage, and the Free plan has neither backups nor
+more than 1 GB of files; a project that stays over its plan is answered 402 on every request, record sync
+included. A clinic's project belongs on a paid plan (`docs/SETUP-CLOUD.md`, section 13).
 
 ## PowerSync (later)
 

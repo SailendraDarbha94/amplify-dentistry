@@ -164,9 +164,9 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Supabase session | the device vault (`lib/core/device_vault.dart`), key `sb-<project ref>-auth-token`, next to the PKCE verifier of a sign-in in progress (`supabase.auth.token-code-verifier`). iOS: Keychain generic passwords, service `com.amplifydentistry.ampdentMobile.device-vault`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronizable (`ios/Runner/DeviceVault.swift`). Android: one AES-256-GCM file per key in `no_backup/ampdent-vault/`, sealed by the Keystore key `ampdent-device-vault` (`DeviceVault.kt`) | only when `env.json` is present; `connectCloud` hands `Supabase.initialize` both stores (`deviceAuthOptions`, `lib/core/device_session_storage.dart`); sign-out clears it and keeps every local row. Builds before the vault kept it in shared preferences (`flutter.sb-<project ref>-auth-token`); a launch moves it into the vault and deletes the old keys. A launch that finds no database, or a copied one, deletes it from both places first, with no request to the server (`lib/core/orphaned_session.dart`) |
 | App lock | settings in the `sync_state` table (`app.lock`: on or off, fingerprint or face allowed, time away, wrong PINs in a row and when the last one was, by the clock and by the phone's uptime); the PIN's check value in the device vault (`app-lock-pin`) | the PIN itself is stored nowhere: the vault holds a salted PBKDF2-HMAC-SHA256 value (`lib/features/app_lock/pin_code.dart`). Neither syncs, and neither is in a phone backup. A new database removes a check value an earlier install left (`bootstrapAppLock`). See [App lock](#app-lock) |
 | Meta access token | nowhere on the device | sent once to `set_whatsapp_config`, which stores it in Supabase Vault |
-| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the bytes are not synced, only the rows. When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
-| Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; not synced |
-| Licence documents | `licences/` in the store folder, as image_picker resized them but without metadata (`writeWithoutMetadata`, `lib/core/image_metadata.dart`; image_picker's resize copies the source's EXIF, GPS included) | referenced from `Licence` rows; not synced; anything but a JPEG or PNG is refused |
+| Clinical photos | `clinics/<clinic>/patients/<patient>/images/` in the store folder, a JPEG re-encoded without metadata: no EXIF, GPS position, capture time, camera or XMP, the pixels turned upright instead (`compressWithoutMetadata`, `lib/features/notes/photos/photo_store.dart`) | store-relative paths on `ImageRecord` rows, whose `capturedAt` is when the photo was saved; the file is copied to the clinic's storage after a sync (see [Copies of files](#copies-of-files)). When the platform encoder fails, a JPEG or PNG is stored through the metadata filter instead and anything else is refused. Photos stored before this build keep their EXIF: their bytes are hashed on the row, so they are never rewritten |
+| Consent signatures | PNGs under `clinics/<clinic>/patients/<patient>/signatures/` in the store folder | path and `documentHash` on `ConsentRecord`; the consent PDF is rendered from the PNG on demand and never stored; copied like photos. The drawing under an accepted plan is `signatures/plan-<plan id>.png` there, its hash on the plan (`acceptedSignatureHash`); plans accepted before this build have the hash only |
+| Licence documents | `licences/` in the store folder, as image_picker resized them but without metadata (`writeWithoutMetadata`, `lib/core/image_metadata.dart`; image_picker's resize copies the source's EXIF, GPS included) | referenced from `Licence` rows; copied like photos; anything but a JPEG or PNG is refused |
 | Exports and shared files (patient record bundle, clinic export, audit CSV, sterilisation register, Rx, invoice, consent and lab slip PDFs) | a new `ampdent-share/<id>/` folder in the temporary (cache) directory, handed to the share sheet (`lib/core/share_files.dart`) | deleted as soon as the share sheet closes or the share fails; a patient export's images are shared from the store folder and stay there. On Android share_plus first copies every shared file (images too) into `cache/share_plus/` and clears that only at the next share; the launch sweep removes it as well. Phone backups never include the cache |
 | Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS, with the source's EXIF and GPS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
 | Error reports waiting to be sent | `diagnostics/error-reports.json` in the store folder (`FileErrorReportStore`, `lib/core/error_reports/error_report_store.dart`) | at most 30 reports of class names, result codes and stack frames, no text from the app's data (see [Error reports](#error-reports)); deleted once sent or after 30 days; like everything in the store folder, in no phone backup |
@@ -207,6 +207,25 @@ Tests use `AppDatabase.inMemory()`; nothing touches the file system unless a
 test injects a real directory (see `test/features/notes/photo_store_test.dart`,
 `test/platform/image_metadata_test.dart`, `test/platform/temp_sweep_test.dart` and
 `test/platform/local_store_wipe_test.dart`).
+
+## Copies of files
+
+`lib/core/clinic_files/` copies the files behind the rows (consent signatures, licence scans, clinical
+photos) from the phone that made them to the clinic's private `clinic-media` bucket, so losing a phone
+does not lose them. Rules for changes:
+
+- It runs after each completed pull (`CloudLifecycle`), one file at a time and outside the sync's lock,
+  so a slow upload never holds up a record. Signatures go first, then scans, then photos, small ones
+  first. A dropped connection ends the run; the next sync goes on where it stopped.
+- `ClinicFileIndex` (`ampdent_data`) lists the files from the rows and keeps what was copied in
+  `sync_state`. No table changes for it.
+- A file is written once and never replaced or deleted, here or there. A stored file that is already
+  there counts as copied.
+- A path comes from a row, and a row can come from another phone: only `storeRelativePath` decides
+  what is read or written, and it lets nothing leave the store's file folders.
+- Another phone downloads a file when it is opened, never a whole gallery, and checks it against the
+  row's SHA-256 when there is one.
+- `PHOTO_BACKUP=false` in `env.json` leaves photos on the phone that took them.
 
 ## Phone backups
 
@@ -253,9 +272,9 @@ What it means for a clinic:
 
 - **Changing phones with sync on**: let the old phone finish syncing (nothing waiting, nothing needing
   attention), sign in on the new phone, wait for the download, and check the patient list before
-  resetting the old phone. The records come down from Supabase. Clinical photos, consent signature
-  images, licence scans and the old phone's audit log do not: their bytes are not synced yet, so they
-  stay on the old phone (docs/SETUP-CLOUD.md, section 13). If the old phone created the clinic, the new
+  resetting the old phone. The records come down from Supabase, and photos, signature images and licence scans when they
+  are opened, once the old phone's account page shows *All copied from this phone*. The old phone's audit
+  log does not come. If the old phone created the clinic, the new
   one numbers new patients `P-<code>-...`, not `P-00001` (packages/data/README.md, "Numbering").
 - **Offline-only**: the phone holds the only copy. A lost, broken or reset phone loses every record,
   and a phone change moves nothing. The exports are copies for reading and for patients' record
