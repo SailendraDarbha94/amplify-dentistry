@@ -32,6 +32,12 @@ abstract final class TodayStrings {
   /// No history was ever taken: no allergy shown does not mean none.
   static const String noHistory = 'No medical history yet';
 
+  /// The history is on the phone but could not be read.
+  static const String historyUnread = "Can't read medical history";
+
+  /// While the history is being read.
+  static const String historyLoading = 'Reading medical history';
+
   /// `Latex allergy`.
   static String allergy(String substance) =>
       substance.toLowerCase().contains('allerg')

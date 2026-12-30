@@ -308,7 +308,21 @@ class _Alerts extends ConsumerWidget {
           tone: BadgeTone.danger,
           icon: Icons.warning_amber_rounded,
         ),
-      if (medical != null && medical.hasValue && history == null)
+      // Without these, a history that cannot be read, or is still being read,
+      // would look like a patient with nothing to warn about.
+      if (medical != null && medical.hasError)
+        const StatusBadge(
+          key: ValueKey('today-history-unread'),
+          label: TodayStrings.historyUnread,
+          tone: BadgeTone.danger,
+          icon: Icons.warning_amber_rounded,
+        )
+      else if (medical != null && !medical.hasValue)
+        const StatusBadge(
+          key: ValueKey('today-history-loading'),
+          label: TodayStrings.historyLoading,
+        )
+      else if (medical != null && history == null)
         const StatusBadge(
           key: ValueKey('today-no-history'),
           label: TodayStrings.noHistory,

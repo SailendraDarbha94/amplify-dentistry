@@ -2,8 +2,16 @@
 // really has: someone late, someone early, two chairs at work, a child, a
 // patient with several allergies.
 
+import 'dart:async';
+
 import 'package:ampdent_core/ampdent_core.dart';
+import 'package:ampdent_mobile/features/patients/patient_providers.dart'
+    show latestMedicalHistoryProvider;
+import 'package:ampdent_mobile/features/today/today_appointments.dart'
+    show TodayPatients;
+import 'package:ampdent_ui/ampdent_ui.dart' show AppTheme;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../export/feature_harness.dart';
@@ -109,6 +117,68 @@ void main() {
     await settle(tester, frames: 12);
     expect(_name(tester), 'Meera Nair');
     expect(_key('today-no-history'), findsNothing);
+  });
+
+  testWidgets('a history that cannot be read is said, and does not look like '
+      'a patient without warnings; the warnings are back once it can', (
+    tester,
+  ) async {
+    final day = await open();
+    await day.book('Asha Rao', at(10), allergies: ['Latex']);
+    final db = day.env.db;
+    final row = await db
+        .customSelect('SELECT allergies AS a FROM medical_histories')
+        .getSingle();
+    await db.customStatement("UPDATE medical_histories SET allergies = 'x'");
+    await day.show(tester);
+    expect(_key('today-history-unread'), findsOneWidget);
+    expect(_key('today-history-loading'), findsNothing);
+    expect(_key('today-no-history'), findsNothing);
+    // The visit can still be started.
+    expect(_key('start-visit-p0').hitTestable(), findsOneWidget);
+
+    // It is read again by itself.
+    await db.customStatement('UPDATE medical_histories SET allergies = ?', [
+      row.read<String>('a'),
+    ]);
+    await settle(tester, frames: 80);
+    expect(_key('today-history-unread'), findsNothing);
+    expect(find.text('Latex allergy'), findsOneWidget);
+  });
+
+  testWidgets('while the history is being read the card says that', (
+    tester,
+  ) async {
+    final day = await open();
+    await day.book('Asha Rao', at(10), allergies: ['Latex']);
+    final reading = StreamController<MedicalHistory?>();
+    addTearDown(() => unawaited(reading.close()));
+    final container = ProviderContainer(
+      parent: day.env.container,
+      overrides: [
+        latestMedicalHistoryProvider('p0').overrideWith((_) => reading.stream),
+      ],
+    );
+    addTearDown(container.dispose);
+    await day.show(tester);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: ListView(children: [TodayPatients(now: day.now)]),
+          ),
+        ),
+      ),
+    );
+    await settle(tester, frames: 12);
+    expect(_key('today-history-loading'), findsOneWidget);
+    expect(_key('today-no-history'), findsNothing);
+    reading.add(null);
+    await settle(tester);
+    expect(_key('today-history-loading'), findsNothing);
+    expect(_key('today-no-history'), findsOneWidget);
   });
 
   testWidgets('Arrived marks the patient and starts counting the wait', (
