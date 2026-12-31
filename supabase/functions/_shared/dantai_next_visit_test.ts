@@ -31,6 +31,7 @@ function answer(nextVisit: unknown): string {
     },
     history: { answers: [], allergies: [], noKnownAllergies: false, medications: [] },
     prescription: [],
+    findings: [],
     questions: [],
     spoken: { name: null, ageYears: null, sex: null, phone: null },
     nextVisit,
