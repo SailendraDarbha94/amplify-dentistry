@@ -1,9 +1,12 @@
+import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:ampdent_mobile/features/prescriptions/rx_model.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'dantai_review_model.dart';
 import 'dantai_strings.dart';
+import 'dantai_widgets.dart';
+import 'history_changes.dart';
 
 /// One case-sheet section on the review page: a tick and the editable text.
 /// Under a section the dentist corrected, the text a later dictation gave
@@ -255,3 +258,94 @@ class HeardTile extends StatelessWidget {
     ],
   );
 }
+
+/// The medical-history section: what stays out of the history and why
+/// ([warnings]), then each change with its tick.
+class HistoryChangesCard extends StatelessWidget {
+  /// Creates the card.
+  const HistoryChangesCard({
+    super.key,
+    required this.changes,
+    required this.warnings,
+    required this.ticked,
+    required this.onChanged,
+  });
+
+  /// Changes the dictation makes to the history on file.
+  final List<HistoryChange> changes;
+
+  /// Notices above them.
+  final List<String> warnings;
+
+  /// Ids of the ticked changes.
+  final Set<String> ticked;
+
+  /// Called with a change's id and its new tick.
+  final void Function(String id, bool ticked) onChanged;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    title: DantaiStrings.historySection,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final w in warnings) NoticeCard(text: w),
+        for (final c in changes)
+          HistoryChangeTile(
+            change: c,
+            included: ticked.contains(c.id),
+            onChanged: (v) => onChanged(c.id, v),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The prescription section: each dictated line with its tick, and what
+/// becomes of it.
+class RxProposalsCard extends StatelessWidget {
+  /// Creates the card.
+  const RxProposalsCard({
+    super.key,
+    required this.proposals,
+    required this.unticked,
+    required this.onChanged,
+  });
+
+  /// The lines, in dictated order.
+  final List<RxProposal> proposals;
+
+  /// Places of the unticked lines.
+  final Set<int> unticked;
+
+  /// Called with a line's place and its new tick.
+  final void Function(int index, bool ticked) onChanged;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    title: DantaiStrings.rxSection,
+    subtitle: DantaiStrings.rxHint,
+    child: Column(
+      children: [
+        for (final (i, proposal) in proposals.indexed)
+          RxProposalTile(
+            index: i,
+            proposal: proposal,
+            included: !unticked.contains(i),
+            onChanged: (v) => onChanged(i, v),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Asks before saving to a file the dictation does not seem to be about.
+Future<bool> confirmPatient(BuildContext context, PatientMismatch wrongFile) =>
+    ConfirmSheet.show(
+      context,
+      title: DantaiStrings.patientCheckConfirmTitle(wrongFile.fileName),
+      message: DantaiStrings.patientCheck(wrongFile),
+      confirmLabel: DantaiStrings.patientCheckConfirm,
+      cancelLabel: DantaiStrings.patientCheckCancel,
+      icon: Icons.person_search_outlined,
+    );

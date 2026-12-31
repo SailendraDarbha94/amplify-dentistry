@@ -59,6 +59,9 @@ KeptDictation _dictation({
     untickedSections: {'treatmentPlan'},
     historyTicks: {'answer:diabetes': false},
     untickedRx: {'ibuprofen|400 mg'},
+    findingTeeth: {'36|caries': '37'},
+    findingTicks: {'31|mobility': false},
+    untickedVisit: '1|weeks|||',
   ),
 );
 

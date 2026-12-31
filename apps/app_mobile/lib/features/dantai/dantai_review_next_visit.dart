@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
+import 'package:ampdent_mobile/features/prescriptions/rx_model.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -17,16 +18,27 @@ class NextVisitOffer {
   /// Creates an offer.
   const NextVisitOffer({required this.visit, required this.startsAt});
 
-  /// The offer for [visit] as dictated at [now]; null when no next visit
-  /// was said or no day fits it.
+  /// The offer for [visit]; null when no next visit was said or no day
+  /// fits it.
   ///
   /// The day is counted from the phone's own date, the one the appointment
-  /// book shows, and the form opens at the present time of day: a patient
-  /// seen at 11:15 is offered 11:15 a week on, for the dentist to move.
-  static NextVisitOffer? of(DictatedNextVisit? visit, {required DateTime now}) {
+  /// book shows, on the day it was dictated: [dictatedAt] for a dictation
+  /// the phone kept from an earlier day, else [now]. "After one week" said
+  /// on Friday is Friday's week also when it is approved on Monday. A day
+  /// that has gone by since is not offered; the words are in the note. The
+  /// form opens at the present time of day: a patient seen at 11:15 is
+  /// offered 11:15 a week on, for the dentist to move.
+  static NextVisitOffer? of(
+    DictatedNextVisit? visit, {
+    required DateTime now,
+    DateTime? dictatedAt,
+  }) {
     final local = now.toLocal();
-    final day = visit?.dateAfter(local);
+    final day = visit?.dateAfter((dictatedAt ?? now).toLocal());
     if (visit == null || day == null) return null;
+    if (day.isBefore(DateTime.utc(local.year, local.month, local.day))) {
+      return null;
+    }
     return NextVisitOffer(
       visit: visit,
       startsAt: DateTime(
@@ -113,6 +125,35 @@ class NextVisitCard extends StatelessWidget {
               ),
       ),
     );
+  }
+}
+
+/// Leaves the review page after an approval: for the prescription page when
+/// lines are carried there ([rx]), for the booking form when a next visit is
+/// ticked ([booking], its address), and with both, the prescription first
+/// and the booking form waiting under it. With neither, back to the patient.
+Future<void> leaveReview(
+  BuildContext context, {
+  required String patientId,
+  required RxDraft? rx,
+  required String? booking,
+}) async {
+  final prescribe = '/patients/$patientId/prescriptions/new';
+  if (rx != null && booking != null) {
+    await openOver(
+      GoRouter.of(context),
+      under: booking,
+      over: prescribe,
+      extra: rx,
+    );
+  } else if (rx != null) {
+    context.pushReplacement(prescribe, extra: rx);
+  } else if (booking != null) {
+    context.pushReplacement(booking);
+  } else if (context.canPop()) {
+    context.pop();
+  } else {
+    context.pushReplacement('/patients/$patientId');
   }
 }
 

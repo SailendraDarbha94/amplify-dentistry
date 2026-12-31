@@ -6,6 +6,7 @@ import 'package:ampdent_mobile/features/chart/finding_tab.dart'
     show icd10ForIcdas;
 import 'package:flutter/foundation.dart';
 
+import 'kept_dictation.dart';
 import 'note_teeth.dart';
 
 /// Why a dictated finding arrives unticked on the review page: what the
@@ -163,6 +164,34 @@ class ChartReview {
   final Map<ToothId, ToothState> _states;
   final List<Finding> _onChart;
   final Set<int> _ticked = {};
+
+  /// Puts back what the dentist changed before ([ReviewEdits.findingTeeth]
+  /// and [ReviewEdits.findingTicks]). A finding a later draft no longer has
+  /// takes its correction with it.
+  void restore(ReviewEdits edits) {
+    for (var i = 0; i < _rows.length; i++) {
+      final key = ReviewEdits.findingKey(_dictated[i]);
+      final tooth = ToothId.tryParse(edits.findingTeeth[key] ?? '');
+      if (tooth != null) setTooth(i, tooth);
+      final ticked = edits.findingTicks[key];
+      if (ticked != null) tick(i, ticked: ticked);
+    }
+  }
+
+  /// The teeth to keep in [ReviewEdits.findingTeeth].
+  Map<String, String> get keptTeeth => {
+    for (var i = 0; i < _rows.length; i++)
+      if (_rows[i].tooth != _dictated[i].tooth)
+        ReviewEdits.findingKey(_dictated[i]): _rows[i].tooth.storageKey,
+  };
+
+  /// The ticks to keep in [ReviewEdits.findingTicks]: those that are not
+  /// what the chart would have them be.
+  Map<String, bool> get keptTicks => {
+    for (var i = 0; i < _rows.length; i++)
+      if (isTicked(i) != proposal(i).tickedAtFirst)
+        ReviewEdits.findingKey(_dictated[i]): isTicked(i),
+  };
 
   /// Number of rows.
   int get length => _rows.length;

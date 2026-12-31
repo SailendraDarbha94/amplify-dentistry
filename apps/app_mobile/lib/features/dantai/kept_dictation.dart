@@ -20,6 +20,9 @@ class ReviewEdits {
     this.untickedSections = const {},
     this.historyTicks = const {},
     this.untickedRx = const {},
+    this.findingTeeth = const {},
+    this.findingTicks = const {},
+    this.untickedVisit,
   });
 
   /// Parses the stored form; anything malformed is dropped.
@@ -35,17 +38,21 @@ class ReviewEdits {
         for (final item in value)
           if (item is String) item,
     };
-    final ticks = json['historyTicks'];
+    Map<String, bool> ticks(Object? value) => {
+      if (value is Map)
+        for (final MapEntry(:key, :value) in value.entries)
+          if (key is String && value is bool) key: value,
+    };
+    final visit = json['untickedVisit'];
     return ReviewEdits(
       text: texts(json['text']),
       editedFrom: texts(json['editedFrom']),
       untickedSections: names(json['untickedSections']),
-      historyTicks: {
-        if (ticks is Map)
-          for (final MapEntry(:key, :value) in ticks.entries)
-            if (key is String && value is bool) key: value,
-      },
+      historyTicks: ticks(json['historyTicks']),
       untickedRx: names(json['untickedRx']),
+      findingTeeth: texts(json['findingTeeth']),
+      findingTicks: ticks(json['findingTicks']),
+      untickedVisit: visit is String ? visit : null,
     );
   }
 
@@ -66,17 +73,45 @@ class ReviewEdits {
   /// Prescription lines the dentist unticked, by [rxKey].
   final Set<String> untickedRx;
 
+  /// Findings for the tooth chart whose tooth the dentist corrected: the
+  /// FDI number they were moved to, by [findingKey].
+  final Map<String, String> findingTeeth;
+
+  /// Findings whose tick the dentist set, by [findingKey].
+  final Map<String, bool> findingTicks;
+
+  /// The next visit the dentist unticked, as [visitKey] names it. Another
+  /// one dictated later is offered again.
+  final String? untickedVisit;
+
   /// Whether nothing was changed.
   bool get isEmpty =>
       text.isEmpty &&
       untickedSections.isEmpty &&
       historyTicks.isEmpty &&
-      untickedRx.isEmpty;
+      untickedRx.isEmpty &&
+      findingTeeth.isEmpty &&
+      findingTicks.isEmpty &&
+      untickedVisit == null;
 
   /// How a dictated prescription line is told from the others: its place
   /// in the list can change when more is dictated.
   static String rxKey(DictatedRxLine line) =>
       '${line.drug}|${line.strength ?? ''}'.toLowerCase();
+
+  /// How a dictated finding is told from the others: a draft holds one per
+  /// tooth and kind, and its words may change when more is dictated.
+  static String findingKey(DictatedFinding finding) =>
+      '${finding.tooth.storageKey}|${finding.kind.name}';
+
+  /// How a dictated next visit is told from another: by when it is.
+  static String visitKey(DictatedNextVisit visit) => [
+    visit.count,
+    visit.unit?.name,
+    visit.weekday,
+    visit.day,
+    visit.month,
+  ].map((part) => part ?? '').join('|');
 
   /// Stored form.
   Map<String, Object?> toJson() => {
@@ -85,6 +120,9 @@ class ReviewEdits {
     'untickedSections': untickedSections.toList()..sort(),
     'historyTicks': historyTicks,
     'untickedRx': untickedRx.toList()..sort(),
+    'findingTeeth': findingTeeth,
+    'findingTicks': findingTicks,
+    'untickedVisit': untickedVisit,
   };
 
   @override
@@ -94,7 +132,10 @@ class ReviewEdits {
       mapEquals(other.editedFrom, editedFrom) &&
       setEquals(other.untickedSections, untickedSections) &&
       mapEquals(other.historyTicks, historyTicks) &&
-      setEquals(other.untickedRx, untickedRx);
+      setEquals(other.untickedRx, untickedRx) &&
+      mapEquals(other.findingTeeth, findingTeeth) &&
+      mapEquals(other.findingTicks, findingTicks) &&
+      other.untickedVisit == untickedVisit;
 
   @override
   int get hashCode => Object.hash(
@@ -102,6 +143,9 @@ class ReviewEdits {
     Object.hashAllUnordered(untickedSections),
     Object.hashAllUnordered(historyTicks.keys),
     Object.hashAllUnordered(untickedRx),
+    Object.hashAllUnordered(findingTeeth.keys),
+    Object.hashAllUnordered(findingTicks.keys),
+    untickedVisit,
   );
 }
 

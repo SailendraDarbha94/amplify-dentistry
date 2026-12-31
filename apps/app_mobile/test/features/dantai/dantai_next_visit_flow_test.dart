@@ -172,6 +172,25 @@ void main() {
     );
     // Nothing said, or a day that does not exist: no offer.
     expect(NextVisitOffer.of(null, now: _now), isNull);
+    // Kept from Monday and approved on Thursday: Monday's week, at the
+    // present time of day.
+    expect(
+      NextVisitOffer.of(
+        _visit,
+        now: _now,
+        dictatedAt: DateTime(2026, 12, 28, 18, 40).toUtc(),
+      )!.startsAt,
+      DateTime(2027, 1, 4, 11, 17),
+    );
+    // "Tomorrow" said on Monday has gone by.
+    expect(
+      NextVisitOffer.of(
+        const DictatedNextVisit(count: 1, unit: NextVisitUnit.days),
+        now: _now,
+        dictatedAt: DateTime(2026, 12, 28, 18, 40).toUtc(),
+      ),
+      isNull,
+    );
     expect(
       NextVisitOffer.of(const DictatedNextVisit(day: 30, month: 2), now: _now),
       isNull,

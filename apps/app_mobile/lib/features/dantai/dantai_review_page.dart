@@ -90,7 +90,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
     final changes = historyChanges(draft.history, onFile);
     setState(() {
       _draft = draft;
-      _chart = chart;
+      _chart = chart..restore(edits);
       _onFile = onFile;
       _drugs = drugs;
       for (final key in dictatedNoteSectionKeys) {
@@ -114,7 +114,11 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       _visit = NextVisitOffer.of(
         draft.nextVisit,
         now: ref.read(clockProvider)(),
+        dictatedAt: session.restoredFrom,
       );
+      final visit = _visit?.visit;
+      _bookVisit =
+          visit == null || edits.untickedVisit != ReviewEdits.visitKey(visit);
       _tickedChanges.addAll([
         for (final c in changes)
           if (edits.historyTicks[c.id] ?? !c.removes) c.id,
@@ -156,6 +160,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
               for (final i in _untickedRx)
                 if (i < _draft.prescription.length)
                   ReviewEdits.rxKey(_draft.prescription[i]),
+            },
+            findingTeeth: _chart.keptTeeth,
+            findingTicks: _chart.keptTicks,
+            untickedVisit: switch (_visit?.visit) {
+              final visit? when !_bookVisit => ReviewEdits.visitKey(visit),
+              _ => null,
             },
           ),
         );
@@ -249,15 +259,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
     );
     if (!mounted) return;
     if (wrongFile != null) {
-      final yes = await ConfirmSheet.show(
-        context,
-        title: DantaiStrings.patientCheckConfirmTitle(wrongFile.fileName),
-        message: DantaiStrings.patientCheck(wrongFile),
-        confirmLabel: DantaiStrings.patientCheckConfirm,
-        cancelLabel: DantaiStrings.patientCheckCancel,
-        icon: Icons.person_search_outlined,
-      );
-      if (!yes || !mounted) return;
+      if (!await confirmPatient(context, wrongFile) || !mounted) return;
     }
     setState(() => _saving = true);
     final session = ref.read(dantaiSessionProvider(widget.patientId).notifier);
@@ -290,26 +292,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
           const SnackBar(content: Text(DantaiStrings.saved)),
         );
       }
-      final rx = approval.rxDraft;
-      final booking = _bookVisit ? _visit?.location(widget.patientId) : null;
-      final prescribe = '/patients/${widget.patientId}/prescriptions/new';
-      if (rx != null && booking != null) {
-        // The prescription first; the booking form waits behind it.
-        await openOver(
-          GoRouter.of(context),
-          under: booking,
-          over: prescribe,
-          extra: rx,
-        );
-      } else if (rx != null) {
-        context.pushReplacement(prescribe, extra: rx);
-      } else if (booking != null) {
-        context.pushReplacement(booking);
-      } else if (context.canPop()) {
-        context.pop();
-      } else {
-        context.pushReplacement('/patients/${widget.patientId}');
-      }
+      await leaveReview(
+        context,
+        patientId: widget.patientId,
+        rx: approval.rxDraft,
+        booking: _bookVisit ? _visit?.location(widget.patientId) : null,
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -391,27 +379,21 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
           if (!_chart.isEmpty) ...[
             ChartFindingsCard(
               review: _chart,
-              onChanged: () => setState(() {}),
+              onChanged: () {
+                setState(() {});
+                _keep();
+              },
               note: () => _review().note,
               noteFields: _text.values,
             ),
             const SizedBox(height: AppSpacing.md),
           ],
           if (_changes.isNotEmpty || _warnings.isNotEmpty)
-            SectionCard(
-              title: DantaiStrings.historySection,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final w in _warnings) NoticeCard(text: w),
-                  for (final c in _changes)
-                    HistoryChangeTile(
-                      change: c,
-                      included: _tickedChanges.contains(c.id),
-                      onChanged: (v) => _put(_tickedChanges, c.id, on: v),
-                    ),
-                ],
-              ),
+            HistoryChangesCard(
+              changes: _changes,
+              warnings: _warnings,
+              ticked: _tickedChanges,
+              onChanged: (id, on) => _put(_tickedChanges, id, on: on),
             ),
           if (_changes.isNotEmpty || _warnings.isNotEmpty)
             const SizedBox(height: AppSpacing.md),
@@ -421,25 +403,18 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
               offer: _visit!,
               included: _bookVisit,
               afterPrescription: carries,
-              onChanged: (v) => setState(() => _bookVisit = v),
+              onChanged: (v) {
+                setState(() => _bookVisit = v);
+                _keep();
+              },
             ),
             const SizedBox(height: AppSpacing.md),
           ],
           if (proposals.isNotEmpty)
-            SectionCard(
-              title: DantaiStrings.rxSection,
-              subtitle: DantaiStrings.rxHint,
-              child: Column(
-                children: [
-                  for (var i = 0; i < proposals.length; i++)
-                    RxProposalTile(
-                      index: i,
-                      proposal: proposals[i],
-                      included: !_untickedRx.contains(i),
-                      onChanged: (v) => _put(_untickedRx, i, on: !v),
-                    ),
-                ],
-              ),
+            RxProposalsCard(
+              proposals: proposals,
+              unticked: _untickedRx,
+              onChanged: (i, on) => _put(_untickedRx, i, on: !on),
             ),
           if (transcript.isNotEmpty) HeardTile(transcript: transcript),
         ],
