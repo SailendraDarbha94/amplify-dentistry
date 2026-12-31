@@ -222,6 +222,74 @@ void main() {
     expect((env.store as MemoryDictationStore).kept, isEmpty);
   });
 
+  testWidgets('a medical-history tick set by the dentist comes back as it was '
+      'left, not as it first stood', (tester) async {
+    var env = await DantaiTestEnv.open();
+    addTearDown(() => env.close());
+    // On file: asthma. Dictated: an allergy and diabetes (ticked at first),
+    // and no asthma (a "no" against the file is never ticked at first).
+    await env.repos.clinical.recordMedicalHistory(
+      testCtx,
+      MedicalHistory(
+        id: 'mh-asthma',
+        clinicId: testClinicId,
+        patientId: testPatientId,
+        recordedAt: testNow,
+        recordedBy: testDentistId,
+        asthma: true,
+        createdAt: testNow,
+      ),
+    );
+    env.backend.heard.add('allergic to penicillin diabetic no asthma');
+    env.backend.drafts.add(
+      const DraftResult(
+        draft: CaseDraft(
+          note: {'chiefComplaint': 'Pain'},
+          history: HistoryPatch(
+            answers: [
+              HistoryAnswer(key: 'diabetes', yes: true),
+              HistoryAnswer(key: 'asthma', yes: false),
+            ],
+            allergies: [DictatedAllergy(substance: 'Penicillin')],
+          ),
+        ),
+      ),
+    );
+    bool ticked(String id) =>
+        tester.widget<CheckboxListTile>(_key('dantai-history-$id')).value!;
+
+    await env.pumpApp(tester);
+    await _tap(tester, 'qa-dantai');
+    await _dictate(tester, env);
+    await _tap(tester, 'dantai-review');
+    expect(ticked('allergy:penicillin'), isTrue);
+    expect(ticked('answer:diabetes'), isTrue);
+    expect(ticked('answer:asthma'), isFalse);
+    await _tap(tester, 'dantai-history-allergy:penicillin');
+    await _tap(tester, 'dantai-history-answer:asthma');
+
+    void expectAsLeft() {
+      expect(ticked('allergy:penicillin'), isFalse);
+      expect(ticked('answer:asthma'), isTrue);
+      expect(ticked('answer:diabetes'), isTrue);
+    }
+
+    await _tap(tester, 'dantai-dictate-more');
+    await _tap(tester, 'dantai-review');
+    expectAsLeft();
+
+    env = await _reopen(tester, env);
+    await _tap(tester, 'qa-dantai');
+    await _tap(tester, 'dantai-review');
+    expectAsLeft();
+
+    await _tap(tester, 'dantai-approve');
+    final saved = await env.repos.clinical.latestMedicalHistory(testPatientId);
+    expect(saved!.allergies, isEmpty);
+    expect(saved.diabetes, isTrue);
+    expect(saved.asthma, isFalse);
+  });
+
   testWidgets('a dictation waiting for approval is listed on the home page '
       'and opens from there', (tester) async {
     var env = await DantaiTestEnv.open();
