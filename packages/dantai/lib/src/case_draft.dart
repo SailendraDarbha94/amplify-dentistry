@@ -2,6 +2,7 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:meta/meta.dart';
 
 import 'dictated_finding.dart';
+import 'next_visit.dart';
 
 /// Case-sheet sections a dictation may fill, by terminology section key
 /// (`caseSheetSections`), in case-sheet order. The medical history has its
@@ -300,6 +301,7 @@ class CaseDraft {
     this.history = const HistoryPatch(),
     this.prescription = const [],
     this.findings = const [],
+    this.nextVisit,
   });
 
   /// Parses a draft, keeping only what this build understands: note
@@ -336,6 +338,7 @@ class CaseDraft {
           ?DictatedRxLine.fromJson(item),
       ],
       findings: findings.values.take(maxDictatedFindings).toList(),
+      nextVisit: DictatedNextVisit.fromJson(json['nextVisit']),
     );
   }
 
@@ -352,6 +355,11 @@ class CaseDraft {
   /// Findings the dentist stated for a tooth, for the tooth chart.
   final List<DictatedFinding> findings;
 
+  /// When the dentist said the patient should come back, if they said it.
+  /// It is not for the case file and is never saved with it: it travels
+  /// with the draft so that the review page can offer the booking form.
+  final DictatedNextVisit? nextVisit;
+
   /// Whether the dictation produced nothing to review.
   bool get isEmpty =>
       note.isEmpty &&
@@ -365,5 +373,6 @@ class CaseDraft {
     'history': history.toJson(),
     'prescription': [for (final l in prescription) l.toJson()],
     'findings': [for (final f in findings) f.toJson()],
+    'nextVisit': nextVisit?.toJson(),
   };
 }

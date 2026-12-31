@@ -32,6 +32,16 @@
     "alcohol"
   ],
   "frequencies": ["1-0-0", "0-0-1", "1-0-1", "1-1-1", "1-1-1-1", "SOS", "HS", "single dose"],
+  "nextVisitUnits": ["days", "weeks", "months"],
+  "nextVisitWeekdays": [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday"
+  ],
   "requiredQuestionIds": ["chiefComplaint", "allergies", "pregnancy"],
   "spokenKeys": ["name", "ageYears", "sex", "phone"],
   "findingKinds": ["caries", "fracture", "mobility", "missing"],

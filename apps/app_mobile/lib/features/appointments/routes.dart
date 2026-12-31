@@ -7,7 +7,7 @@ import 'reminders_page.dart';
 import 'schedule_page.dart';
 
 /// Appointment book routes: `/schedule` (day view), `/schedule/new`
-/// (`?patientId=&at=&chairId=&procedureId=`), `/schedule/reminders` and
+/// (`?patientId=&at=&chairId=&procedureId=&reason=`), `/schedule/reminders` and
 /// `/schedule/:appointmentId`.
 final List<RouteBase> appointmentsRoutes = [
   GoRoute(
@@ -23,6 +23,7 @@ final List<RouteBase> appointmentsRoutes = [
             at: state.uri.queryParameters['at'],
             chairId: state.uri.queryParameters['chairId'],
             procedureId: state.uri.queryParameters['procedureId'],
+            reason: state.uri.queryParameters['reason'],
           ),
         ),
       ),

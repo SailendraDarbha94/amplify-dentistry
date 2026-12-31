@@ -65,7 +65,8 @@ const List<String> _heard = [
       'three days, worse at night.',
   'Pain in the lower left back tooth since three days, worse at night. '
       'Tender on percussion. Irreversible pulpitis. Plan root canal '
-      'treatment. Amoxicillin 500 three times a day for five days and '
+      'treatment. Review after one week. Amoxicillin 500 three times a day '
+      'for five days and '
       'ibuprofen 400.',
   'Tooth 36. 37 has deep caries, mesial. 18 is missing. Amoxicillin one '
       'capsule. Ibuprofen one tablet twice a day for three days after food. '
@@ -92,6 +93,7 @@ final List<DraftResult> _drafts = [
         'intraoralExamination': 'Tender on percussion',
         'provisionalDiagnosis': 'Irreversible pulpitis',
         'treatmentPlan': 'Root canal treatment',
+        'followUp': 'Review after 1 week',
       },
       prescription: [
         DictatedRxLine(
@@ -102,6 +104,7 @@ final List<DraftResult> _drafts = [
         ),
         DictatedRxLine(drug: 'Ibuprofen', strength: '400 mg'),
       ],
+      nextVisit: _nextVisit,
     ),
     questions: [DraftQuestion(id: 'tooth', text: 'Which tooth is it?')],
   ),
@@ -114,6 +117,7 @@ final List<DraftResult> _drafts = [
             '36 tender on percussion. 37 deep caries, mesial. 18 missing',
         'provisionalDiagnosis': 'Irreversible pulpitis 36',
         'treatmentPlan': 'Root canal treatment 36',
+        'followUp': 'Review after 1 week',
       },
       history: const HistoryPatch(
         answers: [
@@ -151,6 +155,15 @@ final List<DraftResult> _drafts = [
           instructions: 'after food',
         ),
       ],
+      nextVisit: _nextVisit,
     ),
   ),
 ];
+
+/// The next visit as dictated: the review page works out the day and, once
+/// approved, the booking form opens with it.
+const DictatedNextVisit _nextVisit = DictatedNextVisit(
+  count: 1,
+  unit: NextVisitUnit.weeks,
+  said: 'review after one week',
+);

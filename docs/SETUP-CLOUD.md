@@ -638,6 +638,9 @@ status and error code of each failure.
   mobility and a missing tooth are drafted, each only when said for one named tooth.
 - A "no" to a history question is recorded only against a "yes" on file; with no history on file it is
   not saved.
+- A next visit the dentist dictates ("review after one week", "next Monday", "on the 15th") only opens
+  the booking form with that day after approval; the dentist books there. A range ("a week or ten
+  days"), a condition ("if it still hurts") or more than one visit is left in the note.
 - No per-clinic drug or key-term list is sent to the speech service; the built-in list is used
   (`supabase/functions/_shared/dantai_keyterms.ts`).
 - No rate table, spend cap or invoice for the add-on.

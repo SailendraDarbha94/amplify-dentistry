@@ -11,6 +11,9 @@
 // through app.dantai_gate, asks Claude for the draft under a JSON schema, checks the answer against
 // that schema again, books the tokens to the meter and returns. The model only structures what the
 // dentist said; the prompt in _shared/dantai_prompt.ts says why and how.
+// draft.nextVisit is when the dentist said the patient should come back, as it was said (an interval, a
+// day of the week or a date; null when none was said): the function works out no date, and the phone
+// only opens its booking form with the day.
 // Errors are { error: not_enabled | not_allowed | rejected | busy | failed }.
 // Nothing is stored. Logs carry ids, token counts and error codes, never the transcript or the draft.
 // Environment: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (platform), ANTHROPIC_API_KEY,

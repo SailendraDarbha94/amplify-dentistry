@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import 'chart_proposal.dart';
 import 'dantai_chart_section.dart';
 import 'dantai_review_model.dart';
+import 'dantai_review_next_visit.dart';
 import 'dantai_review_sections.dart';
 import 'dantai_session.dart';
 import 'dantai_strings.dart';
@@ -62,6 +63,10 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
   List<Drug> _drugs = const [];
   bool _loading = true;
   bool _saving = false;
+  // The next visit the dentist dictated, and whether the booking form
+  // opens for it after approval.
+  NextVisitOffer? _visit;
+  bool _bookVisit = true;
 
   @override
   void initState() {
@@ -106,6 +111,10 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       _untickedSections.addAll(edits.untickedSections);
       _changes = changes;
       _warnings = historyWarnings(draft.history, onFile);
+      _visit = NextVisitOffer.of(
+        draft.nextVisit,
+        now: ref.read(clockProvider)(),
+      );
       _tickedChanges.addAll([
         for (final c in changes)
           if (edits.historyTicks[c.id] ?? !c.removes) c.id,
@@ -141,8 +150,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
             untickedSections: {..._untickedSections},
             historyTicks: {
               for (final c in _changes)
-                if (_tickedChanges.contains(c.id) == c.removes)
-                  c.id: c.removes,
+                if (_tickedChanges.contains(c.id) == c.removes) c.id: c.removes,
             },
             untickedRx: {
               for (final i in _untickedRx)
@@ -283,11 +291,20 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
         );
       }
       final rx = approval.rxDraft;
-      if (rx != null) {
-        context.pushReplacement(
-          '/patients/${widget.patientId}/prescriptions/new',
+      final booking = _bookVisit ? _visit?.location(widget.patientId) : null;
+      final prescribe = '/patients/${widget.patientId}/prescriptions/new';
+      if (rx != null && booking != null) {
+        // The prescription first; the booking form waits behind it.
+        await openOver(
+          GoRouter.of(context),
+          under: booking,
+          over: prescribe,
           extra: rx,
         );
+      } else if (rx != null) {
+        context.pushReplacement(prescribe, extra: rx);
+      } else if (booking != null) {
+        context.pushReplacement(booking);
       } else if (context.canPop()) {
         context.pop();
       } else {
@@ -398,6 +415,16 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
             ),
           if (_changes.isNotEmpty || _warnings.isNotEmpty)
             const SizedBox(height: AppSpacing.md),
+          // Under the note, whose last section is the follow-up it was said in.
+          if (_visit != null) ...[
+            NextVisitCard(
+              offer: _visit!,
+              included: _bookVisit,
+              afterPrescription: carries,
+              onChanged: (v) => setState(() => _bookVisit = v),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (proposals.isNotEmpty)
             SectionCard(
               title: DantaiStrings.rxSection,
@@ -421,7 +448,11 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
         minimum: AppSpacing.screenPadding,
         child: BigActionButton(
           key: const ValueKey('dantai-approve'),
-          label: carries ? DantaiStrings.approveThenRx : DantaiStrings.approve,
+          label: carries
+              ? DantaiStrings.approveThenRx
+              : _visit != null && _bookVisit
+              ? DantaiStrings.approveThenBook
+              : DantaiStrings.approve,
           icon: Icons.check,
           loading: _saving,
           onPressed: _saving ? null : _approve,
