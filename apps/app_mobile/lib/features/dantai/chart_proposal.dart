@@ -6,6 +6,8 @@ import 'package:ampdent_mobile/features/chart/finding_tab.dart'
     show icd10ForIcdas;
 import 'package:flutter/foundation.dart';
 
+import 'note_teeth.dart';
+
 /// Why a dictated finding arrives unticked on the review page: what the
 /// tooth chart already says about the tooth. The dentist can still tick it.
 enum ChartCaution {
@@ -200,6 +202,18 @@ class ChartReview {
     }
     return byKey.values.toList();
   }
+
+  /// The correction made to row [i]'s tooth, or null when it is on the
+  /// tooth that was dictated.
+  ToothCorrection? correction(int i) => _rows[i].tooth == _dictated[i].tooth
+      ? null
+      : ToothCorrection(from: _dictated[i].tooth, to: _rows[i].tooth);
+
+  /// Every correction made, ticked rows or not: a finding that will not go
+  /// on the chart was still dictated for another tooth than it is on.
+  Set<ToothCorrection> get corrections => {
+    for (var i = 0; i < _rows.length; i++) ?correction(i),
+  };
 
   /// How many ticked rows are on another tooth than the one dictated.
   int get correctedTeeth => [

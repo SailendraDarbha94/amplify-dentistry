@@ -111,6 +111,8 @@ void main() {
     expect(_ticked(tester, 0), isTrue);
 
     await _tap(tester, 'dantai-approve');
+    await tester.tap(find.text(DantaiStrings.noteTeethSave));
+    await settle(tester);
     expect(env.location, '/patients/$testPatientId');
     expect(find.text(DantaiStrings.saved), findsOneWidget);
 
@@ -139,6 +141,68 @@ void main() {
     expect(meta['findingTeethCorrected'], 1);
   });
 
+  testWidgets('a corrected tooth: the note that still says the old one is '
+      'pointed out, never rewritten, and asked about on approval', (
+    tester,
+  ) async {
+    final env = await DantaiTestEnv.open();
+    addTearDown(env.close);
+    env.backend.heard.add('deep caries on 36 mesial and occlusal 18 missing');
+    env.backend.drafts.add(_examDraft);
+    await _dictateAndReview(tester, env);
+    await _tap(tester, 'dantai-review');
+    final corrected = _key('dantai-finding-corrected-0');
+    final field = _key('dantai-note-intraoralExamination');
+    expect(corrected, findsNothing);
+
+    await _changeTooth(tester, 0, '37');
+    expect(corrected, findsOneWidget);
+    expect(find.textContaining('The note still says 36'), findsOneWidget);
+    // The dentist's text is left alone.
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      '36 deep caries, 18 missing',
+    );
+
+    // Approving asks first; going back saves nothing.
+    await _tap(tester, 'dantai-approve');
+    expect(find.text(DantaiStrings.noteTeethTitle(['36'])), findsOneWidget);
+    await tester.tap(find.text(DantaiStrings.noteTeethCheck));
+    await settle(tester);
+    expect(await env.repos.chart.findings(testPatientId), isEmpty);
+    expect(await env.repos.appointments.openVisit(testPatientId), isNull);
+
+    // Corrected in the note as well: nothing left to point out or ask.
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '37 deep caries, 18 missing');
+    await settle(tester);
+    expect(find.textContaining('The note still says'), findsNothing);
+    expect(find.text(DantaiStrings.toothCorrected('36')), findsOneWidget);
+    await _tap(tester, 'dantai-approve');
+
+    expect(env.location, '/patients/$testPatientId');
+    final saved = await env.repos.chart.findings(testPatientId);
+    expect(saved.map((f) => f.tooth), contains(_t('37')));
+    final visit = (await env.repos.appointments.openVisit(testPatientId))!;
+    final note = (await env.repos.clinical.notesForVisit(visit.id)).single;
+    expect(note.toJson().toString(), contains('37 deep caries, 18 missing'));
+  });
+
+  testWidgets('a note section that is not saved, or that never named the '
+      'tooth, asks nothing', (tester) async {
+    final env = await DantaiTestEnv.open();
+    addTearDown(env.close);
+    env.backend.heard.add('deep caries on 36 mesial and occlusal 18 missing');
+    env.backend.drafts.add(_examDraft);
+    await _dictateAndReview(tester, env);
+    await _tap(tester, 'dantai-review');
+    await _changeTooth(tester, 0, '37');
+    await _tap(tester, 'dantai-note-tick-intraoralExamination');
+    expect(find.textContaining('The note still says'), findsNothing);
+    await _tap(tester, 'dantai-approve');
+    expect(env.location, '/patients/$testPatientId');
+  });
+
   testWidgets('a row the chart speaks against is saved when the dentist ticks '
       'it, and a tooth moved onto such a tooth loses its tick', (tester) async {
     final env = await DantaiTestEnv.open();
@@ -161,6 +225,8 @@ void main() {
     await _tap(tester, 'dantai-finding-1');
     expect(_ticked(tester, 1), isTrue);
     await _tap(tester, 'dantai-approve');
+    await tester.tap(find.text(DantaiStrings.noteTeethSave));
+    await settle(tester);
 
     final saved = (await env.repos.chart.findings(testPatientId)).single;
     expect(saved.tooth, _t('18'));

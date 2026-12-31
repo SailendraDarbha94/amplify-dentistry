@@ -138,6 +138,14 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       );
       return;
     }
+    if (!await confirmNoteTeeth(
+          context,
+          note: review.note,
+          corrections: _chart.corrections,
+        ) ||
+        !mounted) {
+      return;
+    }
     // The dictation names someone else: saving to this file needs a yes.
     final wrongFile = await ref.read(
       patientCheckProvider(widget.patientId).future,
@@ -269,7 +277,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
             ),
           if (_text.isNotEmpty) const SizedBox(height: AppSpacing.md),
           if (!_chart.isEmpty) ...[
-            ChartFindingsCard(review: _chart, onChanged: () => setState(() {})),
+            ChartFindingsCard(
+              review: _chart,
+              onChanged: () => setState(() {}),
+              note: () => _review().note,
+              noteFields: _text.values,
+            ),
             const SizedBox(height: AppSpacing.md),
           ],
           if (_changes.isNotEmpty || _warnings.isNotEmpty)

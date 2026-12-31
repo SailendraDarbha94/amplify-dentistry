@@ -139,6 +139,27 @@ void main() {
     });
   }
 
+  testWidgets('a corrected tooth the note still names fits at 360 wide', (
+    tester,
+  ) async {
+    final review = _review()..setTooth(0, _t('47'));
+    await _pump(
+      tester,
+      ToothNotation.palmer,
+      ChartFindingsCard(
+        review: review,
+        onChanged: () {},
+        note: () => const {
+          'intraoralExamination': '36 deep caries',
+          'provisionalDiagnosis': 'Irreversible pulpitis 36',
+        },
+      ),
+    );
+    expect(find.textContaining('The note still says 36'), findsOneWidget);
+    final problems = _faults(tester);
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  });
+
   testWidgets('the draft summary with every badge fits at 360 wide', (
     tester,
   ) async {

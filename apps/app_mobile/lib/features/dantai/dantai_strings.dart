@@ -209,6 +209,30 @@ abstract final class DantaiStrings {
   /// Label of its field.
   static const String toothNumber = 'Tooth number';
 
+  /// On a finding whose tooth was corrected: the tooth as dictated.
+  static String toothCorrected(String from) => 'Changed from tooth $from.';
+
+  /// The same while the note still names the old tooth, which it writes in
+  /// FDI ([fdi]) whatever the clinic's notation.
+  static String toothCorrectedNote(String from, String fdi, String sections) =>
+      'Changed from tooth $from on the chart only. The note still says $fdi '
+      '($sections). Change it there if it means this tooth.';
+
+  /// Asked on approval while the note still names a corrected tooth.
+  static String noteTeethTitle(List<String> fdi) =>
+      'The note still says ${fdi.join(' and ')}';
+
+  /// Under that question: which sections, and what saving does.
+  static String noteTeeth(String sections) =>
+      'You changed that tooth number on the chart, but not in the note '
+      '($sections). The note is saved exactly as it reads.';
+
+  /// Goes back to the note.
+  static const String noteTeethCheck = 'Check the note';
+
+  /// Saves the note as it reads.
+  static const String noteTeethSave = 'Save as it is';
+
   /// Shown when what was typed is not a tooth in the clinic's notation.
   static String notATooth(String typed) =>
       '"$typed" is not a tooth number. The tooth was not changed.';
