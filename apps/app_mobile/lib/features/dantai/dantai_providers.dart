@@ -6,6 +6,7 @@ import 'package:ampdent_mobile/features/notes/medical_history_model.dart';
 import 'package:ampdent_terminology/ampdent_terminology.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'listening_signal.dart';
 import 'microphone.dart';
 import 'supabase_dantai_backend.dart';
 
@@ -32,6 +33,11 @@ final Provider<Microphone> microphoneProvider = Provider<Microphone>((ref) {
   ref.onDispose(microphone.dispose);
   return microphone;
 });
+
+/// How the phone says that the microphone turned itself off; tests
+/// override it with a fake.
+final Provider<ListeningSignal> listeningSignalProvider =
+    Provider<ListeningSignal>((ref) => const PlatformListeningSignal());
 
 /// The clinic's dantAI add-on: switch and this month's use, from
 /// `get_dantai_status`. Null when the phone cannot reach the server

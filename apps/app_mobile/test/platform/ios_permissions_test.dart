@@ -54,8 +54,8 @@ void main() {
     });
   }
 
-  test('Android asks for the microphone and the fingerprint prompt, and for '
-      'nothing it does not use', () {
+  test('Android asks for the microphone, the fingerprint prompt and the '
+      'vibration, and for nothing it does not use', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     final asked = RegExp(
@@ -63,6 +63,8 @@ void main() {
     ).allMatches(manifest).map((m) => m.group(1)).toSet();
     // Photos go through the system camera and picker, which need none.
     // USE_BIOMETRIC is the app lock's fingerprint prompt (local_auth).
-    expect(asked, {'INTERNET', 'RECORD_AUDIO', 'USE_BIOMETRIC'});
+    // VIBRATE is dantAI's signal that the microphone turned itself off
+    // (features/dantai/listening_signal.dart); Android asks nobody for it.
+    expect(asked, {'INTERNET', 'RECORD_AUDIO', 'USE_BIOMETRIC', 'VIBRATE'});
   });
 }
