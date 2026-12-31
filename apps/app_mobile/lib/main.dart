@@ -26,6 +26,7 @@ import 'core/temp_sweep.dart';
 import 'features/app_lock/app_lock_controller.dart';
 import 'features/app_lock/app_lock_gate.dart';
 import 'features/app_lock/app_lock_store.dart';
+import 'features/dantai/dictation_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +46,10 @@ Future<void> main() async {
   unawaited(
     errors.attachStore(FileErrorReportStore(() async => store.directory)),
   );
+  // Unapproved dictations wait in the store folder too; the ones nobody
+  // came back to are removed (README "Where data lives").
+  final dictations = FileDictationStore(() async => store.directory);
+  unawaited(dictations.removeExpired(DateTime.now()));
   final db = AppDatabase.open(databaseName, directory: appStoreDirectory);
   const config = CloudConfig.fromEnvironment();
   const vault = PlatformDeviceVault();
@@ -79,6 +84,7 @@ Future<void> main() async {
         errorReporterProvider.overrideWithValue(errors),
         deviceVaultProvider.overrideWithValue(vault),
         initialAppLockProvider.overrideWithValue(appLock),
+        dictationStoreProvider.overrideWithValue(dictations),
       ],
       child: const AmpDentApp(),
     ),

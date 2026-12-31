@@ -7,10 +7,12 @@
 /// files offered for the name that was said. The demo patient has a history on file (an amoxicillin allergy among
 /// it), so the review shows the cases worth designing for: a changed
 /// answer, a new medicine, a drug held back by the allergy, a drug that
-/// goes on to the prescription.
+/// goes on to the prescription. The demo chart has 18 as missing, so of the
+/// two findings dictated for the tooth chart one arrives ticked and the
+/// other waits for the dentist.
 library;
 
-import 'package:ampdent_core/ampdent_core.dart' show Sex;
+import 'package:ampdent_core/ampdent_core.dart' show Sex, SurfaceSet, ToothId;
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 
 import '../../test/features/dantai/dantai_test_env.dart'
@@ -63,16 +65,17 @@ const List<String> _heard = [
       'three days, worse at night.',
   'Pain in the lower left back tooth since three days, worse at night. '
       'Tender on percussion. Irreversible pulpitis. Plan root canal '
-      'treatment. Amoxicillin 500 three times a day for five days and '
+      'treatment. Review after one week. Amoxicillin 500 three times a day '
+      'for five days and '
       'ibuprofen 400.',
-  'Tooth 36. Amoxicillin one capsule. Ibuprofen one tablet twice a day for '
-      'three days after food. HbA1c is 8.1 now, and he has started '
-      'amlodipine 5.',
+  'Tooth 36. 37 has deep caries, mesial. 18 is missing. Amoxicillin one '
+      'capsule. Ibuprofen one tablet twice a day for three days after food. '
+      'HbA1c is 8.1 now, and he has started amlodipine 5.',
 ];
 
-const List<DraftResult> _drafts = [
+final List<DraftResult> _drafts = [
   // From the Today page: the name said is what the files are offered for.
-  DraftResult(
+  const DraftResult(
     draft: CaseDraft(
       note: {
         'chiefComplaint':
@@ -82,7 +85,7 @@ const List<DraftResult> _drafts = [
     spoken: SpokenIdentity(name: 'Anil Kumar', ageYears: 36, sex: Sex.male),
   ),
   // After the first dictation: the tooth and two doses are still open.
-  DraftResult(
+  const DraftResult(
     draft: CaseDraft(
       note: {
         'chiefComplaint':
@@ -90,6 +93,7 @@ const List<DraftResult> _drafts = [
         'intraoralExamination': 'Tender on percussion',
         'provisionalDiagnosis': 'Irreversible pulpitis',
         'treatmentPlan': 'Root canal treatment',
+        'followUp': 'Review after 1 week',
       },
       prescription: [
         DictatedRxLine(
@@ -100,25 +104,41 @@ const List<DraftResult> _drafts = [
         ),
         DictatedRxLine(drug: 'Ibuprofen', strength: '400 mg'),
       ],
+      nextVisit: _nextVisit,
     ),
     questions: [DraftQuestion(id: 'tooth', text: 'Which tooth is it?')],
   ),
   // After the answers: nothing open.
   DraftResult(
     draft: CaseDraft(
-      note: {
+      note: const {
         'chiefComplaint': 'Pain in 36 for 3 days, worse at night',
-        'intraoralExamination': '36 tender on percussion',
+        'intraoralExamination':
+            '36 tender on percussion. 37 deep caries, mesial. 18 missing',
         'provisionalDiagnosis': 'Irreversible pulpitis 36',
         'treatmentPlan': 'Root canal treatment 36',
+        'followUp': 'Review after 1 week',
       },
-      history: HistoryPatch(
+      history: const HistoryPatch(
         answers: [
           HistoryAnswer(key: 'diabetes', yes: true, detail: 'HbA1c 8.1'),
         ],
         medications: ['Amlodipine 5 mg'],
       ),
-      prescription: [
+      findings: [
+        DictatedFinding(
+          tooth: ToothId.parse('37'),
+          kind: DictatedFindingKind.caries,
+          said: 'deep caries',
+          surfaces: SurfaceSet.parse('M'),
+        ),
+        DictatedFinding(
+          tooth: ToothId.parse('18'),
+          kind: DictatedFindingKind.missing,
+          said: 'missing',
+        ),
+      ],
+      prescription: const [
         DictatedRxLine(
           drug: 'Amoxicillin',
           strength: '500 mg',
@@ -135,6 +155,15 @@ const List<DraftResult> _drafts = [
           instructions: 'after food',
         ),
       ],
+      nextVisit: _nextVisit,
     ),
   ),
 ];
+
+/// The next visit as dictated: the review page works out the day and, once
+/// approved, the booking form opens with it.
+const DictatedNextVisit _nextVisit = DictatedNextVisit(
+  count: 1,
+  unit: NextVisitUnit.weeks,
+  said: 'review after one week',
+);

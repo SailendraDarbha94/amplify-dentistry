@@ -133,6 +133,11 @@ class DraftSummaryCard extends StatelessWidget {
                     label:
                         'Note: ${DantaiStrings.count(draft.note.length, 'section', 'sections')}',
                   ),
+                if (draft.findings.isNotEmpty)
+                  StatusBadge(
+                    label:
+                        'Chart: ${DantaiStrings.count(draft.findings.length, 'finding', 'findings')}',
+                  ),
                 if (history > 0)
                   StatusBadge(
                     label:

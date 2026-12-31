@@ -4,11 +4,13 @@
 // dantai-draft/index.ts supplies the model call, so these functions run in tests without a key.
 
 import { isUuid } from './dantai_auth.ts';
+import { cleanNextVisit, type NextVisit } from './dantai_next_visit.ts';
 import {
   DANTAI_SYSTEM_PROMPT,
   DraftOutput,
   type DraftOutputT,
   HISTORY_KEYS,
+  MAX_FINDINGS,
   MAX_MODEL_QUESTIONS,
   MAX_TRANSCRIPT_LENGTH,
   NOTE_SECTION_KEYS,
@@ -138,12 +140,28 @@ export function buildMessages(request: DraftRequest): ModelMessages {
   };
 }
 
+/** A finding the dentist stated for one tooth (`DictatedFinding` in Dart). */
+export interface DraftFinding {
+  /** FDI, two digits. */
+  tooth: string;
+  kind: string;
+  /** The dentist's words for it. */
+  said: string;
+  surfaces: string[];
+  /** Mobility grade as said, 1 to 3. */
+  grade: number | null;
+}
+
 /** What the phone gets back (`DraftResult.fromJson` in Dart). */
 export interface DraftResponse {
   draft: {
     note: Record<string, string>;
     history: DraftOutputT['history'];
     prescription: DraftOutputT['prescription'];
+    /** For the tooth chart; an app from before it ignores the list. */
+    findings: DraftFinding[];
+    /** When the dentist said to come back; an app from before the booking offer ignores it. */
+    nextVisit: NextVisit | null;
   };
   questions: { id: string; text: string }[];
   /**
@@ -163,6 +181,38 @@ const MAX_QUESTION_LENGTH = 160;
 const MAX_SPOKEN_NAME_LENGTH = 80;
 const MAX_SPOKEN_AGE = 120;
 const INDIAN_MOBILE = /^[6-9][0-9]{9}$/;
+const MAX_SAID_LENGTH = 120;
+/** FDI (ISO 3950): permanent 11 to 48, primary 51 to 85. */
+const FDI_TOOTH = /^(?:[1-4][1-8]|[5-8][1-5])$/;
+const SURFACED_KINDS = ['caries', 'fracture'];
+
+/**
+ * The findings for the tooth chart, tidied: one whose tooth is not an FDI number is dropped (a wrong
+ * tooth on the chart is worse than none), surfaces stay only where the chart records them, a
+ * mobility grade only as 1 to 3, and of two entries for the same tooth and kind the later one stands.
+ */
+export function cleanFindings(raw: DraftOutputT['findings']): DraftFinding[] {
+  const byKey = new Map<string, DraftFinding>();
+  for (const f of raw) {
+    const tooth = f.tooth.trim();
+    if (!FDI_TOOTH.test(tooth)) continue;
+    const grade = f.grade;
+    const key = `${tooth}|${f.kind}`;
+    // A correction replaces the earlier entry and takes its place at the end.
+    byKey.delete(key);
+    byKey.set(key, {
+      tooth,
+      kind: f.kind,
+      said: f.said.trim().slice(0, MAX_SAID_LENGTH),
+      surfaces: SURFACED_KINDS.includes(f.kind) ? [...new Set(f.surfaces)] : [],
+      grade: f.kind === 'mobility' && grade !== null && Number.isInteger(grade) && grade >= 1 &&
+          grade <= 3
+        ? grade
+        : null,
+    });
+  }
+  return [...byKey.values()].slice(0, MAX_FINDINGS);
+}
 
 /**
  * A dictated mobile number as its ten digits, or null when it is not one: the country code and a
@@ -182,9 +232,9 @@ function clean(value: string | null): string | null {
 
 /**
  * Checks the model's JSON against the schema and tidies it: blank text becomes absent, a course that
- * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), the
- * questions are cut to the cap, without skipped or malformed ones, and an age no patient has or a
- * number that is not a mobile number is dropped.
+ * is not a whole number of days from 1 to 90 loses its number (the app then asks for it), a finding
+ * without an FDI tooth is dropped (cleanFindings), the questions are cut to the cap, without skipped
+ * or malformed ones, and an age no patient has or a number that is not a mobile number is dropped.
  */
 export function finishDraft(
   raw: string,
@@ -253,7 +303,17 @@ export function finishDraft(
     phone: cleanMobile(out.spoken.phone),
   };
 
-  return { ok: true, value: { draft: { note, history, prescription }, questions, spoken } };
+  const findings = cleanFindings(out.findings);
+  const nextVisit = cleanNextVisit(out.nextVisit);
+
+  return {
+    ok: true,
+    value: {
+      draft: { note, history, prescription, findings, nextVisit },
+      questions,
+      spoken,
+    },
+  };
 }
 
 /** The parts of a model response the function reads. */

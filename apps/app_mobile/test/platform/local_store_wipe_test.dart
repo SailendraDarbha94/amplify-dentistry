@@ -11,6 +11,8 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/cloud_auth.dart' show continueOfflineKey;
 import 'package:ampdent_mobile/core/local_store_wipe.dart';
 import 'package:ampdent_mobile/features/consent/consent_service.dart';
+import 'package:ampdent_mobile/features/dantai/dictation_store.dart';
+import 'package:ampdent_mobile/features/dantai/kept_dictation.dart';
 import 'package:ampdent_mobile/features/notes/photos/photo_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -116,6 +118,20 @@ void main() {
     write(store, 'signatures/consent-1.png');
     write(store, 'signatures/consent-unrelated.png');
     final elsewhere = write(outside, 'iopa.png');
+    // Dictations waiting for approval, one in each of two clinics.
+    final dictations = FileDictationStore(() async => store);
+    for (final clinicId in [testClinicId, 'clinic-other']) {
+      await dictations.write(
+        clinicId,
+        KeptDictation(
+          patientId: testPatientId,
+          sessionId: 'session-1',
+          sequence: 1,
+          dictatedAt: t,
+          transcript: const ['pain lower left three days'],
+        ),
+      );
+    }
 
     await addImage('img-1', photo);
     // An absolute path from a build before the store folder, re-rooted by
@@ -143,6 +159,8 @@ void main() {
     );
 
     expect(has(store, 'clinics/$testClinicId'), isFalse);
+    expect(await dictations.all(testClinicId), isEmpty);
+    expect(await dictations.all('clinic-other'), hasLength(1));
     expect(has(store, 'licences/lic-1-1700000000000.jpg'), isFalse);
     expect(has(store, 'signatures/consent-1.png'), isFalse);
 

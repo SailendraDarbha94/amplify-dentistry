@@ -4,7 +4,10 @@
 /// dentist dictated.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart' show ToothState;
 import 'package:ampdent_dantai/ampdent_dantai.dart';
+
+import 'chart_proposal.dart';
 
 /// dantAI strings.
 abstract final class DantaiStrings {
@@ -107,6 +110,33 @@ abstract final class DantaiStrings {
       'The dictation and its draft are removed from this phone. Nothing '
       'was saved to the case file.';
 
+  /// Above a dictation that was read back after the app had closed;
+  /// [when] is when speech was last added to it.
+  static String restored(String when) =>
+      'This dictation from $when was kept when the app closed. Nothing is '
+      'saved to the case file until you approve it.';
+
+  /// Shown when the app closed with speech not yet turned into text: the
+  /// audio is not kept, so that part is gone.
+  static String lostSpeech(Duration unsent) {
+    final seconds = unsent.inSeconds < 1 ? 1 : unsent.inSeconds;
+    final length = seconds < 90
+        ? count(seconds, 'second', 'seconds')
+        : count((seconds / 60).round(), 'minute', 'minutes');
+    return 'The app closed before the last part of this dictation, about '
+        '$length, was turned into text. That part is lost. Dictate it again.';
+  }
+
+  /// Heading over the dictations still waiting on this phone.
+  static const String keptTitle = 'Waiting for your approval';
+
+  /// Under [keptTitle].
+  static const String keptHint =
+      'Kept on this phone, not in the case file yet. Tap one to review it.';
+
+  /// Under a patient's name in that list.
+  static String keptWhen(String when) => 'Dictated $when';
+
   /// Shown when the microphone heard no speech.
   static const String nothingHeard =
       'Nothing was heard. Hold the phone closer and try again.';
@@ -150,11 +180,101 @@ abstract final class DantaiStrings {
       'Drafted from your dictation. Edit anything, untick what you do not '
       'want, then approve.';
 
+  /// Under a section the dentist corrected, when a later dictation made
+  /// dantAI write that section differently: the correction stays in the
+  /// field and the new text is offered.
+  static const String newerDraft =
+      'Your correction is kept. From your latest dictation:';
+
+  /// Puts the new text in the field.
+  static const String useNewer = 'Use this';
+
+  /// Keeps the correction and stops offering the new text.
+  static const String keepMine = 'Keep mine';
+
   /// Section headings on the review page.
   static const String noteSection = 'Clinical note';
 
   /// Medical history section heading.
   static const String historySection = 'Medical history';
+
+  /// Tooth chart section heading.
+  static const String chartSection = 'Tooth chart';
+
+  /// Under the tooth chart heading.
+  static const String chartHint =
+      'Findings you dictated for a tooth. Ticked ones are marked on the '
+      'tooth chart when you approve.';
+
+  /// A finding's row: the tooth in the clinic's notation, then the finding.
+  static String chartFinding(String tooth, String finding, String? surfaces) =>
+      surfaces == null
+      ? 'Tooth $tooth: $finding'
+      : 'Tooth $tooth: $finding ($surfaces)';
+
+  /// Under a finding: the dentist's own words for it.
+  static String youSaid(String words) => 'You said "$words".';
+
+  /// Why a finding arrives unticked: what the chart says about the tooth.
+  static String chartCaution(ChartProposal proposal) {
+    final again = proposal.dictated.kind == DictatedFindingKind.missing;
+    return switch (proposal.caution) {
+      null => '',
+      ChartCaution.toothAbsent =>
+        'The chart ${again ? 'already has' : 'has'} this tooth as '
+            '${_absent(proposal.state)}. $_tickAnyway',
+      ChartCaution.toothUnerupted =>
+        'The chart has this tooth as not erupted. $_tickAnyway',
+      ChartCaution.implant => 'The chart has an implant here. $_tickAnyway',
+      ChartCaution.alreadyOnChart =>
+        'The chart already has this on the tooth. Tick to add it again.',
+    };
+  }
+
+  static const String _tickAnyway = 'Tick to add it anyway.';
+
+  static String _absent(ToothState? state) => switch (state) {
+    ToothState.extracted => 'extracted',
+    ToothState.exfoliated => 'shed',
+    _ => 'missing',
+  };
+
+  /// Button on a finding that corrects its tooth number.
+  static const String changeTooth = 'Change the tooth';
+
+  /// Title of the prompt for the corrected number.
+  static const String changeToothTitle = 'Which tooth is it?';
+
+  /// Label of its field.
+  static const String toothNumber = 'Tooth number';
+
+  /// On a finding whose tooth was corrected: the tooth as dictated.
+  static String toothCorrected(String from) => 'Changed from tooth $from.';
+
+  /// The same while the note still names the old tooth, which it writes in
+  /// FDI ([fdi]) whatever the clinic's notation.
+  static String toothCorrectedNote(String from, String fdi, String sections) =>
+      'Changed from tooth $from on the chart only. The note still says $fdi '
+      '($sections). Change it there if it means this tooth.';
+
+  /// Asked on approval while the note still names a corrected tooth.
+  static String noteTeethTitle(List<String> fdi) =>
+      'The note still says ${fdi.join(' and ')}';
+
+  /// Under that question: which sections, and what saving does.
+  static String noteTeeth(String sections) =>
+      'You changed that tooth number on the chart, but not in the note '
+      '($sections). The note is saved exactly as it reads.';
+
+  /// Goes back to the note.
+  static const String noteTeethCheck = 'Check the note';
+
+  /// Saves the note as it reads.
+  static const String noteTeethSave = 'Save as it is';
+
+  /// Shown when what was typed is not a tooth in the clinic's notation.
+  static String notATooth(String typed) =>
+      '"$typed" is not a tooth number. The tooth was not changed.';
 
   /// Prescription section heading.
   static const String rxSection = 'Prescription';
@@ -163,6 +283,28 @@ abstract final class DantaiStrings {
   static const String rxHint =
       'Not saved here. Approved lines open in a new prescription for you '
       'to check and issue.';
+
+  /// Next visit section heading.
+  static const String nextVisitSection = 'Next visit';
+
+  /// Under the next visit heading.
+  static const String nextVisitHint =
+      'Not booked here. After you approve, the booking form opens with '
+      'this day for you to check and book.';
+
+  /// Under the next visit heading when the prescription page opens first.
+  static const String nextVisitHintAfterRx =
+      'Not booked here. After you approve, the prescription opens first. '
+      'Go back from it and the booking form is there with this day.';
+
+  /// Under the day: the dentist's own words for when.
+  static String nextVisitSaid(String words) => 'You said "$words".';
+
+  /// Under the day: what the visit is for, when the dentist said it.
+  static String nextVisitReason(String reason) => 'For: $reason';
+
+  /// Approve button when only the booking form follows.
+  static const String approveThenBook = 'Approve, then booking';
 
   /// Approve button without prescription lines.
   static const String approve = 'Approve and save';
@@ -191,7 +333,8 @@ abstract final class DantaiStrings {
       'language model, through the clinic account. The app adds no patient '
       'name, phone number or address; what you say aloud is sent as you '
       'say it. Our server keeps neither the audio nor the text. The draft '
-      'stays on this phone until you approve it.';
+      'stays on this phone until you approve or discard it; one left '
+      'unapproved is removed after 7 days. The audio is never stored.';
 
   /// Status line when the add-on is on.
   static const String switchedOn = 'Switched on';

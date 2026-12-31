@@ -13,6 +13,7 @@ import 'package:ampdent_data/ampdent_data.dart';
 import 'package:ampdent_mobile/core/providers.dart';
 import 'package:ampdent_mobile/core/session.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_providers.dart';
+import 'package:ampdent_mobile/features/dantai/dictation_store.dart';
 import 'package:ampdent_mobile/features/dantai/microphone.dart';
 import 'package:ampdent_mobile/features/dantai/routes.dart';
 import 'package:ampdent_mobile/features/notes/routes.dart';
@@ -146,11 +147,20 @@ class FakeBackend implements DantaiBackend {
 
 /// In-memory database, fakes, container and router.
 class DantaiTestEnv {
-  DantaiTestEnv._(this.db, {required bool withBackend, DantaiStatus? status})
-    : repos = DriftRepositories(db) {
+  DantaiTestEnv._(
+    this.db, {
+    required bool withBackend,
+    DantaiStatus? status,
+    DictationStore? store,
+    DateTime Function()? clock,
+  }) : repos = DriftRepositories(db),
+       store = store ?? MemoryDictationStore(),
+       _withBackend = withBackend,
+       _status = status {
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        dictationStoreProvider.overrideWithValue(this.store),
         initialSessionProvider.overrideWithValue(
           const AppSession(
             deviceId: testDeviceId,
@@ -158,7 +168,7 @@ class DantaiTestEnv {
             memberId: testDentistId,
           ),
         ),
-        clockProvider.overrideWithValue(() => testNow),
+        clockProvider.overrideWithValue(clock ?? () => testNow),
         dantaiBackendProvider.overrideWithValue(withBackend ? backend : null),
         microphoneProvider.overrideWithValue(microphone),
         // The status is the server's; tests supply it.
@@ -187,6 +197,28 @@ class DantaiTestEnv {
   /// Repositories over [db].
   final DriftRepositories repos;
 
+  /// Where unapproved dictations wait; what a phone keeps in its store
+  /// folder.
+  final DictationStore store;
+
+  final bool _withBackend;
+  final DantaiStatus? _status;
+
+  /// The app closed and opened again: the same database and the same kept
+  /// dictations, everything in memory gone (new providers, a new router, a
+  /// microphone that is off and a backend with nothing scripted). [clock]
+  /// is the time of the new launch.
+  DantaiTestEnv restart({DateTime Function()? clock}) {
+    container.dispose();
+    return DantaiTestEnv._(
+      db,
+      withBackend: _withBackend,
+      status: _status,
+      store: store,
+      clock: clock,
+    );
+  }
+
   /// The fakes.
   final FakeMicrophone microphone = FakeMicrophone();
   final FakeBackend backend = FakeBackend();
@@ -204,6 +236,7 @@ class DantaiTestEnv {
   static Future<DantaiTestEnv> open({
     bool withBackend = true,
     DantaiStatus? status,
+    DictationStore? store,
   }) async {
     await initializeDateFormatting('en_IN');
     final db = AppDatabase.inMemory(seedOnOpen: false);
@@ -216,7 +249,12 @@ class DantaiTestEnv {
         patientNumber: await repos.clinics.nextPatientNumber(testCtx),
       ),
     );
-    return DantaiTestEnv._(db, withBackend: withBackend, status: status);
+    return DantaiTestEnv._(
+      db,
+      withBackend: withBackend,
+      status: status,
+      store: store,
+    );
   }
 
   /// Matched location of the top-most route.

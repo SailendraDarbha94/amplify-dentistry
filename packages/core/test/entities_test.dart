@@ -798,6 +798,34 @@ void main() {
     expect(states.length, 2);
   });
 
+  test('currentToothStates: at the same instant a record somebody made '
+      'stands over an age default, in either order', () {
+    final at = DateTime.utc(2026, 10, 25, 9);
+    ToothStateRecord rec(String id, ToothState s, ToothStateSource source) =>
+        ToothStateRecord(
+          id: id,
+          clinicId: _clinic,
+          patientId: _patient,
+          tooth: ToothId.parse('46'),
+          state: s,
+          effectiveFrom: at,
+          source: source,
+          recordedBy: _provider,
+          createdAt: at,
+        );
+    final seeded = rec('a', ToothState.present, ToothStateSource.ageDefault);
+    final marked = rec('b', ToothState.missing, ToothStateSource.clinician);
+    for (final records in [
+      [seeded, marked],
+      [marked, seeded],
+    ]) {
+      expect(
+        currentToothStates(records)[ToothId.parse('46')],
+        ToothState.missing,
+      );
+    }
+  });
+
   group('Invoice dentist', () {
     test('withDentist freezes the member; drafts have no dentist', () {
       final draft = _invoice(

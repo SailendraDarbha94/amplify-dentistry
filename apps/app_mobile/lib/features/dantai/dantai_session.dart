@@ -9,12 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dantai_providers.dart';
 import 'dantai_session_state.dart';
+import 'dictation_store.dart';
+import 'kept_dictation.dart';
 import 'microphone.dart';
 
 export 'dantai_session_state.dart';
 
+part 'dantai_session_handoff.dart';
+part 'dantai_session_keeping.dart';
+
 /// The dictation of one patient, by patient id. Kept alive between the
-/// dictation and the review page; [DantaiSessionNotifier.discard] or an
+/// dictation and the review page, and on the phone between launches
+/// (`dantai_session_keeping.dart`); [DantaiSessionNotifier.discard] or an
 /// approval ends it. The key null is the dictation started from the home
 /// screen, before the dentist has chosen whose file it goes to.
 final dantaiSessionProvider =
@@ -48,6 +54,21 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
   bool _stopping = false;
   late Microphone _microphone;
 
+  /// Keeping the dictation on the phone (`dantai_session_keeping.dart`):
+  /// the keeper (null without a clinic), the read at the start, when
+  /// speech was last added and how many clips had been heard by then.
+  DictationKeeper? _keeper;
+  Future<void> _restoring = Future<void>.value();
+  bool _restoreDone = false;
+  DateTime Function() _clock = DateTime.now;
+  DateTime? _dictatedAt;
+  int _keptClips = 0;
+
+  // For the part file: `ref` and `state` are protected.
+  Ref get _ref => ref;
+  DantaiSessionState get _state => state;
+  set _state(DantaiSessionState value) => state = value;
+
   /// Clips heard when the microphone was last turned on, and when the last
   /// draft was written: a run that adds nothing says so and drafts nothing.
   int _heardAtStart = 0;
@@ -65,11 +86,20 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
       unawaited(microphone.stop());
       level.dispose();
     });
+    // What the phone kept of an unapproved dictation is read back, and
+    // from then on every change is kept.
+    listenSelf((_, next) => _keep(next));
+    _startKeeping();
     return const DantaiSessionState();
   }
 
+  /// Completes once what the phone kept of this dictation has been read
+  /// back; whoever is about to review or replace it waits for this.
+  Future<void> get restored => _restoring;
+
   /// Turns the microphone on.
   Future<void> start() async {
+    await _restoring;
     if (state.phase != DantaiPhase.idle || state.isFull) return;
     if (ref.read(dantaiBackendProvider) == null) {
       state = state.copyWith(failure: DantaiFailure.notAllowed);
@@ -85,6 +115,7 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
       clearFailure: true,
       micDenied: false,
       nothingHeard: false,
+      clearRestored: true,
     );
     _segmenter.resume();
     _heardAtStart = state.transcript.length;
@@ -277,62 +308,6 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
     return patientContextOf(patient, history, ref.read(clockProvider)());
   }
 
-  /// Whether the dictation can be given to a patient's session now: a
-  /// draft is there, the microphone is off and every clip is in.
-  bool get canHandOff =>
-      state.hasDraft &&
-      state.phase == DantaiPhase.idle &&
-      state.failure == null &&
-      _clips.isEmpty;
-
-  /// Gives the dictation away (to [take] of the chosen patient's session)
-  /// and leaves this session empty. Null when [canHandOff] is false.
-  Future<DantaiHandoff?> handOff() async {
-    if (!canHandOff) return null;
-    final handoff = DantaiHandoff(
-      sessionId: _sessionId,
-      sequence: _sequence,
-      state: state,
-    );
-    await discard();
-    return handoff;
-  }
-
-  /// Makes a dictation started from the home screen this patient's: what
-  /// was heard and drafted is kept, under the same id on the usage meter,
-  /// and the questions are worked out for this patient. Those the app
-  /// decides itself (chief complaint, allergies, pregnancy) are dropped
-  /// from the server's: it asked them without knowing the patient.
-  Future<void> take(DantaiHandoff handoff) async {
-    await discard();
-    if (!ref.mounted) return;
-    _sessionId = handoff.sessionId;
-    _sequence = handoff.sequence;
-    final from = handoff.state;
-    _heardAtStart = _heardAtDraft = from.transcript.length;
-    const own = {
-      QuestionIds.chiefComplaint,
-      QuestionIds.allergies,
-      QuestionIds.pregnancy,
-    };
-    final fromServer = [
-      for (final q in from.serverQuestions)
-        if (!own.contains(q.id)) q,
-    ];
-    final context = await _patientContext();
-    if (!ref.mounted) return;
-    state = DantaiSessionState(
-      transcript: from.transcript,
-      draft: from.draft,
-      spoken: from.spoken,
-      hasDraft: from.hasDraft,
-      speech: from.speech,
-      drafts: from.drafts,
-      serverQuestions: fromServer,
-      questions: _questions(from.draft, context, fromServer),
-    );
-  }
-
   /// Stops the microphone if it is on and records the failure; the
   /// dictation and the unsent clips are kept.
   Future<void> _fail(DantaiFailure kind) async {
@@ -366,9 +341,17 @@ class DantaiSessionNotifier extends Notifier<DantaiSessionState> {
     );
   }
 
+  /// Takes what the dentist changed on the review page, to be kept with
+  /// the dictation.
+  void review(ReviewEdits edits) {
+    if (!ref.mounted || edits == state.review) return;
+    state = state.copyWith(review: edits);
+  }
+
   /// Throws the dictation away (also after an approval): nothing of it
   /// stays on the phone.
   Future<void> discard() async {
+    await _restoring;
     _stopListening();
     await _microphone.stop();
     _segmenter.flush();

@@ -40,6 +40,9 @@ void main() {
         QuestionIds.pregnancy,
       ]);
       expect(contract['spokenKeys'], spokenIdentityKeys);
+      expect(contract['findingKinds'], dictatedFindingKinds);
+      expect(contract['findingSurfaces'], dictatedSurfaces.keys.toList());
+      expect(contract['maxFindings'], maxDictatedFindings);
       expect(contract['maxTranscriptLength'], DraftRequest.maxTranscriptLength);
       expect(contract['maxClipSeconds'], SpeechClip.maxClipDuration.inSeconds);
     });

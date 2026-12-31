@@ -15,7 +15,7 @@ import 'patient_picker_sheet.dart';
 import 'procedure_picker_sheet.dart';
 
 /// Books a new appointment. Query parameters prefill the draft:
-/// `patientId`, `at` (ISO local), `chairId`, `procedureId`.
+/// `patientId`, `at` (ISO local), `chairId`, `procedureId`, `reason`.
 class AppointmentFormPage extends ConsumerStatefulWidget {
   /// Creates the page.
   const AppointmentFormPage({
@@ -24,6 +24,7 @@ class AppointmentFormPage extends ConsumerStatefulWidget {
     this.at,
     this.chairId,
     this.procedureId,
+    this.reason,
   });
 
   /// Preselected patient.
@@ -37,6 +38,9 @@ class AppointmentFormPage extends ConsumerStatefulWidget {
 
   /// Planned procedure to add to the slot.
   final String? procedureId;
+
+  /// Reason for the visit, for the dentist to keep or change.
+  final String? reason;
 
   @override
   ConsumerState<AppointmentFormPage> createState() =>
@@ -104,6 +108,7 @@ class _AppointmentFormPageState extends ConsumerState<AppointmentFormPage> {
         startsAt: startsAt,
         durationMinutes: defaultDurationFor(work),
         work: work,
+        reason: widget.reason?.trim() ?? '',
       );
     });
     await _refreshConflicts();

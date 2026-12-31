@@ -170,6 +170,7 @@ items where they are. Phone backups copy none of it (see [Phone backups](#phone-
 | Exports and shared files (patient record bundle, clinic export, audit CSV, sterilisation register, Rx, invoice, consent and lab slip PDFs) | a new `ampdent-share/<id>/` folder in the temporary (cache) directory, handed to the share sheet (`lib/core/share_files.dart`) | deleted as soon as the share sheet closes or the share fails; a patient export's images are shared from the store folder and stay there. On Android share_plus first copies every shared file (images too) into `cache/share_plus/` and clears that only at the next share; the launch sweep removes it as well. Phone backups never include the cache |
 | Camera and gallery picks (photos, licence scans) | image_picker's copy in the temporary directory: `cache/` on Android, `tmp/` on iOS, with the source's EXIF and GPS | deleted once the photo or scan is in the store folder, retaken or abandoned (`discardTemporaryCopy` in `lib/core/temp_files.dart`); a resized gallery pick on Android leaves its unscaled copy for the launch sweep |
 | Error reports waiting to be sent | `diagnostics/error-reports.json` in the store folder (`FileErrorReportStore`, `lib/core/error_reports/error_report_store.dart`) | at most 30 reports of class names, result codes and stack frames, no text from the app's data (see [Error reports](#error-reports)); deleted once sent or after 30 days; like everything in the store folder, in no phone backup |
+| dantAI dictations waiting for approval | `clinics/<clinic>/dantai/patient-<patient>.json` in the store folder, one per patient, and `no-patient.json` for a dictation started from the home screen (`FileDictationStore`, `lib/features/dantai/dictation_store.dart`) | what was heard as text, the draft, who the dentist said the patient is, and what the dentist corrected or unticked on the review page (`KeptDictation`); plain JSON, protected like the database beside it. Never audio, never synced, in no phone backup. Written as the dictation changes and read back at the next launch; deleted when the dictation is approved or discarded, with the clinic's folder (`wipeLocalStore`), and after 7 days unapproved (`KeptDictation.maxAge`, swept at launch). A file that cannot be read is removed |
 | Message log | `message_logs` table | every deep-link send and every Cloud API queue row, never clinical content in a body; the server writes delivery status back through sync |
 
 **Temporary copies.** Every launch sweeps what a crash, a killed process or an
@@ -472,8 +473,9 @@ set back while away locks. Rule for changes: keep a moment the lock must remembe
 review and a dictation with the microphone on are all still there after the PIN. While locked it is
 not drawn, cannot be touched, takes no keyboard focus and is hidden from screen readers. A dictation
 therefore carries on while the phone lies on the tray; the dentist sees the draft after unlocking.
-(If Android kills the app in the background, an unapproved draft is lost, with or without the lock:
-a draft lives in memory only.) A snack bar or a banner of `rootScaffoldMessengerKey` sits under the
+(If Android closes the app in the background, an unapproved dictation is read back from the store
+folder at the next launch, behind the lock like everything else; only speech that had not yet become
+text is lost, since audio is never stored, and the dictation page says so.) A snack bar or a banner of `rootScaffoldMessengerKey` sits under the
 gate too and is not drawn over the lock screen.
 
 **Back.** The gate is a `WidgetsBindingObserver` registered before the router, and answers "handled"
@@ -540,7 +542,8 @@ lib/core/                     providers (database, repositories, messaging, font
 lib/features/<feature>/       routes.dart + pages, providers, models and services per feature
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
                               member invite sheet; export: audit log with the server toggle;
-                              dantai: dictation page, review page, add-on status, the microphone
+                              dantai: dictation page, review page (with the tooth chart findings
+                              checked against the chart), add-on status, the microphone
                               and the Edge Function client; logic in packages/dantai;
                               support: the contact page and the maker's contact details;
                               app_lock: the gate over the navigator, the lock screen, the PIN's

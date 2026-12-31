@@ -11,14 +11,23 @@ import contract from './dantai_contract.json' with { type: 'json' };
 export const NOTE_SECTION_KEYS: readonly string[] = contract.noteSectionKeys;
 export const HISTORY_KEYS: readonly string[] = contract.historyKeys;
 export const FREQUENCIES: readonly string[] = contract.frequencies;
+export const NEXT_VISIT_UNITS: readonly string[] = contract.nextVisitUnits;
+export const NEXT_VISIT_WEEKDAYS: readonly string[] = contract.nextVisitWeekdays;
 export const REQUIRED_QUESTION_IDS: readonly string[] = contract.requiredQuestionIds;
 export const SPOKEN_KEYS: readonly string[] = contract.spokenKeys;
+export const FINDING_KINDS: readonly string[] = contract.findingKinds;
+export const FINDING_SURFACES: readonly string[] = contract.findingSurfaces;
+export const MAX_FINDINGS: number = contract.maxFindings;
 export const MAX_TRANSCRIPT_LENGTH: number = contract.maxTranscriptLength;
 
 /** Most questions the model may ask; the app adds its own safety questions and caps the total. */
 export const MAX_MODEL_QUESTIONS = 3;
 
 const text = z.string().nullable();
+// One instance for every whole number that may be absent, as `text` is for strings: the JSON schema
+// then holds it once and refers to it. The API limits how many places of a schema may be "this or
+// null" (dantai_schema_test.ts counts them).
+const wholeNumber = z.number().nullable();
 
 export const DraftOutput = z.object({
   note: z.object(Object.fromEntries(NOTE_SECTION_KEYS.map((key) => [key, text]))),
@@ -41,17 +50,40 @@ export const DraftOutput = z.object({
       form: text,
       dose: text,
       frequency: text,
-      durationDays: z.number().nullable(),
+      durationDays: wholeNumber,
       instructions: text,
+    }),
+  ),
+  // Findings the dentist stated for a tooth, for the tooth chart. The phone checks each against the
+  // chart and the dentist ticks them; see "The tooth chart" in the prompt.
+  findings: z.array(
+    z.object({
+      tooth: z.string(),
+      kind: z.enum(FINDING_KINDS as [string, ...string[]]),
+      said: z.string(),
+      surfaces: z.array(z.enum(FINDING_SURFACES as [string, ...string[]])),
+      grade: z.number().nullable(),
     }),
   ),
   questions: z.array(z.object({ id: z.string(), text: z.string() })),
   // Who the dentist named. Not part of the draft: the phone compares it with the open file.
   spoken: z.object({
     name: text,
-    ageYears: z.number().nullable(),
+    ageYears: wholeNumber,
     sex: z.enum(['male', 'female', 'other']).nullable(),
     phone: text,
+  }),
+  // When the dentist said the patient should come back; like `spoken` it is always there, with every
+  // field null when nothing was said. Nothing is booked from it: the phone works out the date and
+  // opens the booking form with it, for the dentist to check and book.
+  nextVisit: z.object({
+    count: wholeNumber,
+    unit: z.enum(NEXT_VISIT_UNITS as [string, ...string[]]).nullable(),
+    weekday: z.enum(NEXT_VISIT_WEEKDAYS as [string, ...string[]]).nullable(),
+    day: wholeNumber,
+    month: wholeNumber,
+    said: z.string(),
+    reason: text,
   }),
 });
 
@@ -120,6 +152,29 @@ One line for each drug the dentist prescribes today.
 - durationDays: a whole number of days, else null.
 Never fill a strength, dose, frequency or duration from what is usual for the drug. If it was not said, it is null, and the app asks.
 
+# The tooth chart
+
+The app can mark a few kinds of finding on the patient's tooth chart once the dentist has approved them. List in findings what the dentist stated they found on examination today, for a tooth they named, and only these kinds:
+- caries: decay of the tooth itself ("caries", "decay", "carious", "cavity").
+- fracture: the tooth is fractured or broken. Not a fractured filling, crown or denture.
+- mobility: the tooth is mobile or loose.
+- missing: the tooth is not in the mouth today ("46 missing", "36 was removed years ago").
+One entry for each tooth and kind: "caries on 36 and 37" is two entries. For each:
+- tooth: the FDI number of that one tooth, as two digits.
+- said: the dentist's own words for the finding, a few words of plain clinical English without the tooth number ("deep caries", "grade 2 mobile", "fractured mesial marginal ridge").
+- surfaces: the surfaces the dentist named for caries or a fracture, from ${
+    FINDING_SURFACES.join(', ')
+  } ("MO" is mesial and occlusal, "class five" is cervical); otherwise an empty list. Never work a surface out from the tooth or from what is usual.
+- grade: for mobility, the grade the dentist said, 1, 2 or 3; otherwise null.
+A mark on the chart reads as the dentist's own finding, so list nothing they did not state as one:
+- Not a complaint or a symptom: "pain in 36", "sensitivity", "food lodgement" and "tender on percussion" are not findings here.
+- Not a diagnosis, and nothing you would have to work out: "irreversible pulpitis in 36" is not caries.
+- Not treatment, done or planned: "extract 48" does not make 48 missing, and "filling on 16" is not caries.
+- Not a finding said for a region or for many teeth without their numbers ("generalised", "lower anteriors", "all the molars"), and not one whose tooth number is unclear or implausible. Leave it out; do not guess the tooth.
+- Not a finding the dentist ruled out or took back ("no caries on 37", "sorry, not 36").
+Do not grade or describe the finding beyond what was said: "deep" stays the dentist's word in said.
+This list is in addition to the note. Write intraoralExamination exactly as you would without it.
+
 # Questions
 
 Ask at most ${MAX_MODEL_QUESTIONS} questions, each about one gap, short enough to answer aloud in a few words. Ask only for what the record or the safety of what was dictated needs: a missing chief complaint, which tooth, since when, a diagnosis when treatment or drugs were dictated without one, a number you could not make out. Do not ask about things the dentist did not touch on to make the file look complete. If nothing is missing, ask nothing.
@@ -128,6 +183,19 @@ Ask at most ${MAX_MODEL_QUESTIONS} questions, each about one gap, short enough t
   }.
 - For anything else use a short camelCase id that names the gap (tooth, duration, diagnosis).
 - Never ask a question whose id is in skippedQuestionIds, and never ask for something the patient context says is already on file.
+
+# The next visit
+
+When the dentist says when the patient should come back, the app opens its booking form with that date for the dentist to check. It books nothing itself. Fill nextVisit only when the dentist said when, in the one form they said it, and leave the other forms null. When no next visit was said, every field of nextVisit is null and said is an empty string. The forms, and the two fields that go with any of them:
+- An interval ("review after one week", "see her in ten days", "recall in six months", "come tomorrow"): count and unit, one of ${
+    NEXT_VISIT_UNITS.join(', ')
+  }. "Tomorrow" is 1 days, "the day after tomorrow" is 2 days, "next week" is 1 weeks, "a fortnight" is 2 weeks, "next month" is 1 months, "a year" is 12 months.
+- A day of the week ("come on Monday", "next Friday"): weekday.
+- A date ("on the 15th", "on 5th January"): day, and month as its number from 1 to 12 when the month was said.
+- said: the dentist's words for when, a few words ("review after one week").
+- reason: what that visit is for, only when the dentist said it, in a few words ("suture removal", "crown cementation"); otherwise null.
+Never work a date out yourself, and never choose an interval that was not said: an extraction does not mean a review in a week. When the dentist gave a range or a condition ("in a week or two", "if the pain persists", "SOS"), or named more than one next visit, leave every field of nextVisit null: the words stay in the note.
+This is in addition to the note. Write followUp in the note exactly as you would without it.
 
 # Who the dentist named
 

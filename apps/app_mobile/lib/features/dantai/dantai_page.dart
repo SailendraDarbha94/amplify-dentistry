@@ -1,6 +1,7 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:ampdent_mobile/core/app_strings.dart';
+import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/features/patients/patient_form_page.dart';
 import 'package:ampdent_mobile/features/patients/patient_providers.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -12,6 +13,7 @@ import 'dantai_providers.dart';
 import 'dantai_session.dart';
 import 'dantai_strings.dart';
 import 'dantai_widgets.dart';
+import 'kept_dictations_card.dart';
 import 'patient_check_provider.dart';
 import 'patient_pick.dart';
 
@@ -73,6 +75,9 @@ class _DantaiPageState extends ConsumerState<DantaiPage> {
   /// Gives the dictation to [patient]'s session and opens their page.
   Future<void> _assign(Patient patient) async {
     final theirs = dantaiSessionProvider(patient.id);
+    // The patient may have a dictation this launch has not read back yet.
+    await ref.read(theirs.notifier).restored;
+    if (!mounted) return;
     if (!ref.read(theirs).isEmpty) {
       final replace = await ConfirmSheet.show(
         context,
@@ -157,7 +162,22 @@ class _DantaiPageState extends ConsumerState<DantaiPage> {
                     )
                   : null,
             ),
+          if (state.lostSpeech > Duration.zero)
+            NoticeCard(
+              key: const ValueKey('dantai-lost-speech'),
+              text: DantaiStrings.lostSpeech(state.lostSpeech),
+              danger: true,
+            ),
+          if (state.restoredFrom != null && !state.isEmpty)
+            NoticeCard(
+              key: const ValueKey('dantai-restored'),
+              text: DantaiStrings.restored(
+                AppFormat.dateTime(state.restoredFrom!),
+              ),
+            ),
           if (wrongFile != null) PatientCheckCard(mismatch: wrongFile),
+          // What an earlier dictation left waiting, found again from here.
+          if (patientId == null && state.isEmpty) const KeptDictationsCard(),
           if (state.isEmpty && message == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
