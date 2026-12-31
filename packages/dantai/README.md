@@ -8,6 +8,7 @@ screens and the backend client; two Supabase Edge Functions (`supabase/functions
 
 ```
 lib/src/case_draft.dart                  CaseDraft: note sections, HistoryPatch, DictatedRxLine, DraftQuestion
+lib/src/dictated_finding.dart            DictatedFinding: a finding said for one tooth, for the tooth chart
 lib/src/dantai_backend.dart              DantaiBackend interface, SpeechClip, DraftRequest, PatientContext, DantaiException
 lib/src/speech/utterance_segmenter.dart  cuts 16 kHz PCM into clips at pauses (30 s is the speech service's limit)
 lib/src/speech/wav.dart                  PCM -> WAV
@@ -48,11 +49,18 @@ lib/src/dantai_status.dart               the add-on switch and the month's usage
   dentist checks it, adds what the form demands (a guardian for anyone under 18) and saves; only then
   does the dictation move to the new file. The server refuses a dictated number that is not a ten-digit
   Indian mobile, and so does `SpokenIdentity.fromJson`.
+- **The tooth chart gets only what was said for a tooth.** `DictatedFinding` is a finding the dentist
+  stated for one tooth they named: caries, a fracture, mobility or a missing tooth, the four the chart
+  draws a mark for. `fromJson` refuses a tooth that is not a two-digit FDI number and any other kind, keeps
+  surfaces only for caries and a fracture and a grade only for mobility, and nothing is added that was
+  not said: no surface, no grade, no ICDAS code ("deep" stays the dentist's word). A complaint ("pain
+  in 36"), a diagnosis and treatment stay in the note. The app checks each finding against the chart
+  and writes only the rows the dentist leaves ticked (`ChartProposal` in the app).
 
 ## The contract with the server
 
 `supabase/functions/_shared/dantai_contract.json` lists the note section keys, the history keys, the
-frequency notation, the reserved question ids, the keys of `spoken` and the limits. The Dart constants are the source;
+frequency notation, the reserved question ids, the keys of `spoken`, the finding kinds and surface names, and the limits. The Dart constants are the source;
 `test/case_draft_test.dart` fails when the JSON differs, and the functions read the JSON.
 
 ## The segmenter

@@ -633,7 +633,8 @@ status and error code of each failure.
 - The speech segmenter's thresholds are untested on real surgery recordings (packages/dantai/README.md).
 - A dictation is held in memory: closing the app before approval loses it.
 - The first slice covers an existing patient's note, medical history and prescription. New patients,
-  chart findings and treatment plans are not drafted.
+  treatment plans and follow-up bookings are not drafted. For the tooth chart only caries, a fracture,
+  mobility and a missing tooth are drafted, each only when said for one named tooth.
 - A "no" to a history question is recorded only against a "yes" on file; with no history on file it is
   not saved.
 - No per-clinic drug or key-term list is sent to the speech service; the built-in list is used

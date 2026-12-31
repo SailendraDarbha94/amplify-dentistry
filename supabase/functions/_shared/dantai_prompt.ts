@@ -13,6 +13,9 @@ export const HISTORY_KEYS: readonly string[] = contract.historyKeys;
 export const FREQUENCIES: readonly string[] = contract.frequencies;
 export const REQUIRED_QUESTION_IDS: readonly string[] = contract.requiredQuestionIds;
 export const SPOKEN_KEYS: readonly string[] = contract.spokenKeys;
+export const FINDING_KINDS: readonly string[] = contract.findingKinds;
+export const FINDING_SURFACES: readonly string[] = contract.findingSurfaces;
+export const MAX_FINDINGS: number = contract.maxFindings;
 export const MAX_TRANSCRIPT_LENGTH: number = contract.maxTranscriptLength;
 
 /** Most questions the model may ask; the app adds its own safety questions and caps the total. */
@@ -43,6 +46,17 @@ export const DraftOutput = z.object({
       frequency: text,
       durationDays: z.number().nullable(),
       instructions: text,
+    }),
+  ),
+  // Findings the dentist stated for a tooth, for the tooth chart. The phone checks each against the
+  // chart and the dentist ticks them; see "The tooth chart" in the prompt.
+  findings: z.array(
+    z.object({
+      tooth: z.string(),
+      kind: z.enum(FINDING_KINDS as [string, ...string[]]),
+      said: z.string(),
+      surfaces: z.array(z.enum(FINDING_SURFACES as [string, ...string[]])),
+      grade: z.number().nullable(),
     }),
   ),
   questions: z.array(z.object({ id: z.string(), text: z.string() })),
@@ -119,6 +133,29 @@ One line for each drug the dentist prescribes today.
   }; "twice a day" or BD is 1-0-1, TDS is 1-1-1, "when needed" is SOS, "at bedtime" is HS), otherwise as said, else null.
 - durationDays: a whole number of days, else null.
 Never fill a strength, dose, frequency or duration from what is usual for the drug. If it was not said, it is null, and the app asks.
+
+# The tooth chart
+
+The app can mark a few kinds of finding on the patient's tooth chart once the dentist has approved them. List in findings what the dentist stated they found on examination today, for a tooth they named, and only these kinds:
+- caries: decay of the tooth itself ("caries", "decay", "carious", "cavity").
+- fracture: the tooth is fractured or broken. Not a fractured filling, crown or denture.
+- mobility: the tooth is mobile or loose.
+- missing: the tooth is not in the mouth today ("46 missing", "36 was removed years ago").
+One entry for each tooth and kind: "caries on 36 and 37" is two entries. For each:
+- tooth: the FDI number of that one tooth, as two digits.
+- said: the dentist's own words for the finding, a few words of plain clinical English without the tooth number ("deep caries", "grade 2 mobile", "fractured mesial marginal ridge").
+- surfaces: the surfaces the dentist named for caries or a fracture, from ${
+    FINDING_SURFACES.join(', ')
+  } ("MO" is mesial and occlusal, "class five" is cervical); otherwise an empty list. Never work a surface out from the tooth or from what is usual.
+- grade: for mobility, the grade the dentist said, 1, 2 or 3; otherwise null.
+A mark on the chart reads as the dentist's own finding, so list nothing they did not state as one:
+- Not a complaint or a symptom: "pain in 36", "sensitivity", "food lodgement" and "tender on percussion" are not findings here.
+- Not a diagnosis, and nothing you would have to work out: "irreversible pulpitis in 36" is not caries.
+- Not treatment, done or planned: "extract 48" does not make 48 missing, and "filling on 16" is not caries.
+- Not a finding said for a region or for many teeth without their numbers ("generalised", "lower anteriors", "all the molars"), and not one whose tooth number is unclear or implausible. Leave it out; do not guess the tooth.
+- Not a finding the dentist ruled out or took back ("no caries on 37", "sorry, not 36").
+Do not grade or describe the finding beyond what was said: "deep" stays the dentist's word in said.
+This list is in addition to the note. Write intraoralExamination exactly as you would without it.
 
 # Questions
 

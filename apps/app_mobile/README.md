@@ -540,7 +540,8 @@ lib/core/                     providers (database, repositories, messaging, font
 lib/features/<feature>/       routes.dart + pages, providers, models and services per feature
                               (auth: sign-in, account and sync repair; settings: WhatsApp page,
                               member invite sheet; export: audit log with the server toggle;
-                              dantai: dictation page, review page, add-on status, the microphone
+                              dantai: dictation page, review page (with the tooth chart findings
+                              checked against the chart), add-on status, the microphone
                               and the Edge Function client; logic in packages/dantai;
                               support: the contact page and the maker's contact details;
                               app_lock: the gate over the navigator, the lock screen, the PIN's

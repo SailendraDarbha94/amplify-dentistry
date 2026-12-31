@@ -1,4 +1,7 @@
+import 'package:ampdent_core/ampdent_core.dart';
 import 'package:meta/meta.dart';
+
+import 'dictated_finding.dart';
 
 /// Case-sheet sections a dictation may fill, by terminology section key
 /// (`caseSheetSections`), in case-sheet order. The medical history has its
@@ -286,9 +289,9 @@ class DraftQuestion {
 }
 
 /// The draft a dictation was turned into: case-sheet text, what was said
-/// about the medical history, and prescription lines. It lives outside the
-/// clinical tables; the dentist edits and approves it before anything is
-/// saved.
+/// about the medical history, prescription lines, and findings for the
+/// tooth chart. It lives outside the clinical tables; the dentist edits and
+/// approves it before anything is saved.
 @immutable
 class CaseDraft {
   /// Creates a draft.
@@ -296,11 +299,14 @@ class CaseDraft {
     this.note = const {},
     this.history = const HistoryPatch(),
     this.prescription = const [],
+    this.findings = const [],
   });
 
   /// Parses a draft, keeping only what this build understands: note
   /// sections in [dictatedNoteSectionKeys] with text, history answers in
-  /// [dictatedHistoryKeys], and prescription lines that name a drug.
+  /// [dictatedHistoryKeys], prescription lines that name a drug, and
+  /// findings of a [DictatedFindingKind] on an FDI tooth (one per tooth and
+  /// kind, the later one; a server from before the tooth chart sends none).
   factory CaseDraft.fromJson(Map<String, Object?> json) {
     final rawNote = json['note'];
     final note = <String, String>{};
@@ -311,6 +317,15 @@ class CaseDraft {
       }
     }
     final rawHistory = json['history'];
+    final findings = <(ToothId, DictatedFindingKind), DictatedFinding>{};
+    for (final item in _maps(json['findings'])) {
+      final finding = DictatedFinding.fromJson(item);
+      if (finding == null) continue;
+      // A correction takes the earlier entry's place, at the end.
+      final key = (finding.tooth, finding.kind);
+      findings.remove(key);
+      findings[key] = finding;
+    }
     return CaseDraft(
       note: note,
       history: rawHistory is Map
@@ -320,6 +335,7 @@ class CaseDraft {
         for (final item in _maps(json['prescription']))
           ?DictatedRxLine.fromJson(item),
       ],
+      findings: findings.values.take(maxDictatedFindings).toList(),
     );
   }
 
@@ -333,13 +349,21 @@ class CaseDraft {
   /// Prescription lines as dictated.
   final List<DictatedRxLine> prescription;
 
+  /// Findings the dentist stated for a tooth, for the tooth chart.
+  final List<DictatedFinding> findings;
+
   /// Whether the dictation produced nothing to review.
-  bool get isEmpty => note.isEmpty && history.isEmpty && prescription.isEmpty;
+  bool get isEmpty =>
+      note.isEmpty &&
+      history.isEmpty &&
+      prescription.isEmpty &&
+      findings.isEmpty;
 
   /// JSON form.
   Map<String, Object?> toJson() => {
     'note': note,
     'history': history.toJson(),
     'prescription': [for (final l in prescription) l.toJson()],
+    'findings': [for (final f in findings) f.toJson()],
   };
 }

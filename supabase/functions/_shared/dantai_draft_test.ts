@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import {
   buildMessages,
+  cleanFindings,
   cleanMobile,
   type DraftRequest,
   finishDraft,
@@ -12,7 +13,10 @@ import {
 import {
   DANTAI_SYSTEM_PROMPT,
   DraftOutput,
+  FINDING_KINDS,
+  FINDING_SURFACES,
   HISTORY_KEYS,
+  MAX_FINDINGS,
   MAX_TRANSCRIPT_LENGTH,
   NOTE_SECTION_KEYS,
   SPOKEN_KEYS,
@@ -53,6 +57,7 @@ function answer(overrides: Record<string, unknown> = {}): string {
     },
     history: { answers: [], allergies: [], noKnownAllergies: false, medications: [] },
     prescription: [],
+    findings: [],
     questions: [],
     spoken: { name: null, ageYears: null, sex: null, phone: null },
     ...overrides,
@@ -255,8 +260,9 @@ Deno.test('finishDraft passes on who the dentist named, outside the draft', () =
     sex: 'male',
     phone: '9876543210',
   });
-  // Never in the record: the draft holds the note, the history and the prescription only.
-  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription']);
+  // Never in the record: the draft holds the note, the history, the prescription and the findings
+  // for the tooth chart only.
+  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription', 'findings']);
   const record = JSON.stringify(said.value.draft);
   assertFalse(record.includes('Ramesh'));
   assertFalse(record.includes('9876543210'));
@@ -280,6 +286,116 @@ Deno.test('finishDraft passes on who the dentist named, outside the draft', () =
   assertFalse(finishDraft(answer({ spoken: spoken({ sex: 'man' }) }), []).ok);
   const without = JSON.parse(answer());
   delete without.spoken;
+  assertFalse(finishDraft(JSON.stringify(without), []).ok);
+});
+
+/** One finding as the model returns it. */
+function finding(fields: Record<string, unknown>): Record<string, unknown> {
+  return { tooth: '36', kind: 'caries', said: 'caries', surfaces: [], grade: null, ...fields };
+}
+
+Deno.test('finishDraft passes on the findings for the tooth chart, inside the draft', () => {
+  const finished = finishDraft(
+    answer({
+      findings: [
+        finding({ said: ' deep caries ', surfaces: ['mesial', 'occlusal', 'mesial'] }),
+        finding({ tooth: '31', kind: 'mobility', said: 'grade 2 mobile', grade: 2 }),
+        finding({ tooth: '11', kind: 'fracture', said: 'fractured incisal edge' }),
+        finding({ tooth: '75', kind: 'missing', said: 'missing' }),
+      ],
+    }),
+    [],
+  );
+  assert(finished.ok);
+  assertEquals(finished.value.draft.findings, [
+    {
+      tooth: '36',
+      kind: 'caries',
+      said: 'deep caries',
+      surfaces: ['mesial', 'occlusal'],
+      grade: null,
+    },
+    { tooth: '31', kind: 'mobility', said: 'grade 2 mobile', surfaces: [], grade: 2 },
+    { tooth: '11', kind: 'fracture', said: 'fractured incisal edge', surfaces: [], grade: null },
+    { tooth: '75', kind: 'missing', said: 'missing', surfaces: [], grade: null },
+  ]);
+  // Nothing dictated for the chart is an empty list, never an absent one.
+  const none = finishDraft(answer(), []);
+  assert(none.ok);
+  assertEquals(none.value.draft.findings, []);
+});
+
+Deno.test('cleanFindings drops a tooth that is not FDI and keeps only what the chart records', () => {
+  const cleaned = cleanFindings(
+    [
+      // Not teeth: Universal 19, a quadrant that does not exist, a sixth primary tooth, words.
+      finding({ tooth: '19' }),
+      finding({ tooth: '96' }),
+      finding({ tooth: '56' }),
+      finding({ tooth: 'lower left first molar' }),
+      finding({ tooth: '3 6' }),
+      finding({ tooth: ' 46 ', said: 'x'.repeat(300) }),
+      // A grade only for mobility, and only 1 to 3; surfaces only for caries and a fracture.
+      finding({ tooth: '16', grade: 3 }),
+      finding({ tooth: '41', kind: 'mobility', grade: 4, surfaces: ['mesial'] }),
+      finding({ tooth: '42', kind: 'mobility', grade: 1.5 }),
+      finding({ tooth: '48', kind: 'missing', surfaces: ['occlusal'], grade: 1 }),
+    ] as Parameters<typeof cleanFindings>[0],
+  );
+  assertEquals(cleaned.map((f) => [f.tooth, f.kind, f.surfaces, f.grade]), [
+    ['46', 'caries', [], null],
+    ['16', 'caries', [], null],
+    ['41', 'mobility', [], null],
+    ['42', 'mobility', [], null],
+    ['48', 'missing', [], null],
+  ]);
+  assertEquals(cleaned[0].said.length, 120);
+});
+
+Deno.test('cleanFindings keeps the later of two entries for one tooth and kind, and caps the list', () => {
+  const corrected = cleanFindings(
+    [
+      finding({ said: 'caries' }),
+      finding({ tooth: '37', said: 'caries' }),
+      finding({ said: 'deep caries', surfaces: ['distal'] }),
+      finding({ kind: 'fracture', said: 'fractured cusp' }),
+    ] as Parameters<typeof cleanFindings>[0],
+  );
+  assertEquals(corrected.map((f) => [f.tooth, f.kind, f.said]), [
+    ['37', 'caries', 'caries'],
+    ['36', 'caries', 'deep caries'],
+    ['36', 'fracture', 'fractured cusp'],
+  ]);
+
+  const teeth = [1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
+  const many = cleanFindings(
+    teeth.flatMap((tooth) => [
+      finding({ tooth }),
+      finding({ tooth, kind: 'mobility', said: 'mobile' }),
+    ]) as Parameters<typeof cleanFindings>[0],
+  );
+  assertEquals(many.length, MAX_FINDINGS);
+});
+
+Deno.test('the schema and the prompt name the same finding kinds and surfaces as the contract', () => {
+  const shape = DraftOutput.shape.findings.element.shape;
+  assertEquals(shape.kind.options, [...FINDING_KINDS]);
+  assertEquals(shape.surfaces.element.options, [...FINDING_SURFACES]);
+  assertEquals(Object.keys(shape), ['tooth', 'kind', 'said', 'surfaces', 'grade']);
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, '# The tooth chart');
+  for (const kind of FINDING_KINDS) assertStringIncludes(DANTAI_SYSTEM_PROMPT, `- ${kind}:`);
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, FINDING_SURFACES.join(', '));
+  // What keeps a mark on the chart the dentist's own finding.
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'Not a complaint or a symptom');
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'Not a diagnosis');
+  assertStringIncludes(DANTAI_SYSTEM_PROMPT, 'do not guess the tooth');
+
+  // A kind or a surface outside the contract does not fit the schema, nor does an answer without
+  // the list.
+  assertFalse(finishDraft(answer({ findings: [finding({ kind: 'abscess' })] }), []).ok);
+  assertFalse(finishDraft(answer({ findings: [finding({ surfaces: ['root'] })] }), []).ok);
+  const without = JSON.parse(answer());
+  delete without.findings;
   assertFalse(finishDraft(JSON.stringify(without), []).ok);
 });
 
