@@ -4,7 +4,10 @@
 /// dentist dictated.
 library;
 
+import 'package:ampdent_core/ampdent_core.dart' show ToothState;
 import 'package:ampdent_dantai/ampdent_dantai.dart';
+
+import 'chart_proposal.dart';
 
 /// dantAI strings.
 abstract final class DantaiStrings {
@@ -194,6 +197,84 @@ abstract final class DantaiStrings {
 
   /// Medical history section heading.
   static const String historySection = 'Medical history';
+
+  /// Tooth chart section heading.
+  static const String chartSection = 'Tooth chart';
+
+  /// Under the tooth chart heading.
+  static const String chartHint =
+      'Findings you dictated for a tooth. Ticked ones are marked on the '
+      'tooth chart when you approve.';
+
+  /// A finding's row: the tooth in the clinic's notation, then the finding.
+  static String chartFinding(String tooth, String finding, String? surfaces) =>
+      surfaces == null
+      ? 'Tooth $tooth: $finding'
+      : 'Tooth $tooth: $finding ($surfaces)';
+
+  /// Under a finding: the dentist's own words for it.
+  static String youSaid(String words) => 'You said "$words".';
+
+  /// Why a finding arrives unticked: what the chart says about the tooth.
+  static String chartCaution(ChartProposal proposal) {
+    final again = proposal.dictated.kind == DictatedFindingKind.missing;
+    return switch (proposal.caution) {
+      null => '',
+      ChartCaution.toothAbsent =>
+        'The chart ${again ? 'already has' : 'has'} this tooth as '
+            '${_absent(proposal.state)}. $_tickAnyway',
+      ChartCaution.toothUnerupted =>
+        'The chart has this tooth as not erupted. $_tickAnyway',
+      ChartCaution.implant => 'The chart has an implant here. $_tickAnyway',
+      ChartCaution.alreadyOnChart =>
+        'The chart already has this on the tooth. Tick to add it again.',
+    };
+  }
+
+  static const String _tickAnyway = 'Tick to add it anyway.';
+
+  static String _absent(ToothState? state) => switch (state) {
+    ToothState.extracted => 'extracted',
+    ToothState.exfoliated => 'shed',
+    _ => 'missing',
+  };
+
+  /// Button on a finding that corrects its tooth number.
+  static const String changeTooth = 'Change the tooth';
+
+  /// Title of the prompt for the corrected number.
+  static const String changeToothTitle = 'Which tooth is it?';
+
+  /// Label of its field.
+  static const String toothNumber = 'Tooth number';
+
+  /// On a finding whose tooth was corrected: the tooth as dictated.
+  static String toothCorrected(String from) => 'Changed from tooth $from.';
+
+  /// The same while the note still names the old tooth, which it writes in
+  /// FDI ([fdi]) whatever the clinic's notation.
+  static String toothCorrectedNote(String from, String fdi, String sections) =>
+      'Changed from tooth $from on the chart only. The note still says $fdi '
+      '($sections). Change it there if it means this tooth.';
+
+  /// Asked on approval while the note still names a corrected tooth.
+  static String noteTeethTitle(List<String> fdi) =>
+      'The note still says ${fdi.join(' and ')}';
+
+  /// Under that question: which sections, and what saving does.
+  static String noteTeeth(String sections) =>
+      'You changed that tooth number on the chart, but not in the note '
+      '($sections). The note is saved exactly as it reads.';
+
+  /// Goes back to the note.
+  static const String noteTeethCheck = 'Check the note';
+
+  /// Saves the note as it reads.
+  static const String noteTeethSave = 'Save as it is';
+
+  /// Shown when what was typed is not a tooth in the clinic's notation.
+  static String notATooth(String typed) =>
+      '"$typed" is not a tooth number. The tooth was not changed.';
 
   /// Prescription section heading.
   static const String rxSection = 'Prescription';

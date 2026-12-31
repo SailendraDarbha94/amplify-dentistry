@@ -634,7 +634,8 @@ status and error code of each failure.
 - Speech that has not become text when the app closes is lost: the audio is never stored. The text
   and the draft are kept on the phone until approved (apps/app_mobile/README.md, "Where data lives").
 - The first slice covers an existing patient's note, medical history and prescription. New patients,
-  chart findings and treatment plans are not drafted.
+  treatment plans and follow-up bookings are not drafted. For the tooth chart only caries, a fracture,
+  mobility and a missing tooth are drafted, each only when said for one named tooth.
 - A "no" to a history question is recorded only against a "yes" on file; with no history on file it is
   not saved.
 - No per-clinic drug or key-term list is sent to the speech service; the built-in list is used

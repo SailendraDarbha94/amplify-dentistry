@@ -34,6 +34,19 @@
   "frequencies": ["1-0-0", "0-0-1", "1-0-1", "1-1-1", "1-1-1-1", "SOS", "HS", "single dose"],
   "requiredQuestionIds": ["chiefComplaint", "allergies", "pregnancy"],
   "spokenKeys": ["name", "ageYears", "sex", "phone"],
+  "findingKinds": ["caries", "fracture", "mobility", "missing"],
+  "findingSurfaces": [
+    "mesial",
+    "distal",
+    "occlusal",
+    "incisal",
+    "buccal",
+    "labial",
+    "lingual",
+    "palatal",
+    "cervical"
+  ],
+  "maxFindings": 40,
   "maxTranscriptLength": 12000,
   "maxClipSeconds": 30
 }

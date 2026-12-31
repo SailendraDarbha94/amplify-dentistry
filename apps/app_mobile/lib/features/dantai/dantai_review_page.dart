@@ -2,6 +2,8 @@ import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
 import 'package:ampdent_mobile/core/formatting.dart';
 import 'package:ampdent_mobile/core/providers.dart';
+import 'package:ampdent_mobile/features/chart/chart_providers.dart'
+    show chartServiceProvider;
 import 'package:ampdent_mobile/features/prescriptions/prescription_providers.dart';
 import 'package:ampdent_terminology/ampdent_terminology.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
@@ -9,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'chart_proposal.dart';
+import 'dantai_chart_section.dart';
 import 'dantai_review_model.dart';
 import 'dantai_review_sections.dart';
 import 'dantai_session.dart';
@@ -51,6 +55,9 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
   List<String> _warnings = const [];
   final Set<String> _tickedChanges = {};
   final Set<int> _untickedRx = {};
+  // Findings dictated for the tooth chart, with their ticks and corrected
+  // teeth; the ticked ones are written to the chart on approval.
+  ChartReview _chart = ChartReview.none();
   MedicalHistory? _onFile;
   List<Drug> _drugs = const [];
   bool _loading = true;
@@ -73,10 +80,12 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
         .read(clinicalRepositoryProvider)
         .latestMedicalHistory(widget.patientId);
     final drugs = await ref.read(drugsProvider.future);
+    final chart = await loadChartReview(ref, widget.patientId, draft.findings);
     if (!mounted) return;
     final changes = historyChanges(draft.history, onFile);
     setState(() {
       _draft = draft;
+      _chart = chart;
       _onFile = onFile;
       _drugs = drugs;
       for (final key in dictatedNoteSectionKeys) {
@@ -203,6 +212,8 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
           if (!_untickedRx.contains(i)) _draft.prescription[i],
       ],
       editedSections: edited,
+      findings: _chart.approved,
+      correctedTeeth: _chart.correctedTeeth,
     );
   }
 
@@ -214,6 +225,14 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
       messenger.showSnackBar(
         const SnackBar(content: Text(DantaiStrings.nothingToSave)),
       );
+      return;
+    }
+    if (!await confirmNoteTeeth(
+          context,
+          note: review.note,
+          corrections: _chart.corrections,
+        ) ||
+        !mounted) {
       return;
     }
     // The dictation names someone else: saving to this file needs a yes.
@@ -240,6 +259,8 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
           await DantaiApprover(
             clinical: ref.read(clinicalRepositoryProvider),
             appointments: ref.read(appointmentRepositoryProvider),
+            patients: ref.read(patientRepositoryProvider),
+            chart: ref.read(chartServiceProvider),
             audit: ref.read(auditRepositoryProvider),
             ctx: ref.read(actorContextProvider),
           ).approve(
@@ -256,7 +277,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
           );
       await session.discard();
       if (!mounted) return;
-      if (approval.note != null || approval.history != null) {
+      if (approval.savedAnything) {
         messenger.showSnackBar(
           const SnackBar(content: Text(DantaiStrings.saved)),
         );
@@ -350,6 +371,15 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
               ),
             ),
           if (_text.isNotEmpty) const SizedBox(height: AppSpacing.md),
+          if (!_chart.isEmpty) ...[
+            ChartFindingsCard(
+              review: _chart,
+              onChanged: () => setState(() {}),
+              note: () => _review().note,
+              noteFields: _text.values,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           if (_changes.isNotEmpty || _warnings.isNotEmpty)
             SectionCard(
               title: DantaiStrings.historySection,

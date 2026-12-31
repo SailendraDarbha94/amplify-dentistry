@@ -1,5 +1,6 @@
 import 'package:ampdent_core/ampdent_core.dart';
 import 'package:ampdent_dantai/ampdent_dantai.dart';
+import 'package:ampdent_mobile/features/chart/chart_providers.dart';
 import 'package:ampdent_mobile/features/dantai/dantai_review_model.dart';
 import 'package:ampdent_mobile/features/dantai/history_changes.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,8 @@ void main() {
   DantaiApprover approver() => DantaiApprover(
     clinical: env.repos.clinical,
     appointments: env.repos.appointments,
+    patients: env.repos.patients,
+    chart: env.container.read(chartServiceProvider),
     audit: env.repos.audit,
     ctx: testCtx,
   );

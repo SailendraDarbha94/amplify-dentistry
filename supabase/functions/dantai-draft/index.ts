@@ -4,7 +4,9 @@
 //   { clinicId, sessionId, transcript, context: { ageYears, sex, historyOnFile, conditions,
 //     allergies, medications }, skippedQuestionIds, drugNames }
 // (no patient name, phone number or address is ever part of it) and gets
-//   { draft: { note, history, prescription }, questions: [{ id, text }] }
+//   { draft: { note, history, prescription, findings }, questions: [{ id, text }], spoken }
+// (findings: what the dentist stated for a tooth, for the tooth chart; the phone checks each against
+// the chart and saves none before the dentist approves)
 // The function keeps no conversation: each request carries the whole transcript. It checks the caller
 // through app.dantai_gate, asks Claude for the draft under a JSON schema, checks the answer against
 // that schema again, books the tokens to the meter and returns. The model only structures what the

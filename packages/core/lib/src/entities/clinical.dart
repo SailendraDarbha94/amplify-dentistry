@@ -116,6 +116,10 @@ class ToothStateRecord {
 
 /// Collapses a history of tooth-state records to the latest state per tooth
 /// (latest [ToothStateRecord.effectiveFrom]; ties broken by `createdAt`).
+/// Of two records written at the same instant, one that somebody made stands
+/// over an age default, which is only ever a suggestion: a tooth marked
+/// missing in the same moment the chart got its defaults is missing, on
+/// every phone and in whatever order the rows are read.
 Map<ToothId, ToothState> currentToothStates(
   Iterable<ToothStateRecord> records,
 ) {
@@ -130,7 +134,10 @@ Map<ToothId, ToothState> currentToothStates(
 bool _isNewer(ToothStateRecord a, ToothStateRecord b) {
   final cmp = a.effectiveFrom.compareTo(b.effectiveFrom);
   if (cmp != 0) return cmp > 0;
-  return a.createdAt.isAfter(b.createdAt);
+  final created = a.createdAt.compareTo(b.createdAt);
+  if (created != 0) return created > 0;
+  return a.source != ToothStateSource.ageDefault &&
+      b.source == ToothStateSource.ageDefault;
 }
 
 /// A clinical finding (condition) on a tooth, surface set or the mouth.
