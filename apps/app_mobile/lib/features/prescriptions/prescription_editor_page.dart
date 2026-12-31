@@ -12,6 +12,7 @@ import 'allergy_block_dialog.dart';
 import 'drug_search_sheet.dart';
 import 'prescription_issuer.dart';
 import 'prescription_providers.dart';
+import 'rx_allergy_check.dart';
 import 'rx_line_sheet.dart';
 import 'rx_line_tile.dart';
 import 'rx_model.dart';
@@ -22,6 +23,9 @@ import 'rx_model.dart';
 /// code. With [repeatOfId] the lines of an earlier prescription are copied
 /// into the draft; with [initialDraft] the editor opens on lines prepared
 /// elsewhere (the dantAI review), still to be checked and issued here.
+///
+/// Whatever way a line came in, one that matches a recorded allergy is
+/// marked, and nothing is issued until each has a reason (`allergyOnLine`).
 class PrescriptionEditorPage extends ConsumerStatefulWidget {
   /// Creates the editor.
   const PrescriptionEditorPage({
@@ -145,12 +149,45 @@ class _PrescriptionEditorPageState
         : '$current; ${icd10Label(code)}';
   }
 
+  /// Asks for a reason for every line that matches a recorded allergy and
+  /// has none yet: a line repeated from an earlier prescription never went
+  /// through [_addDrug], and an allergy may have been recorded since a line
+  /// was added. The history is read afresh. False when the dentist backs
+  /// out; the lines stay as they are, marked.
+  Future<bool> _clearAllergies() async {
+    final history = await ref
+        .read(clinicalRepositoryProvider)
+        .latestMedicalHistory(widget.patientId);
+    final drugs = await ref.read(drugsProvider.future);
+    final drugsById = {for (final d in drugs) d.id: d};
+    for (var i = 0; i < _draft.lines.length; i++) {
+      final allergy = allergyOnLine(
+        _draft.lines[i],
+        history: history,
+        drugsById: drugsById,
+      );
+      if (allergy == null) continue;
+      if (!mounted) return false;
+      final reason = await AllergyBlockDialog.show(
+        context,
+        drug: allergy.drug,
+        matches: allergy.matches,
+      );
+      if (reason == null || !mounted) return false;
+      final lines = [..._draft.lines];
+      lines[i] = lines[i].copyWith(overrideReason: reason);
+      setState(() => _draft = _draft.copyWith(lines: lines));
+    }
+    return mounted;
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final member = ref.read(currentMemberProvider).value;
     if (member == null) return;
     setState(() => _saving = true);
     try {
+      if (!await _clearAllergies()) return;
       final visit = await ref
           .read(appointmentRepositoryProvider)
           .openVisit(widget.patientId);
@@ -189,6 +226,7 @@ class _PrescriptionEditorPageState
     final history = ref.watch(rxMedicalHistoryProvider(widget.patientId)).value;
     final patient = ref.watch(rxPatientProvider(widget.patientId)).value;
     final minor = patient?.isMinor(ref.watch(clockProvider)()) ?? false;
+    final drugsById = ref.watch(drugsByIdProvider);
     if (widget.repeatOfId != null && !_loadedRepeat) {
       return LoadingScaffold(appBar: AppBar(title: Text(s.prescription)));
     }
@@ -289,6 +327,11 @@ class _PrescriptionEditorPageState
               RxLineTile(
                 index: i + 1,
                 line: _draft.lines[i],
+                allergy: allergyOnLine(
+                  _draft.lines[i],
+                  history: history,
+                  drugsById: drugsById,
+                )?.matches.map((a) => a.substance).join(', '),
                 cautions: [
                   if (_draft.lines[i].pregnancyCaution &&
                       (history?.pregnant ?? false))

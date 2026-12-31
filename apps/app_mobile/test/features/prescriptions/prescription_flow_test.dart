@@ -289,6 +289,119 @@ void main() {
       expect(find.byKey(const ValueKey('rx-line-1-override')), findsNothing);
     });
 
+    Future<Prescription> issueAmoxicillin() async =>
+        PrescriptionIssuer(
+          prescriptions: env.repos.prescriptions,
+          audit: env.repos.audit,
+          ctx: testCtx,
+        ).issue(
+          draft: RxDraft(
+            diagnosis: 'Pericoronitis',
+            lines: [
+              RxLineDraft.fromDrug(
+                (await env.repos.prescriptions.getDrug(_amoxId))!,
+              ),
+            ],
+          ),
+          patientId: testPatientId,
+          prescriber: testDentist(),
+          now: _now,
+        );
+
+    Future<void> openRepeat(WidgetTester tester, Prescription rx) async {
+      await env.pumpApp(tester);
+      await env.go(
+        tester,
+        '/patients/$testPatientId/prescriptions/new?repeatOf=${rx.id}',
+      );
+      await settle(tester, frames: 10);
+    }
+
+    testWidgets('a repeat stops for an allergy recorded since, until a reason '
+        'is given', (tester) async {
+      final rx = await issueAmoxicillin();
+      await _recordPenicillinAllergy(env);
+      await openRepeat(tester, rx);
+      // Said on the line before anything is pressed.
+      expect(find.byKey(const ValueKey('rx-line-1-allergy')), findsOneWidget);
+
+      // Backing out issues nothing and leaves the line, still marked.
+      await tester.tap(find.byKey(const ValueKey('rx-save')));
+      await settle(tester, frames: 10);
+      expect(
+        find.byKey(const ValueKey('allergy-block-dialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('allergy-override-cancel')));
+      await settle(tester, frames: 10);
+      expect(find.byKey(const ValueKey('rx-line-1-allergy')), findsOneWidget);
+      expect(
+        await env.repos.prescriptions.prescriptionsForPatient(testPatientId),
+        hasLength(1),
+      );
+
+      // With a reason it is issued, and the reason is audited.
+      await tester.tap(find.byKey(const ValueKey('rx-save')));
+      await settle(tester, frames: 10);
+      await tester.enterText(
+        find.byKey(const ValueKey('allergy-override-reason')),
+        'Tolerated in 2024; rash was viral',
+      );
+      await settle(tester, frames: 2);
+      await tester.tap(find.byKey(const ValueKey('allergy-override-confirm')));
+      await settle(tester, frames: 12);
+      final issued = await env.repos.prescriptions.prescriptionsForPatient(
+        testPatientId,
+      );
+      expect(issued, hasLength(2));
+      final repeat = issued.firstWhere((p) => p.id != rx.id);
+      final events = await env.repos.audit.forEntity(
+        testClinicId,
+        'prescription',
+        repeat.id,
+      );
+      expect(
+        events.map((e) => e.reason),
+        contains('Allergy override: Tolerated in 2024; rash was viral'),
+      );
+    });
+
+    testWidgets('a line outside the drug list is checked by its name', (
+      tester,
+    ) async {
+      final rx = await env.repos.prescriptions.issuePrescription(
+        testCtx,
+        const RxDraft(
+          lines: [
+            RxLineDraft(
+              genericName: 'Novamox',
+              strength: '250 mg',
+              form: DrugForm.capsule,
+              dose: '1 capsule',
+              frequency: '1-1-1',
+              durationDays: 5,
+              route: 'oral',
+            ),
+          ],
+        ).toPrescription(
+          id: 'rx-typed',
+          clinicId: testClinicId,
+          patientId: testPatientId,
+          prescriber: testDentist(),
+          verificationCode: 'TYP234',
+          now: _now,
+        ),
+      );
+      await _recordPenicillinAllergy(env);
+      await openRepeat(tester, rx);
+      await tester.tap(find.byKey(const ValueKey('rx-save')));
+      await settle(tester, frames: 10);
+      expect(
+        find.byKey(const ValueKey('allergy-block-dialog')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('repeat copies the lines of an earlier prescription', (
       tester,
     ) async {

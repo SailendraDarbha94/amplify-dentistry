@@ -13,6 +13,7 @@ class RxLineTile extends StatelessWidget {
     super.key,
     required this.index,
     required this.line,
+    this.allergy,
     this.cautions = const [],
     this.onTap,
     this.onRemove,
@@ -23,6 +24,10 @@ class RxLineTile extends StatelessWidget {
 
   /// Line.
   final RxLineDraft line;
+
+  /// Recorded allergies the line matches with no reason given yet
+  /// (`Amoxicillin`), or null.
+  final String? allergy;
 
   /// Caution chip labels.
   final List<String> cautions;
@@ -54,7 +59,8 @@ class RxLineTile extends StatelessWidget {
             '· ${line.durationDays} d · Qty ${line.effectiveQuantity}'
             '${line.instructions.isEmpty ? '' : ' · ${line.instructions}'}',
           ),
-          if (line.isScheduleH1 ||
+          if (allergy != null ||
+              line.isScheduleH1 ||
               line.schedule == DrugSchedule.x ||
               cautions.isNotEmpty ||
               line.overrideReason != null)
@@ -83,6 +89,14 @@ class RxLineTile extends StatelessWidget {
   }
 
   List<Widget> _badges(BuildContext context) => [
+    if (allergy != null)
+      StatusBadge(
+        key: ValueKey('rx-line-$index-allergy'),
+        label: 'Allergy: $allergy',
+        tone: BadgeTone.danger,
+        icon: Icons.dangerous_outlined,
+        dense: true,
+      ),
     if (line.isScheduleH1)
       StatusBadge(
         key: ValueKey('rx-line-$index-h1'),
