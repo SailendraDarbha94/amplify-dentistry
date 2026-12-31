@@ -211,6 +211,40 @@ abstract final class MobileStrings {
     ClinicRole.lab => 'lab',
   };
 
+  /// Under the drug search: opens the form for a medicine the list lacks.
+  static const String rxNotInList = 'Not in the list? Type it in';
+
+  /// Title of the form for a medicine typed by hand.
+  static const String rxTypeMedicine = 'Medicine not in the list';
+
+  /// What the app does not know about a medicine typed by hand.
+  static const String rxTypedMedicineNote =
+      'Recorded allergies are checked against the name you type. The '
+      "list's pregnancy and child cautions do not cover this medicine.";
+
+  /// Field labels of a prescription line that can be typed by hand.
+  static const String rxGenericName = 'Generic name';
+  static const String rxStrength = 'Strength';
+  static const String rxForm = 'Form';
+
+  /// Under the generic name: how it prints.
+  static const String rxGenericNameHelper = 'Printed in capitals';
+
+  /// Example inside the empty strength field.
+  static const String rxStrengthHint = '250 mg, 0.2%';
+
+  /// Tag on a line whose medicine is in no list.
+  static const String rxTypedByHand = 'Typed by hand';
+
+  /// Empty prescription: where its lines come from.
+  static const String rxNoDrugsYet =
+      'Add from the list or type a medicine in; quantities are computed '
+      'from dose, frequency and days.';
+
+  /// Above a disabled Done on a line: the fields still empty.
+  static String rxStillToFill(List<String> fields) =>
+      'Still to fill in: ${fields.join(', ')}';
+
   /// Data-ownership statement shown on the About page.
   static const String dataOwnership =
       'Your clinic owns its data. A full export of every patient record, '

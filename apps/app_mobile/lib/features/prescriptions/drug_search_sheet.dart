@@ -3,7 +3,9 @@ import 'package:ampdent_mobile/core/app_strings.dart';
 import 'package:ampdent_ui/ampdent_ui.dart';
 import 'package:flutter/material.dart';
 
+import 'drug_by_hand_sheet.dart';
 import 'rx_model.dart';
+import 'typed_medicine.dart';
 
 /// Filters the drug master by generic or brand name and an optional
 /// category; the match is case-insensitive and prefix-friendly.
@@ -37,7 +39,9 @@ List<String> drugCategories(Iterable<Drug> drugs) {
 }
 
 /// Bottom sheet that searches the drug master. Generic names are shown in
-/// capitals with brands, strength, form and schedule tag underneath.
+/// capitals with brands, strength, form and schedule tag underneath. Under
+/// the results, always in reach, is the way to a medicine the list lacks
+/// ([DrugByHandSheet]), which starts from what was searched for.
 class DrugSearchSheet extends StatefulWidget {
   /// Creates the sheet.
   const DrugSearchSheet({
@@ -56,13 +60,14 @@ class DrugSearchSheet extends StatefulWidget {
   /// Patient is under 18.
   final bool isMinor;
 
-  /// Shows the sheet and returns the chosen drug or null.
-  static Future<Drug?> show(
+  /// Shows the sheet and returns the chosen drug, or the medicine typed by
+  /// hand, or null.
+  static Future<DrugPick?> show(
     BuildContext context, {
     required List<Drug> drugs,
     MedicalHistory? history,
     bool isMinor = false,
-  }) => showModalBottomSheet<Drug>(
+  }) => showModalBottomSheet<DrugPick>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -78,6 +83,15 @@ class _DrugSearchSheetState extends State<DrugSearchSheet> {
   String _query = '';
   String? _category;
 
+  Future<void> _typeByHand() async {
+    final typed = await DrugByHandSheet.show(
+      context,
+      drugs: widget.drugs,
+      name: _query,
+    );
+    if (typed != null && mounted) Navigator.of(context).pop(typed);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
@@ -89,8 +103,11 @@ class _DrugSearchSheetState extends State<DrugSearchSheet> {
       query: _query,
       category: _category,
     );
-    return SizedBox(
+    // The keyboard is up while searching: what is under the results stays
+    // above it.
+    return Container(
       height: MediaQuery.sizeOf(context).height * 0.9,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           Padding(
@@ -196,10 +213,27 @@ class _DrugSearchSheetState extends State<DrugSearchSheet> {
                                 dense: true,
                               )
                             : null,
-                        onTap: () => Navigator.of(context).pop(d),
+                        onTap: () => Navigator.of(context).pop(DrugPick(d)),
                       );
                     },
                   ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.gutter,
+              vertical: AppSpacing.xs,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: TextButton.icon(
+                key: const ValueKey('drug-by-hand'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text(MobileStrings.rxNotInList),
+                onPressed: _typeByHand,
+              ),
+            ),
           ),
         ],
       ),
