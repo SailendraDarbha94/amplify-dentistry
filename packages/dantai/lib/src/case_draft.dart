@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'next_visit.dart';
+
 /// Case-sheet sections a dictation may fill, by terminology section key
 /// (`caseSheetSections`), in case-sheet order. The medical history has its
 /// own structured part ([HistoryPatch]) and is not a note section here.
@@ -296,6 +298,7 @@ class CaseDraft {
     this.note = const {},
     this.history = const HistoryPatch(),
     this.prescription = const [],
+    this.nextVisit,
   });
 
   /// Parses a draft, keeping only what this build understands: note
@@ -320,6 +323,7 @@ class CaseDraft {
         for (final item in _maps(json['prescription']))
           ?DictatedRxLine.fromJson(item),
       ],
+      nextVisit: DictatedNextVisit.fromJson(json['nextVisit']),
     );
   }
 
@@ -333,6 +337,11 @@ class CaseDraft {
   /// Prescription lines as dictated.
   final List<DictatedRxLine> prescription;
 
+  /// When the dentist said the patient should come back, if they said it.
+  /// It is not for the case file and is never saved with it: it travels
+  /// with the draft so that the review page can offer the booking form.
+  final DictatedNextVisit? nextVisit;
+
   /// Whether the dictation produced nothing to review.
   bool get isEmpty => note.isEmpty && history.isEmpty && prescription.isEmpty;
 
@@ -341,5 +350,6 @@ class CaseDraft {
     'note': note,
     'history': history.toJson(),
     'prescription': [for (final l in prescription) l.toJson()],
+    'nextVisit': nextVisit?.toJson(),
   };
 }

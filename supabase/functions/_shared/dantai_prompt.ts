@@ -11,6 +11,8 @@ import contract from './dantai_contract.json' with { type: 'json' };
 export const NOTE_SECTION_KEYS: readonly string[] = contract.noteSectionKeys;
 export const HISTORY_KEYS: readonly string[] = contract.historyKeys;
 export const FREQUENCIES: readonly string[] = contract.frequencies;
+export const NEXT_VISIT_UNITS: readonly string[] = contract.nextVisitUnits;
+export const NEXT_VISIT_WEEKDAYS: readonly string[] = contract.nextVisitWeekdays;
 export const REQUIRED_QUESTION_IDS: readonly string[] = contract.requiredQuestionIds;
 export const SPOKEN_KEYS: readonly string[] = contract.spokenKeys;
 export const MAX_TRANSCRIPT_LENGTH: number = contract.maxTranscriptLength;
@@ -19,6 +21,10 @@ export const MAX_TRANSCRIPT_LENGTH: number = contract.maxTranscriptLength;
 export const MAX_MODEL_QUESTIONS = 3;
 
 const text = z.string().nullable();
+// One instance for every whole number that may be absent, as `text` is for strings: the JSON schema
+// then holds it once and refers to it. The API limits how many places of a schema may be "this or
+// null" (dantai_schema_test.ts counts them).
+const wholeNumber = z.number().nullable();
 
 export const DraftOutput = z.object({
   note: z.object(Object.fromEntries(NOTE_SECTION_KEYS.map((key) => [key, text]))),
@@ -41,7 +47,7 @@ export const DraftOutput = z.object({
       form: text,
       dose: text,
       frequency: text,
-      durationDays: z.number().nullable(),
+      durationDays: wholeNumber,
       instructions: text,
     }),
   ),
@@ -49,9 +55,21 @@ export const DraftOutput = z.object({
   // Who the dentist named. Not part of the draft: the phone compares it with the open file.
   spoken: z.object({
     name: text,
-    ageYears: z.number().nullable(),
+    ageYears: wholeNumber,
     sex: z.enum(['male', 'female', 'other']).nullable(),
     phone: text,
+  }),
+  // When the dentist said the patient should come back; like `spoken` it is always there, with every
+  // field null when nothing was said. Nothing is booked from it: the phone works out the date and
+  // opens the booking form with it, for the dentist to check and book.
+  nextVisit: z.object({
+    count: wholeNumber,
+    unit: z.enum(NEXT_VISIT_UNITS as [string, ...string[]]).nullable(),
+    weekday: z.enum(NEXT_VISIT_WEEKDAYS as [string, ...string[]]).nullable(),
+    day: wholeNumber,
+    month: wholeNumber,
+    said: z.string(),
+    reason: text,
   }),
 });
 
@@ -128,6 +146,19 @@ Ask at most ${MAX_MODEL_QUESTIONS} questions, each about one gap, short enough t
   }.
 - For anything else use a short camelCase id that names the gap (tooth, duration, diagnosis).
 - Never ask a question whose id is in skippedQuestionIds, and never ask for something the patient context says is already on file.
+
+# The next visit
+
+When the dentist says when the patient should come back, the app opens its booking form with that date for the dentist to check. It books nothing itself. Fill nextVisit only when the dentist said when, in the one form they said it, and leave the other forms null. When no next visit was said, every field of nextVisit is null and said is an empty string. The forms, and the two fields that go with any of them:
+- An interval ("review after one week", "see her in ten days", "recall in six months", "come tomorrow"): count and unit, one of ${
+    NEXT_VISIT_UNITS.join(', ')
+  }. "Tomorrow" is 1 days, "the day after tomorrow" is 2 days, "next week" is 1 weeks, "a fortnight" is 2 weeks, "next month" is 1 months, "a year" is 12 months.
+- A day of the week ("come on Monday", "next Friday"): weekday.
+- A date ("on the 15th", "on 5th January"): day, and month as its number from 1 to 12 when the month was said.
+- said: the dentist's words for when, a few words ("review after one week").
+- reason: what that visit is for, only when the dentist said it, in a few words ("suture removal", "crown cementation"); otherwise null.
+Never work a date out yourself, and never choose an interval that was not said: an extraction does not mean a review in a week. When the dentist gave a range or a condition ("in a week or two", "if the pain persists", "SOS"), or named more than one next visit, leave every field of nextVisit null: the words stay in the note.
+This is in addition to the note. Write followUp in the note exactly as you would without it.
 
 # Who the dentist named
 

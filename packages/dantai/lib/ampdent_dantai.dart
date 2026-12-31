@@ -17,6 +17,7 @@ export 'src/case_draft.dart';
 export 'src/dantai_backend.dart';
 export 'src/dantai_status.dart';
 export 'src/drug_matcher.dart';
+export 'src/next_visit.dart';
 export 'src/patient_check.dart';
 export 'src/patient_match.dart';
 export 'src/question_rules.dart';

@@ -4,6 +4,7 @@
 // dantai-draft/index.ts supplies the model call, so these functions run in tests without a key.
 
 import { isUuid } from './dantai_auth.ts';
+import { cleanNextVisit, type NextVisit } from './dantai_next_visit.ts';
 import {
   DANTAI_SYSTEM_PROMPT,
   DraftOutput,
@@ -144,6 +145,8 @@ export interface DraftResponse {
     note: Record<string, string>;
     history: DraftOutputT['history'];
     prescription: DraftOutputT['prescription'];
+    /** When the dentist said to come back; an app from before the booking offer ignores it. */
+    nextVisit: NextVisit | null;
   };
   questions: { id: string; text: string }[];
   /**
@@ -253,7 +256,12 @@ export function finishDraft(
     phone: cleanMobile(out.spoken.phone),
   };
 
-  return { ok: true, value: { draft: { note, history, prescription }, questions, spoken } };
+  const nextVisit = cleanNextVisit(out.nextVisit);
+
+  return {
+    ok: true,
+    value: { draft: { note, history, prescription, nextVisit }, questions, spoken },
+  };
 }
 
 /** The parts of a model response the function reads. */

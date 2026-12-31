@@ -164,6 +164,28 @@ abstract final class DantaiStrings {
       'Not saved here. Approved lines open in a new prescription for you '
       'to check and issue.';
 
+  /// Next visit section heading.
+  static const String nextVisitSection = 'Next visit';
+
+  /// Under the next visit heading.
+  static const String nextVisitHint =
+      'Not booked here. After you approve, the booking form opens with '
+      'this day for you to check and book.';
+
+  /// Under the next visit heading when the prescription page opens first.
+  static const String nextVisitHintAfterRx =
+      'Not booked here. After you approve, the prescription opens first. '
+      'Go back from it and the booking form is there with this day.';
+
+  /// Under the day: the dentist's own words for when.
+  static String nextVisitSaid(String words) => 'You said "$words".';
+
+  /// Under the day: what the visit is for, when the dentist said it.
+  static String nextVisitReason(String reason) => 'For: $reason';
+
+  /// Approve button when only the booking form follows.
+  static const String approveThenBook = 'Approve, then booking';
+
   /// Approve button without prescription lines.
   static const String approve = 'Approve and save';
 

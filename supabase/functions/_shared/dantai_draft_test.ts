@@ -55,6 +55,15 @@ function answer(overrides: Record<string, unknown> = {}): string {
     prescription: [],
     questions: [],
     spoken: { name: null, ageYears: null, sex: null, phone: null },
+    nextVisit: {
+      count: null,
+      unit: null,
+      weekday: null,
+      day: null,
+      month: null,
+      said: '',
+      reason: null,
+    },
     ...overrides,
   });
 }
@@ -255,8 +264,9 @@ Deno.test('finishDraft passes on who the dentist named, outside the draft', () =
     sex: 'male',
     phone: '9876543210',
   });
-  // Never in the record: the draft holds the note, the history and the prescription only.
-  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription']);
+  // Never in the record: the draft holds the note, the history, the prescription and the next visit
+  // only.
+  assertEquals(Object.keys(said.value.draft), ['note', 'history', 'prescription', 'nextVisit']);
   const record = JSON.stringify(said.value.draft);
   assertFalse(record.includes('Ramesh'));
   assertFalse(record.includes('9876543210'));
