@@ -132,8 +132,7 @@ class _DantaiReviewPageState extends ConsumerState<DantaiReviewPage> {
             untickedSections: {..._untickedSections},
             historyTicks: {
               for (final c in _changes)
-                if (_tickedChanges.contains(c.id) == c.removes)
-                  c.id: c.removes,
+                if (_tickedChanges.contains(c.id) == c.removes) c.id: c.removes,
             },
             untickedRx: {
               for (final i in _untickedRx)
