@@ -1,0 +1,125 @@
+/* Amplify Dentistry: forms. The request form on the home page, the privacy
+   notice and the admin panel. Uses the colours and type of styles.css, which
+   every page loads first. Inputs and buttons are at least 48px tall, the same
+   tap target the app uses. */
+
+/* An author rule with `display` would otherwise win over the attribute. */
+[hidden] { display: none !important; }
+
+/* --------------------------------------------------------------- buttons */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  min-height: 48px; padding: 0.7rem 1.4rem;
+  font: inherit; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap;
+  color: #fff; background: var(--teal); border: 2px solid var(--teal); border-radius: 12px;
+  cursor: pointer;
+}
+.button:hover { background: var(--teal-deep); border-color: var(--teal-deep); }
+.button:disabled { opacity: 0.55; cursor: progress; }
+.button.quiet { color: var(--teal-deep); background: transparent; border-color: var(--line); }
+.button.quiet:hover { background: var(--paper-deep); border-color: var(--ink-faint); }
+.button.small { min-height: 40px; padding: 0.45rem 1rem; font-size: 0.95rem; }
+.button.danger { color: var(--planned); background: transparent; border-color: var(--planned); }
+.button.danger:hover { color: #fff; background: var(--planned); }
+
+/* ---------------------------------------------------------------- fields */
+.card-form {
+  display: grid; gap: 1.1rem; align-content: start;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+.field { display: grid; gap: 0.4rem; }
+.field label { font-weight: 600; }
+.field input {
+  width: 100%; min-height: 48px; padding: 0.6rem 0.85rem;
+  font: inherit; color: var(--ink); background: #fff;
+  border: 1px solid var(--ink-faint); border-radius: 10px;
+}
+.field input:focus-visible { outline-offset: 1px; border-color: var(--teal); }
+.field input[aria-invalid="true"] { border-color: var(--planned); box-shadow: inset 0 0 0 1px var(--planned); }
+.field-error { color: var(--planned); font-size: 0.95rem; font-weight: 600; }
+.form-status { min-height: 1.6em; color: var(--ink-soft); }
+.form-status:empty { display: none; }
+/* Off screen rather than display:none, which some form-filling scripts skip. */
+.trap { position: absolute; left: -200vw; width: 1px; height: 1px; overflow: hidden; }
+
+/* --------------------------------------------------------- request form */
+.request { padding-block: clamp(3.5rem, 8vw, 6rem); border-top: 1px solid var(--line); }
+.request-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 5rem); align-items: start;
+}
+.request-copy { display: grid; gap: 0.2rem; justify-items: start; }
+.request-done h3 { font-size: 1.5rem; }
+.request-done p { color: var(--ink-soft); overflow-wrap: anywhere; }
+.request-done:focus-visible { outline-offset: 0; }
+
+/* ----------------------------------------------------------- plain pages */
+.plain { padding-block: clamp(2rem, 6vw, 4rem) clamp(3rem, 8vw, 5rem); }
+.plain .narrow { display: grid; gap: 1.1rem; }
+.plain h1 { font-size: clamp(2rem, 5vw, 3.2rem); margin-top: 1.5rem; }
+.plain h2 { font-size: 1.35rem; margin-top: 1.2rem; }
+.plain p, .plain li { color: var(--ink-soft); max-width: 40em; }
+.plain ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.4rem; }
+
+/* ------------------------------------------------------------ admin panel */
+.admin-panel { display: grid; gap: 1rem; }
+.admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-top: 0.5rem; }
+.admin-bar .who { margin-right: auto; color: var(--ink-soft); overflow-wrap: anywhere; }
+.admin-signin { max-width: 26rem; margin-top: 1.5rem; }
+.admin-note {
+  padding: 0.85rem 1rem; border-radius: 12px;
+  background: var(--paper-deep); color: var(--ink); font-weight: 600;
+}
+.admin-note:empty { display: none; }
+
+.plain .request-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
+.request-list:empty { display: none; }
+.plain .request-card {
+  display: grid; gap: 0.75rem; max-width: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+}
+.request-card h3 { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
+.request-card .meta { display: grid; gap: 0.15rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.request-card .when { font-size: 0.9rem; color: var(--ink-faint); }
+.request-card .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.request-card .ask { flex-basis: 100%; color: var(--ink); font-weight: 600; }
+.badge {
+  justify-self: start; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em;
+  padding: 0.25rem 0.65rem; border-radius: 999px;
+  color: var(--teal-deep); background: var(--mint);
+}
+.badge.declined { color: var(--ink-soft); background: var(--paper-deep); }
+.badge.warn { color: #7a4b00; background: #ffe2b0; }
+.empty { color: var(--ink-faint); }
+
+/* The box that shows a new account's password once. */
+.credentials {
+  width: min(32rem, calc(100% - 2rem)); padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: var(--card);
+}
+.credentials::backdrop { background: rgba(6, 46, 51, 0.55); }
+.credentials form { display: grid; gap: 1rem; }
+.credentials h2 { font-size: 1.6rem; }
+.credentials dl { margin: 0; display: grid; gap: 0.85rem; }
+.credentials dt { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
+.credentials dd { margin: 0.15rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.credentials code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1.15rem;
+  padding: 0.35rem 0.6rem; border-radius: 8px; background: var(--paper-deep);
+  overflow-wrap: anywhere; user-select: all;
+}
+.credentials .once { color: var(--planned); font-weight: 600; }
+.credentials .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+@media (max-width: 860px) {
+  .request-grid { grid-template-columns: minmax(0, 1fr); }
+  .top .button.small { margin-left: auto; }
+}
+/* A 360px phone has room for the name and the button side by side only when both are small. */
+@media (max-width: 420px) {
+  .top .brand { font-size: 0.92rem; gap: 0.4rem; }
+  .top .brand img { width: 26px; height: 26px; }
+  .top .button.small { min-height: 36px; font-size: 0.8rem; padding: 0.3rem 0.6rem; border-radius: 10px; }
+}

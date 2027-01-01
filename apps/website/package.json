@@ -1,0 +1,13 @@
+{
+  "name": "amplify-dentistry-website",
+  "private": true,
+  "type": "module",
+  "description": "The promotional site with the account request form and the admin panel. No dependencies: plain HTML, CSS and browser modules.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node tool/build.mjs",
+    "preview": "node tool/preview.mjs",
+    "test": "node --test",
+    "test:browser": "node --test tests/browser/flow.browser.mjs"
+  }
+}

@@ -66,6 +66,31 @@ jobs:
           initdb --version
           supabase/tests/run_local.sh
 
+  # The website (apps/website): its own tests, then both pages in the
+  # runner's Chrome against the preview's stand-in server. No packages.
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/website
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build as the repository has it (coming soon)
+        run: node tool/build.mjs
+
+      - name: Tests
+        run: node --test
+
+      - name: The form and the admin panel in Chrome
+        run: node --test tests/browser/flow.browser.mjs
+
   # The chart and theme pictures are compared where they are made: on macOS.
   # On Linux the same tests draw them without comparing
   # (packages/*/test/flutter_test_config.dart).

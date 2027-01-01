@@ -14,6 +14,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="forms.css">
+  <script type="module" src="js/home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>
@@ -30,7 +32,9 @@
         <a href="#records">Your records</a>
         <a href="#questions">Questions</a>
       </nav>
-      <span class="soon">Coming soon</span>
+      <!-- Shown until the site is connected to its server; then the request button takes its place (js/site.js). -->
+      <span class="soon" data-requests-closed>Coming soon</span>
+      <a class="button small" href="#request" data-requests-open hidden>Request an account</a>
     </div>
   </header>
 
@@ -45,7 +49,8 @@
             <li><span class="store-note">Coming soon to</span> Android</li>
             <li><span class="store-note">Coming soon to</span> iPhone</li>
           </ul>
-          <p class="fine">We are testing it now. There is nothing to download or sign up for yet.</p>
+          <p class="fine" data-requests-closed>We are testing it now. There is nothing to download or sign up for yet.</p>
+          <p class="fine" data-requests-open hidden>We are testing it with a few clinics before it reaches the app stores. To be one of them, <a href="#request">request an account</a>.</p>
         </div>
         <figure class="phone hero-phone">
           <img src="images/hero.svg" alt="Placeholder for a screenshot of the Today screen" width="360" height="740">
@@ -206,12 +211,49 @@
       </div>
     </section>
 
+    <section class="request" id="request" data-requests-open hidden>
+      <div class="wrap request-grid">
+        <div class="request-copy">
+          <p class="step">Before the launch</p>
+          <h2 class="section-title">Request an account</h2>
+          <p class="section-lead">We are opening Amplify Dentistry to a few clinics at a time. Tell us your email address and the name of your clinic. We read every request ourselves and write back to that address.</p>
+        </div>
+
+        <form class="card-form" id="request-form" novalidate>
+          <div class="field">
+            <label for="request-email">Email address</label>
+            <input id="request-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required aria-describedby="request-email-error">
+            <p class="field-error" id="request-email-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="request-clinic">Clinic name</label>
+            <input id="request-clinic" name="clinic" type="text" autocomplete="organization" maxlength="120" required aria-describedby="request-clinic-error">
+            <p class="field-error" id="request-clinic-error" hidden></p>
+          </div>
+          <!-- People never see this field and leave it empty; a script that fills every field does not. -->
+          <div class="trap" aria-hidden="true">
+            <label for="request-website">Leave this empty</label>
+            <input id="request-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+          <button class="button" type="submit">Send request</button>
+          <p class="form-status" id="request-status" role="status"></p>
+          <p class="fine">We use these two details only to answer your request and to set up your account. <a href="privacy">Privacy notice</a></p>
+        </form>
+
+        <div class="card-form request-done" id="request-done" tabindex="-1" hidden>
+          <h3>Thank you. We have your request.</h3>
+          <p>We will write to <strong id="request-done-email"></strong> about an account for <strong id="request-done-clinic"></strong>.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="questions" id="questions">
       <div class="wrap">
         <h2 class="section-title">Questions</h2>
         <details>
           <summary>When can I use it?</summary>
-          <p>Soon. The app is being tested now and will open to clinics after that. We will announce the date here.</p>
+          <p data-requests-closed>Soon. The app is being tested now and will open to clinics after that. We will announce the date here.</p>
+          <p data-requests-open hidden>We are testing it with a few clinics now, and you can <a href="#request">request an account</a> to be one of them. We approve each request ourselves. The date it opens to everyone will be announced here.</p>
         </details>
         <details>
           <summary>Which phones does it run on?</summary>
@@ -244,7 +286,8 @@
         <span>Amplify Dentistry</span>
       </a>
       <p>Coming soon to Android and iPhone.</p>
-      <p class="fine">© 2026 Amplify Dentistry. Made in India.</p>
+      <p><a href="privacy">Privacy notice</a></p>
+      <p class="fine">© 2027 Amplify Dentistry. Made in India.</p>
     </div>
   </footer>
 </body>
