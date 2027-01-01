@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account requests | Amplify Dentistry</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#006972">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="forms.css">
+  <script type="module" src="js/admin.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="Amplify Dentistry, home">
+        <img src="favicon.svg" alt="" width="32" height="32">
+        <span>Amplify Dentistry</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="plain">
+    <div class="wrap narrow">
+      <h1>Account requests</h1>
+
+      <noscript><p class="admin-note">This page needs JavaScript.</p></noscript>
+
+      <!-- Shown until the site is connected to its server (js/config.js is empty in the repository). -->
+      <p class="admin-note" id="admin-closed" data-requests-closed>This panel is not connected to a server yet.</p>
+
+      <form class="card-form admin-signin" id="admin-signin" novalidate data-requests-open hidden>
+        <p>Sign in with the administrator account. A clinic's own sign-in does not open this page.</p>
+        <div class="field">
+          <label for="admin-email">Email address</label>
+          <input id="admin-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="admin-password">Password</label>
+          <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="button" type="submit">Sign in</button>
+        <p class="form-status" id="admin-signin-status" role="status"></p>
+      </form>
+
+      <section class="admin-panel" id="admin-panel" hidden>
+        <div class="admin-bar">
+          <p class="who">Signed in as <strong id="admin-who"></strong></p>
+          <button class="button quiet small" type="button" id="admin-refresh">Refresh</button>
+          <button class="button quiet small" type="button" id="admin-signout">Sign out</button>
+        </div>
+        <p class="admin-note" id="admin-message" role="status"></p>
+
+        <h2>Waiting <span id="admin-waiting-count"></span></h2>
+        <p class="empty" id="admin-waiting-empty" hidden>No requests are waiting.</p>
+        <ul class="request-list" id="admin-waiting"></ul>
+
+        <h2>Decided</h2>
+        <p class="empty" id="admin-decided-empty" hidden>Nothing has been decided yet.</p>
+        <ul class="request-list" id="admin-decided"></ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- A new account's address and temporary password, shown once after an approval. -->
+  <dialog class="credentials" id="admin-credentials" aria-labelledby="admin-credentials-title">
+    <form method="dialog">
+      <h2 id="admin-credentials-title">Account created</h2>
+      <p>Pass these on to <strong id="admin-credentials-clinic"></strong>. They sign in with them in the app and set up the clinic there.</p>
+      <dl>
+        <div>
+          <dt>Email address</dt>
+          <dd><code id="admin-credentials-email"></code></dd>
+        </div>
+        <div>
+          <dt>Temporary password</dt>
+          <dd><code id="admin-credentials-password"></code></dd>
+        </div>
+      </dl>
+      <p class="once">This password is shown once. It is stored nowhere, and this page cannot show it again.</p>
+      <div class="actions">
+        <button class="button" type="button" id="admin-credentials-copy">Copy both</button>
+        <button class="button quiet" type="submit" id="admin-credentials-close">I have copied them</button>
+      </div>
+      <p class="form-status" id="admin-credentials-status" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>
