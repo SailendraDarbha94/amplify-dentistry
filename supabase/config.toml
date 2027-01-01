@@ -49,3 +49,13 @@ enabled = true
 verify_jwt = true
 import_map = "./functions/deno.json"
 entrypoint = "./functions/dantai-draft/index.ts"
+
+# Account requests (0023): called by the website's admin panel, a page on another origin, with the
+# platform admin's own session. The gateway check is off because the browser's preflight carries no
+# token and because the check does not know the new publishable keys; the function asks the
+# database who the caller is before it does anything (app.account_request_to_approve).
+[functions.account-approve]
+enabled = true
+verify_jwt = false
+import_map = "./functions/deno.json"
+entrypoint = "./functions/account-approve/index.ts"

@@ -39,6 +39,9 @@ const Set<String> serverOnlyTables = {
   // Error reports from the phones (0019): sent through `report_app_errors`,
   // read by the service role only; the phone keeps its own in a file.
   'app_error_reports',
+  // Account requests from the website (0023): written through
+  // `request_account` and decided by a platform admin; no phone sees them.
+  'account_requests',
 };
 
 void main() {

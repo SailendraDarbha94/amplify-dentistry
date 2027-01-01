@@ -1,7 +1,7 @@
 # supabase/
 
 Postgres schema, Row Level Security, triggers, storage policies, the sync contract, the WhatsApp
-delivery pipeline and the dantAI add-on (SQL + four Deno Edge Functions) for AmpDent. The schema is the server-side mirror of the
+delivery pipeline, the dantAI add-on and the website's account requests (SQL + five Deno Edge Functions) for AmpDent. The schema is the server-side mirror of the
 Dart entities in `packages/core/lib/src/entities/` and of the Drift schema in `packages/data`. No Dart lives
 here. Connecting a real project: `docs/SETUP-CLOUD.md`.
 
@@ -33,6 +33,9 @@ migrations/0018_accepted_estimate.sql  Drift v9 parity: treatment_plans.accepted
                                while its acceptance stands; apply before a phone on a v9 build syncs
 migrations/0019_app_error_reports.sql  error reports from the phones: app_error_reports (class names, codes and stack frames, each
                                column with a shape, no message text; no API access), report_app_errors RPC, view app_error_summary
+migrations/0023_account_requests.sql  account requests from the website: account_requests (an email address and a clinic name; no
+                               API access), app.platform_admins (who may decide), request_account (the public form), the admin
+                               panel's list / decline RPCs and the two halves of an approval
 config.toml                    CLI config: Postgres 17, Edge Function entries (verify_jwt per function)
 functions/deno.json            import map + tasks for the functions (deno test / deno check)
 functions/_shared/templates.json  template export written by packages/messaging/tool/export_templates.dart
@@ -44,6 +47,8 @@ functions/_shared/{dantai_auth,dantai_prompt,dantai_draft,dantai_keyterms,sarvam
                                JSON schema, request checks and answer checks, speech key terms, Sarvam REST client
 functions/dantai-transcribe/   one WAV clip (max 30 s) -> Sarvam speech-to-text -> { text }; books the clip's length
 functions/dantai-draft/        transcript + patient context -> Claude under a JSON schema -> { draft, questions, spoken }; books the tokens
+functions/_shared/account_approval.ts  the approval's steps, the temporary password, CORS headers for the admin panel
+functions/account-approve/     a platform admin approves a request -> creates the sign-in -> { email, temporaryPassword } once
 seed.sql                       intentionally empty (catalogue/drug seeds ship in the app)
 tests/local_supabase_stub.sql  auth/storage/vault/pg_net shims so the migrations run on plain PostgreSQL
 tests/smoke.sql                behavioural checks (isolation, roles, numbering, append-only, bootstrap, parity columns, audit)
@@ -54,6 +59,8 @@ tests/smoke_dantai.sql         dantAI: switch off by default and not writable by
                                by the service role only, status per member and per Indian month
 tests/smoke_app_error_reports.sql  error reports: only reports in shape stored, text dropped from stacks, a batch sent twice
                                stored once, the daily limit per account, no reads or writes through the API
+tests/smoke_account_requests.sql  account requests: the form's checks and limits, nobody but a platform admin lists or
+                               declines, an approval booked by the service role only, no clinic or member created
 tests/run_local.sh             initdb a scratch cluster, run everything above, then the Deno tests when deno is installed
 ```
 
@@ -80,7 +87,8 @@ cluster on port 54329, applies `tests/local_supabase_stub.sql` (roles `anon`/`au
 for Supabase Vault (`vault.secrets`, `vault.decrypted_secrets`, `vault.create_secret/update_secret`), a
 recording stand-in for `net.http_post`, and Supabase's default grants), then the migrations, `seed.sql`,
 `tests/smoke.sql`, `tests/smoke_sync_whatsapp.sql`, `tests/smoke_member_invites.sql` and
-`tests/smoke_register_device.sql` and `tests/smoke_dantai.sql`, and finally `deno test` under `functions/` when
+`tests/smoke_register_device.sql`, `tests/smoke_dantai.sql`, `tests/smoke_app_error_reports.sql` and
+`tests/smoke_account_requests.sql`, and finally `deno test` under `functions/` when
 `deno` is on PATH (`brew install deno`; `AMPDENT_SKIP_DENO=1` skips it). pg_cron and pg_net are not
 available on a plain cluster: 0009 prints a NOTICE and skips the extension and the cron job; the invoker
 function is still tested through the pg_net shim. Never apply the stub to a real project.
@@ -140,11 +148,13 @@ own log. Only settings the client writes through its audited writer reach it: `g
 
 Server-side only (no Drift table; `packages/data/test/schema_parity_test.dart` lists them under
 `serverOnlyTables`): `profiles`, `gst_rates`, `devices` (0008), `clinic_whatsapp_configs` (0008),
-`member_invites` (0010), `clinic_addons` and `dantai_usage` (0015), `app_error_reports` (0019).
+`member_invites` (0010), `clinic_addons` and `dantai_usage` (0015), `app_error_reports` (0019),
+`account_requests` (0023).
 
 Internal (`app` schema, not exposed): `app.invoice_counters (clinic_id, fy_start, last_value)`,
 `app.patient_counters (clinic_id, last_value)`, `app.runtime_config (key, value)` (0009, service role only),
-view `app.whatsapp_send_queue` (0008, service role only).
+view `app.whatsapp_send_queue` (0008, service role only), `app.platform_admins (user_id, note, added_at)` (0023,
+service role only; rows added by hand).
 
 Secondary indexes: `(clinic_id, updated_at)` on every tenant table (the pull cursor, 0008),
 `patients (clinic_id, phone)`, unique `patients (clinic_id, patient_number)`,
@@ -299,6 +309,12 @@ phone (CloudQueueMessagingProvider)            server                           
 | `register_device(p_id, p_clinic, p_platform, p_app_version default '', p_is_primary default null)` | active member of `p_clinic` | the `devices` row; inserts or refreshes it with `user_id` = the caller and `last_seen_at = now()`; `p_is_primary` applies for the owner only (null keeps the flag; a second primary is a `unique_violation`), anyone else's new row starts without it; refuses a non-member and a row of another clinic (`insufficient_privilege`) |
 
 | `report_app_errors(p_reports jsonb)` | any signed-in user | integer: how many reports were newly stored; a report whose id is stored already, or that is not in shape, is skipped without an error; at most 50 a call and 200 an account a day |
+| `request_account(p_email, p_clinic_name)` | anyone, signed in or not | void; stores a waiting request (address in lower case, clinic name with single spaces); an address that is already waiting gets the same quiet answer; `invalid_parameter_value` for an address or name out of shape, SQLSTATE `AR001` when more than 30 arrived in the last hour or 300 are waiting |
+| `is_platform_admin()` | any signed-in user | boolean: whether the caller is in `app.platform_admins` |
+| `list_account_requests()` | platform admin | rows `(id, email, clinic_name, status, created_at, decided_at, has_account)`: waiting ones first, oldest first, then decided ones, newest first; at most 500 |
+| `decline_account_request(p_request)` | platform admin | boolean: true when a waiting request was declined |
+| `account_request_to_approve(p_request)` | platform admin (the Edge Function calls it with the admin's JWT) | jsonb `{email, clinicName, adminId}`; SQLSTATE `AR002` when the request is not waiting |
+| `record_account_approval(p_request, p_user, p_admin)` | service role | boolean: true when the request was still waiting and is now approved with the account on it |
 
 Function secrets and deployment steps: `docs/SETUP-CLOUD.md`.
 
@@ -323,6 +339,45 @@ role only.
 Reading them: in the dashboard's SQL editor, `select * from app_error_summary;`, then
 `select * from app_error_reports where fingerprint = '<fingerprint>' order by last_seen_at desc;` for the full
 stack. Nothing notifies anyone when a row arrives, and nothing deletes old rows yet.
+
+## Account requests (0023)
+
+A dentist asks for an account on the website (`apps/website`); the vendor decides in the website's admin
+panel. The phone app has no part in it, and nothing here creates a clinic: the approved dentist signs in on
+the phone and sets the clinic up through the app's onboarding, as with an account made in the dashboard.
+
+```
+website form  ── request_account(email, clinic name) ──────────────────>  account_requests (pending)
+admin panel   ── sign in (Supabase Auth), is_platform_admin, list_account_requests, decline_account_request
+admin panel   ── POST { requestId } + the admin's token ──>  Edge Function account-approve
+                                                               account_request_to_approve (the admin's JWT)
+                                                               auth admin API: create the account, temporary password
+                                                               record_account_approval (service role)
+              <── { email, temporaryPassword }, once ──────
+```
+
+- `account_requests`: `email` (lower case, checked shape), `clinic_name` (2 to 120 characters, any script,
+  no control characters), `status` (`pending`, `approved`, `declined`), `created_at`, `decided_at`,
+  `decided_by` (the admin) and `user_id` (the account an approval made). One waiting request per address
+  (partial unique index). Row level security is on with no policy, and `anon` and `authenticated` have no
+  privilege on the table.
+- `app.platform_admins`: who may decide. Nothing in the API or the app writes it; the vendor adds their own
+  account in the SQL editor (`docs/SETUP-CLOUD.md`, section 15). A clinic's owner is nobody here.
+- `request_account` is open to anyone, so it is the only thing a visitor can reach: it answers the same
+  whether the address is new, waiting or has an account, and its two limits (30 an hour, 300 waiting) are
+  what keeps a script from filling the table. There is no captcha yet.
+- The admin's identity always comes from the JWT (`auth.uid()` in `app.require_platform_admin`), never
+  from a parameter. The Edge Function does nothing with the service role until
+  `account_request_to_approve` has answered under the caller's own token.
+- The temporary password is made in the function, returned once and stored nowhere (the sign-in service
+  keeps its hash, like any password). The function logs the request's and the account's ids only.
+- An address that already has an account is not touched: the function answers `account_exists` and the
+  request stays waiting, to be declined. An account made for a request that someone decided in the
+  meantime is deleted again before the function answers.
+
+Reading them without the panel: `select email, clinic_name, status, created_at from account_requests order by
+created_at desc;` in the SQL editor. Nothing deletes old rows; to remove one at a person's request,
+`delete from account_requests where email = '<address>';` there.
 
 ## Storage (0004)
 
