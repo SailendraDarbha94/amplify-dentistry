@@ -97,7 +97,8 @@ void main() {
         expect(p.description, contains('Patient "Anil Kumar" (patients)'));
         expect(p.description, contains('rejected by the server (409)'));
         expect(p.description, contains('23503'));
-        expect(p.description, contains('changed 2026-'));
+        // The time of the change, whatever the year the test runs in.
+        expect(p.description, contains(RegExp(r'changed \d{4}-\d{2}-\d{2}T')));
         final a = problems.firstWhere((p) => p.table == 'appointments');
         expect(a.isQuarantined, isFalse);
         expect(a.blockedBy, p.id);
