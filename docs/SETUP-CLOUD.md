@@ -58,7 +58,7 @@ by the platform; you never set those three as function secrets.
 - Optional, to validate the SQL and the Edge Functions on this Mac before touching the project:
   Homebrew `postgresql@17` and `deno` (`brew install postgresql@17 deno`), then
   `supabase/tests/run_local.sh`. It initdbs a throwaway cluster, applies every migration, runs the
-  smoke files and the Deno tests, and prints `ok: 42 public tables, ... migrations + smoke tests passed`
+  smoke files and the Deno tests, and prints `ok: 43 public tables, ... migrations + smoke tests passed`
   and `ok: edge function tests passed`. No Docker.
 - The app builds: `flutter pub get && dart run melos run gen` at the repo root (see `apps/app_mobile/README.md`).
 
@@ -85,7 +85,7 @@ fallbacks below apply).
 cd /path/to/amplify-dentistry
 supabase login                                  # opens the browser once
 supabase link --project-ref <project-ref>       # CLI 2.116 links and pushes through your login; older ones ask for the database password
-supabase db push --dry-run                      # lists 0001_schema.sql ... 0019_app_error_reports.sql
+supabase db push --dry-run                      # lists 0001_schema.sql ... 0023_account_requests.sql
 supabase db push
 ```
 
@@ -104,7 +104,7 @@ edits to applied ones.
 Check in the SQL editor:
 
 ```sql
-select count(*) from pg_tables where schemaname = 'public';                      -- 41
+select count(*) from pg_tables where schemaname = 'public';                      -- 43
 select jobname, schedule, command from cron.job;                                 -- ampdent-whatsapp-send, * * * * *
 select extname from pg_extension where extname in ('pg_cron', 'pg_net', 'supabase_vault');  -- three rows
 ```
@@ -118,7 +118,8 @@ select cron.schedule('ampdent-whatsapp-send', '* * * * *', 'select app.invoke_wh
 The Drift schema on the phone and the SQL schema are kept in step by
 `packages/data/test/schema_parity_test.dart` (every Drift table has a server table and vice versa, with
 the named exceptions `sync_outbox`, `sync_state`, `perio_site_readings` locally and `profiles`,
-`gst_rates`, `devices`, `clinic_whatsapp_configs`, `member_invites`, `clinic_addons`, `dantai_usage` on
+`gst_rates`, `devices`, `clinic_whatsapp_configs`, `member_invites`, `clinic_addons`, `dantai_usage`,
+`app_error_reports`, `account_requests` on
 the server). Run `cd packages/data && flutter test`
 after any schema change on either side.
 
@@ -199,6 +200,10 @@ Dashboard > Authentication:
 
 Settings > API also lists the JWT expiry; the default (1 hour, refreshed automatically by
 `supabase_flutter`) is fine.
+
+A dentist you do not know yet can ask for an account on the website instead, and you approve it in the
+website's admin panel, which creates the account for you (section 15). Either way the account starts
+with no clinic, and the dentist sets the clinic up on the phone (step 9.2).
 
 ## 8. Meta side
 
@@ -473,7 +478,7 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 ## 12. Checklist
 
 - [ ] Project in ap-south-1, Postgres 17, database password stored
-- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 42 public tables; `cron.job` has `ampdent-whatsapp-send`
+- [ ] `pg_cron`, `pg_net`, Vault enabled; `supabase db push` clean; 43 public tables; `cron.job` has `ampdent-whatsapp-send`
 - [ ] `app.runtime_config.functions_base_url` set; Vault secret `ampdent_cron_bearer` created
 - [ ] `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` set; both functions deployed; `curl` to `whatsapp-send` returns the zero report
 - [ ] Owner and staff accounts created and auto-confirmed; UUIDs noted
@@ -483,6 +488,8 @@ Per table, in `packages/data/lib/src/sync/sync_tables.dart`:
 - [ ] Each staff member invited from Settings > Members and signed in with the code; staff phone adopted the clinic
 - [ ] Owner saved the WhatsApp settings; test message delivered; reply `1` confirmed an appointment
 - [ ] dantAI (optional, step 14): both keys set, both functions deployed, add-on switched on for the clinic, a test dictation drafted
+- [ ] Account requests (optional, step 15): 0023 applied, `account-approve` deployed, your admin account in
+      `app.platform_admins`, a test request approved from the admin panel and signed in with on a phone
 
 ## 13. Not yet built (known gaps you will meet)
 
@@ -647,3 +654,85 @@ status and error code of each failure.
 - The patient notice and the data-processing terms for sending speech to Sarvam and text to Anthropic
   are yours to settle before a clinic uses this on patients.
 
+## 15. Account requests from the website (optional)
+
+The website (`apps/website`) has a form where a dentist leaves an email address and the clinic's name,
+and a private admin panel where you approve or decline each request. Approving creates the sign-in;
+it does not create a clinic. The server side is migration 0023 and one Edge Function
+(`supabase/README.md`, "Account requests").
+
+```
+dentist     ── website form ──────────────> account_requests (waiting)
+you         ── admin panel: sign in, read, Decline
+you         ── admin panel: Approve ──────> Edge Function account-approve ──> new account, temporary password
+you         <── address and temporary password, shown once
+you         ── pass both on to the dentist, with the app
+dentist     ── signs in on the phone ─────> "Create a new clinic" ──> onboarding (step 9.2)
+```
+
+### 15.1 Server
+
+```bash
+supabase db push                          # applies 0023_account_requests.sql
+supabase functions deploy account-approve
+```
+
+The function needs no secret of its own. It keeps `verify_jwt = false` (config.toml): the browser's
+preflight request carries no token, and the function asks the database who the caller is before it
+does anything.
+
+### 15.2 Make yourself the admin
+
+The panel lets in only accounts listed in `app.platform_admins`. Nothing in the app or the website can
+add one; you do it once, in the SQL editor.
+
+1. Dashboard > Authentication > Users > **Add user > Create new user**: an address used for nothing
+   else and a long password from your password manager, *Auto Confirm User* ticked. Keep it apart
+   from the account you use as a dentist in the app.
+2. SQL editor:
+
+```sql
+insert into app.platform_admins (user_id, note)
+select id, 'founder' from auth.users where email = '<the admin address>';
+
+select u.email, a.added_at from app.platform_admins a join auth.users u on u.id = a.user_id;  -- one row
+```
+
+To take the right away again: `delete from app.platform_admins where user_id = '<uuid>';`.
+
+### 15.3 Website
+
+The website reads the project's address, its publishable (or anon) key and your contact address from
+Vercel's environment variables when it is built; the steps are in `apps/website/README.md`, "Put it
+online". Until they are set the form is not shown and the admin panel says it is not connected.
+
+### 15.4 Approving a request
+
+Open `https://<your domain>/admin`, sign in with the admin account, and the waiting requests are listed
+oldest first.
+
+- **Approve** creates the account and shows the address with a temporary password, once. Copy both
+  before you close the box: the password is stored nowhere, and the panel cannot show it again.
+- Pass them on to the dentist yourself, together with the app. On the phone the dentist signs in, taps
+  **Create a new clinic** and goes through onboarding (step 9.2); that phone becomes the clinic's first
+  phone. Staff are added from there with invite codes (step 9.3).
+- **Decline** marks the request and does nothing else; no mail is sent either way.
+- A request marked *has an account* comes from an address that can already sign in. Approving it
+  changes nothing and says so; decline it once you have answered the person.
+
+```sql
+select email, clinic_name, status, created_at, decided_at from public.account_requests order by created_at desc;
+```
+
+### 15.5 Not yet built
+
+- No password reset in the panel, and the app has no "change password" page. A dentist keeps the
+  temporary password until one of the two exists. If a password is lost before the first sign-in,
+  delete the account (Authentication > Users), let the dentist send the form again and approve the
+  new request.
+- No mail is sent to anyone: not on a request, not on a decision. You look at the panel.
+- No captcha on the form. The server takes at most 30 requests an hour and holds at most 300 waiting
+  ones; past either the form says "try again later" until you decline what is junk.
+- Approving does not switch dantAI on; that is still step 14.2, per clinic, once the clinic exists.
+- Nothing deletes old requests. To remove one at a person's request:
+  `delete from public.account_requests where email = '<address>';`.

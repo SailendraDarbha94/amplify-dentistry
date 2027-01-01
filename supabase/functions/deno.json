@@ -8,7 +8,7 @@
   },
   "tasks": {
     "test": "deno test --allow-read",
-    "check": "deno check whatsapp-send/index.ts whatsapp-webhook/index.ts dantai-transcribe/index.ts dantai-draft/index.ts"
+    "check": "deno check whatsapp-send/index.ts whatsapp-webhook/index.ts dantai-transcribe/index.ts dantai-draft/index.ts account-approve/index.ts"
   },
   "fmt": {
     "lineWidth": 100,
